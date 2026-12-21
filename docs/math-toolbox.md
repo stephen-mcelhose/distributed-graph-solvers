@@ -31,6 +31,9 @@ The paper's core bet is **problem-space reduction before inference**:
   Note $\kappa_F(\mathbf{D}) \in [2, \infty)$ is exact, scale-invariant ($\kappa_F(\alpha \mathbf{D}) = \kappa_F(\mathbf{D})$), and requires only one extra sum-of-squares in SQL or Go/Python (zero SVD).
 - **Companion fallback:** **1×1 / 2×2 Bunch–Kaufman-style pivoting** — if a $2 \times 2$ pair violates $\kappa_F > \kappa_{\max}$, swap the pivot pairing or fall back to a $1 \times 1$ pivot before failing.
 - **Activation trigger:** `C-06` confirms false rejection and/or catastrophic cancellation under $|\det| > \epsilon$.
+- **Verifiable References:**
+  - Higham, N. J. (2020). *What Is a Condition Number?* — [https://nhigham.com/2020/03/19/what-is-a-condition-number/](https://nhigham.com/2020/03/19/what-is-a-condition-number/)
+  - Higham, N. J. (2021). *What Is the Determinant of a Matrix?* (explains why $|\det(A)|$ does not measure closeness to singularity) — [https://nhigham.com/2021/06/22/what-is-the-determinant-of-a-matrix/](https://nhigham.com/2021/06/22/what-is-the-determinant-of-a-matrix/)
 
 ---
 
@@ -42,6 +45,8 @@ The paper's core bet is **problem-space reduction before inference**:
   Recover $\mathbf{P}_X = \mathbf{I} - \mathbf{S}_{\mathbf{L}}$.
 - **Why it's attractive:** Zero changes to the inner relational SQL elimination engine — one pre-shift and one post-shift unify Kron/precision reduction, DAG path closure, and censored Markov chains.
 - **Activation trigger:** `C-07` confirms naive $\mathbf{A} - \mathbf{B}\mathbf{D}^{-1}\mathbf{C}$ fails on DAG and Markov fixtures.
+- **Verifiable References:**
+  - Meyer, C. D. (1989). *Stochastic Complementation, Uncoupling Markov Chains, and the Theory of Nearly Reducible Systems*. SIAM Review 31(2):240–272 (defines $\mathbf{P}_X = \mathbf{P}_{11} + \mathbf{P}_{12}(\mathbf{I} - \mathbf{P}_{22})^{-1}\mathbf{P}_{21}$ as the censored Markov chain on $X$) — [https://doi.org/10.1137/1031050](https://doi.org/10.1137/1031050)
 
 ---
 
@@ -87,9 +92,13 @@ The paper's core bet is **problem-space reduction before inference**:
 ### Trick T-07 — Telemetry-to-Measurement Constructors (`C-11`)
 - **Naive baseline:** Unspecified mapping from `telemetry_stream(node_id, metric_val)` to `system_matrix(row_idx, col_idx, cell_value)`.
 - **Reserve constructors (domain-dependent):**
-  - **Gaussian graphical model:** Windowed sample covariance $\hat{\Sigma}$ with Ridge/Ledoit–Wolf shrinkage → precision matrix $\Theta = (\hat{\Sigma} + \lambda \mathbf{I})^{-1}$ (naturally SPD, linear Schur gives exact conditional precision on $X$).
-  - **Trace / span transition graph:** Service-to-service call counts over $T_{\text{window}}$ → row-normalized stochastic matrix $\mathbf{P}$ (naturally Markov, $(\mathbf{I} - \mathbf{M})$ Schur gives exact boundary transition probabilities on $X$).
-  - **Network / microgrid admittance:** Edge telemetry weights → weighted graph Laplacian $\mathbf{L}$ (Kron reduction via linear Schur gives exact effective conductance on $X$).
+  - **Gaussian graphical model (continuous node metrics):** Windowed sample covariance $\hat{\Sigma}$ with Ridge/Ledoit–Wolf shrinkage → precision matrix $\Theta = (\hat{\Sigma} + \lambda \mathbf{I})^{-1}$ (naturally SPD; linear Schur $\Theta_{XX} - \Theta_{XY}\Theta_{YY}^{-1}\Theta_{YX}$ equals exact marginal precision $\Sigma_{XX}^{-1}$).
+    - Ledoit, O., & Wolf, M. (2004). *A well-conditioned estimator for large-dimensional covariance matrices*. J. Multivariate Analysis 88(2):365–411 — [https://doi.org/10.1016/S0047-259X(03)00096-4](https://doi.org/10.1016/S0047-259X(03)00096-4)
+    - scikit-learn User Guide: *Shrunk Covariance* — [https://scikit-learn.org/stable/modules/covariance.html#shrunk-covariance](https://scikit-learn.org/stable/modules/covariance.html#shrunk-covariance)
+    - Wikipedia: *Schur complement* (Gaussian marginalization identity $\Sigma_{11}^{-1} = \Lambda_{11} - \Lambda_{12}\Lambda_{22}^{-1}\Lambda_{21}$) — [https://en.wikipedia.org/wiki/Schur_complement](https://en.wikipedia.org/wiki/Schur_complement)
+  - **Trace / span transition graph (directed flows):** Service-to-service call counts over $T_{\text{window}}$ → row-normalized stochastic matrix $\mathbf{P}$ (naturally Markov; $(\mathbf{I} - \mathbf{M})$ Schur yields Meyer's stochastic complement on $X$ — [https://doi.org/10.1137/1031050](https://doi.org/10.1137/1031050)).
+  - **Network / microgrid admittance:** Edge telemetry weights → weighted graph Laplacian $\mathbf{L}$ (Kron reduction via linear Schur preserves effective resistance on $X$).
+    - Dörfler, F., & Bullo, F. (2013). *Kron Reduction of Graphs with Applications to Electrical Networks*. arXiv preprint — [https://arxiv.org/abs/1102.2950](https://arxiv.org/abs/1102.2950)
 - **Activation trigger:** Layer 5 (`src/dgs/measurements/builder.py`).
 
 ---
@@ -102,6 +111,6 @@ The paper's core bet is **problem-space reduction before inference**:
   Every elimination update uses **only additions, multiplications, and divisions of non-negative numbers** — completely subtraction-free.
 - **Theoretical guarantee (O'Cinneide 1993):** Achieves **entrywise relative accuracy** independent of the matrix condition number, preserving rare-state probabilities spanning many orders of magnitude.
 - **References:**
-  - Grassmann, W. K., Taksar, M. I., & Heyman, D. P. (1985). *Regenerative Analysis and Steady State Distributions for Markov Chains*. Operations Research, 33(5), 1107–1116.
-  - O'Cinneide, C. A. (1993). *Entrywise perturbation theory and error analysis for Markov chains*. Numerische Mathematik, 65(1), 109–120.
+  - Grassmann, W. K., Taksar, M. I., & Heyman, D. P. (1985). *Regenerative Analysis and Steady State Distributions for Markov Chains*. Operations Research, 33(5), 1107–1116 — [https://doi.org/10.1287/opre.33.5.1107](https://doi.org/10.1287/opre.33.5.1107)
+  - O'Cinneide, C. A. (1993). *Entrywise perturbation theory and error analysis for Markov chains*. Numerische Mathematik, 65(1), 109–120 — [https://doi.org/10.1007/BF01385743](https://doi.org/10.1007/BF01385743)
 - **Activation trigger:** Markov state reduction tests with sticky/rare states ($d_{kk} > 0.9999$) where `I - D` loses relative accuracy.

@@ -34,8 +34,15 @@ class RidgePrecisionBuilder:
         Sigma_ridge = Cov(X) + ridge_lambda * I
         Theta       = Sigma_ridge^-1
 
-    Schur reduction of Theta onto Capturing States C yields the exact marginal
-    Gaussian precision matrix (Sigma_ridge[C, C])^-1.
+    Why this matrix construction works for Schur state reduction:
+    - Ridge shrinkage (+ lambda * I) guarantees Sigma_ridge is strictly SPD and
+      invertible even when num_samples < num_nodes (Ledoit & Wolf 2004,
+      https://doi.org/10.1016/S0047-259X(03)00096-4; scikit-learn Shrunk Covariance,
+      https://scikit-learn.org/stable/modules/covariance.html#shrunk-covariance).
+    - In a Gaussian graphical model, marginalizing internal nodes Y out of the
+      precision matrix Theta via Schur complement (Theta_XX - Theta_XY Theta_YY^-1 Theta_YX)
+      equals the exact marginal precision (Sigma_ridge[X, X])^-1
+      (https://en.wikipedia.org/wiki/Schur_complement).
     """
 
     def __init__(self, ridge_lambda: float = 0.1) -> None:
