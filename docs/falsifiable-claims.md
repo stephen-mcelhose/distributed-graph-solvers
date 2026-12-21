@@ -4,17 +4,28 @@ Every critique from the adversarial review is formulated below as an **executabl
 
 | ID | Target | Short Name | Status |
 | :--- | :--- | :--- | :--- |
-| `C-01` | `docs/paper.md` §3, `v5.py` | Sparse fill-in dropped by SQL `LEFT JOIN` | `UNVERIFIED` |
-| `C-02` | `docs/paper.md` §3, `v5.py` | Sparse absent pivot entries poison inverse with `NULL` | `UNVERIFIED` |
-| `C-03` | `v5.py`, `sketch-v5.go` | Odd eliminable node count leaves 1 internal state uneliminated | `UNVERIFIED` |
+| `C-01` | `docs/paper.md` §3, `v5.py` | Sparse fill-in dropped by SQL `LEFT JOIN` | `CONFIRMED (v5) / FIXED (dgs)` |
+| `C-02` | `docs/paper.md` §3, `v5.py` | Sparse absent pivot entries poison inverse with `NULL` | `CONFIRMED (v5) / FIXED (dgs)` |
+| `C-03` | `v5.py`, `sketch-v5.go` | Odd eliminable node count leaves 1 internal state uneliminated | `CONFIRMED (v5) / FIXED (dgs)` |
 | `C-04` | `sketch-v5.go` | Unmapped node IDs panic or corrupt compacted matrix indices | `UNVERIFIED` |
-| `C-05` | `v5.py`, `schur_microbenchmark.py` | Unsorted `capturing_states` causes silent row/col permutation mismatch | `UNVERIFIED` |
-| `C-06` | `docs/paper.md` §6.1, `v5.py`, `sketch-v5.go` | `|det(D)| > eps` both rejects $\kappa=1$ blocks and accepts $\kappa \approx 10^{15}$ blocks | `CONFIRMED` |
-| `C-07` | `docs/paper.md` §1/§3/§5 | `A - B D^-1 C` fails on DAG & Markov state reduction; test `(I - D)^-1` & post-processing division | `CONFIRMED` |
-| `C-08` | `docs/paper.md` §2, App. A | Cross-subdomain edges break independent scatter-gather exactness | `CONFIRMED` |
+| `C-05` | `v5.py`, `schur_microbenchmark.py` | Unsorted `capturing_states` causes silent row/col permutation mismatch | `CONFIRMED (v5) / FIXED (dgs)` |
+| `C-06` | `docs/paper.md` §6.1, `v5.py`, `sketch-v5.go` | `|det(D)| > eps` both rejects $\kappa=1$ blocks and accepts $\kappa \approx 10^{15}$ blocks | `CONFIRMED (v5) / FIXED (dgs)` |
+| `C-07` | `docs/paper.md` §1/§3/§5 | `A - B D^-1 C` fails on DAG & Markov state reduction; test `(I - D)^-1` & post-processing division | `CONFIRMED (v5) / FIXED (dgs)` |
+| `C-08` | `docs/paper.md` §2, App. A | Cross-subdomain edges break independent scatter-gather exactness | `CONFIRMED (PRECONDITION)` |
 | `C-09` | `schur_microbenchmark.py` | Micro-batch sweep is synthetic (`w * 0.05`); SQLite lags LAPACK & leaks $O(N^3)$ tables | `UNVERIFIED` |
 | `C-10` | `docs/paper.md` §3/§8 | `REAL` (`float32` in PostgreSQL) violates $10^{-15}$ verification accuracy | `UNVERIFIED` |
 | `C-11` | `docs/paper.md` §5 | Telemetry stream → measurement matrix contract is undefined | `SPEC_NEEDED` |
+
+---
+
+## Gate Decision: Layer 2 → Layer 3
+
+- **Decision:** **PROCEED to Layer 3 (`SqliteSchurReducer`).**
+- **Rationale:** Layer 2 confirmed `C-06`, `C-07`, and `C-08`, and classified all three as **preconditions or guardrail bugs rather than catastrophic failure of Schur state reduction**:
+  - `C-08` is an explicit modeling precondition (Capturing States $X$ must separate parallel subdomains; enforce with a pre-flight separator audit).
+  - `C-07` is a modeling-family declaration (Equilibrium/Precision `A - B D^-1 C` vs. Transition/Markov/DAG via `I - M` shift `T-02`); the inner SQL elimination engine is identical for both.
+  - `C-06` is a bug in the `|det| > eps` guardrail, cleanly replaced by scale-invariant $\kappa_F$ (`T-01`).
+- **Tricks activated in Layer 3 (each justified by a confirmed claim):** `T-01` ($\kappa_F$ conditioning), `T-02` (`I - M` shift for DAG/Markov), and `T-06` (sparse `COALESCE` + `UNION ALL / GROUP BY` fill-in preservation + 1×1 odd-count pass + intermediate table cleanup). `T-04` (semiring Kleene star), `T-05` (Woodbury), and `T-08` (GTH) remain dormant until triggered by empirical failure.
 
 ---
 
