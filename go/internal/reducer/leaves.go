@@ -1,7 +1,13 @@
 package reducer
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"sync"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
 )
@@ -34,17 +40,97 @@ type subdomainUpdate struct {
 	passes      int
 }
 
+func (m nodeKeyedWorkingMatrix) get(row, col graph.NodeID) float64 {
+	rowMap := m.values[row]
+	if rowMap == nil {
+		return 0.0
+	}
+	return rowMap[col]
+}
+
+func (m nodeKeyedWorkingMatrix) set(row, col graph.NodeID, value float64) {
+	if value == 0.0 {
+		if rowMap := m.values[row]; rowMap != nil {
+			delete(rowMap, col)
+		}
+		return
+	}
+	rowMap := m.values[row]
+	if rowMap == nil {
+		rowMap = make(map[graph.NodeID]float64)
+		m.values[row] = rowMap
+	}
+	rowMap[col] = value
+}
+
+func (m nodeKeyedWorkingMatrix) frobeniusNorm() float64 {
+	var sumSq float64
+	for _, rowMap := range m.values {
+		for _, val := range rowMap {
+			sumSq += val * val
+		}
+	}
+	return math.Sqrt(sumSq)
+}
+
 func partitionIntoCapturingAndInternalNodes(
 	systemGraph graph.SystemGraph,
 ) (graph.PartitionedNodes, error) {
-	return graph.PartitionedNodes{}, errUnimplemented
+	if len(systemGraph.CapturingStates) == 0 {
+		return graph.PartitionedNodes{}, errors.New("capturing states cannot be empty")
+	}
+
+	capturingSet := make(map[graph.NodeID]struct{}, len(systemGraph.CapturingStates))
+	orderedCapturing := make(graph.CapturingStates, len(systemGraph.CapturingStates))
+	for i, nodeID := range systemGraph.CapturingStates {
+		if _, exists := capturingSet[nodeID]; exists {
+			return graph.PartitionedNodes{}, fmt.Errorf("duplicate capturing state %d", nodeID)
+		}
+		capturingSet[nodeID] = struct{}{}
+		orderedCapturing[i] = nodeID
+	}
+
+	internalSet := make(map[graph.NodeID]struct{})
+	for _, edge := range systemGraph.Edges {
+		if _, isCap := capturingSet[edge.SourceNode]; !isCap {
+			internalSet[edge.SourceNode] = struct{}{}
+		}
+		if _, isCap := capturingSet[edge.TargetNode]; !isCap {
+			internalSet[edge.TargetNode] = struct{}{}
+		}
+	}
+
+	internalNodes := make([]graph.NodeID, 0, len(internalSet))
+	for nodeID := range internalSet {
+		internalNodes = append(internalNodes, nodeID)
+	}
+	slices.Sort(internalNodes)
+
+	return graph.PartitionedNodes{
+		CapturingStates: orderedCapturing,
+		InternalNodes:   internalNodes,
+	}, nil
 }
 
 func indexSystemGraphByNodeID(
 	systemGraph graph.SystemGraph,
 	partition graph.PartitionedNodes,
 ) (nodeKeyedWorkingMatrix, error) {
-	return nodeKeyedWorkingMatrix{}, errUnimplemented
+	allNodes := make([]graph.NodeID, 0, len(partition.CapturingStates)+len(partition.InternalNodes))
+	allNodes = append(allNodes, partition.CapturingStates...)
+	allNodes = append(allNodes, partition.InternalNodes...)
+
+	matrix := nodeKeyedWorkingMatrix{
+		nodes:  allNodes,
+		values: make(map[graph.NodeID]map[graph.NodeID]float64, len(allNodes)),
+	}
+	for _, edge := range systemGraph.Edges {
+		if edge.Weight == 0.0 {
+			continue
+		}
+		matrix.set(edge.SourceNode, edge.TargetNode, matrix.get(edge.SourceNode, edge.TargetNode)+edge.Weight)
+	}
+	return matrix, nil
 }
 
 func isMarkovOrDirectedAcyclicGraph(family graph.OperatorFamily) bool {
@@ -55,13 +141,37 @@ func isMarkovOrDirectedAcyclicGraph(family graph.OperatorFamily) bool {
 // shiftToFundamentalForm converts a transition/path matrix M into Fundamental Form (I - M)
 // so standard linear Schur elimination computes the fundamental inverse (I - D)^-1.
 func shiftToFundamentalForm(matrix nodeKeyedWorkingMatrix) nodeKeyedWorkingMatrix {
-	return nodeKeyedWorkingMatrix{}
+	shifted := nodeKeyedWorkingMatrix{
+		nodes:  slices.Clone(matrix.nodes),
+		values: make(map[graph.NodeID]map[graph.NodeID]float64, len(matrix.nodes)),
+	}
+	for row, rowMap := range matrix.values {
+		for col, val := range rowMap {
+			shifted.set(row, col, -val)
+		}
+	}
+	for _, nodeID := range matrix.nodes {
+		shifted.set(nodeID, nodeID, shifted.get(nodeID, nodeID)+1.0)
+	}
+	return shifted
 }
 
 // recoverFromFundamentalForm transforms a reduced boundary operator S_L back from
 // Fundamental Form via I - S_L to recover boundary transition or path weights.
 func recoverFromFundamentalForm(boundaryValues [][]float64) [][]float64 {
-	return nil
+	size := len(boundaryValues)
+	recovered := make([][]float64, size)
+	for i := range size {
+		recovered[i] = make([]float64, size)
+		for j := range size {
+			if i == j {
+				recovered[i][j] = 1.0 - boundaryValues[i][j]
+			} else {
+				recovered[i][j] = -boundaryValues[i][j]
+			}
+		}
+	}
+	return recovered
 }
 
 func eliminateInternalNodes(
@@ -70,7 +180,39 @@ func eliminateInternalNodes(
 	internalNodes []graph.NodeID,
 	policy ConditioningPolicy,
 ) (eliminationOutcome, error) {
-	return eliminationOutcome{}, errUnimplemented
+	queue := slices.Clone(internalNodes)
+	current := matrix
+	passes := 0
+
+	for len(queue) > 0 {
+		if err := ctx.Err(); err != nil {
+			return eliminationOutcome{}, err
+		}
+		passes++
+
+		if len(queue) >= 2 {
+			secondPivot := queue[len(queue)-1]
+			firstPivot := queue[len(queue)-2]
+			queue = queue[:len(queue)-2]
+
+			next, err := eliminatePivotPair(current, firstPivot, secondPivot, policy)
+			if err != nil {
+				return eliminationOutcome{}, err
+			}
+			current = next
+		} else {
+			pivot := queue[0]
+			queue = nil
+
+			next, err := eliminateScalarPivot(current, pivot, policy)
+			if err != nil {
+				return eliminationOutcome{}, err
+			}
+			current = next
+		}
+	}
+
+	return eliminationOutcome{matrix: current, passes: passes}, nil
 }
 
 func eliminatePivotPair(
@@ -79,7 +221,79 @@ func eliminatePivotPair(
 	secondPivot graph.NodeID,
 	policy ConditioningPolicy,
 ) (nodeKeyedWorkingMatrix, error) {
-	return nodeKeyedWorkingMatrix{}, errUnimplemented
+	p00 := matrix.get(firstPivot, firstPivot)
+	p01 := matrix.get(firstPivot, secondPivot)
+	p10 := matrix.get(secondPivot, firstPivot)
+	p11 := matrix.get(secondPivot, secondPivot)
+
+	det, err := evaluatePivotPairConditioning(p00, p01, p10, p11, policy)
+	if err != nil {
+		return nodeKeyedWorkingMatrix{}, fmt.Errorf(
+			"pivot pair (%d, %d): %w", firstPivot, secondPivot, err,
+		)
+	}
+
+	inv00, inv01 := p11/det, -p01/det
+	inv10, inv11 := -p10/det, p00/det
+
+	remaining := make([]graph.NodeID, 0, len(matrix.nodes)-2)
+	for _, nodeID := range matrix.nodes {
+		if nodeID != firstPivot && nodeID != secondPivot {
+			remaining = append(remaining, nodeID)
+		}
+	}
+
+	next := nodeKeyedWorkingMatrix{
+		nodes:  remaining,
+		values: make(map[graph.NodeID]map[graph.NodeID]float64, len(remaining)),
+	}
+
+	// Copy retained A entries
+	for _, row := range remaining {
+		for col, val := range matrix.values[row] {
+			if col != firstPivot && col != secondPivot {
+				next.set(row, col, val)
+			}
+		}
+	}
+
+	// Gather outbound entries from p1 and p2 to remaining columns
+	outFirst := make(map[graph.NodeID]float64)
+	for col, val := range matrix.values[firstPivot] {
+		if col != firstPivot && col != secondPivot {
+			outFirst[col] = val
+		}
+	}
+	outSecond := make(map[graph.NodeID]float64)
+	for col, val := range matrix.values[secondPivot] {
+		if col != firstPivot && col != secondPivot {
+			outSecond[col] = val
+		}
+	}
+
+	// Apply Schur update: S[i,j] = A[i,j] - (B_i * D^-1 * C_j)
+	for _, row := range remaining {
+		b0 := matrix.get(row, firstPivot)
+		b1 := matrix.get(row, secondPivot)
+		if b0 == 0.0 && b1 == 0.0 {
+			continue
+		}
+		w0 := b0*inv00 + b1*inv10
+		w1 := b0*inv01 + b1*inv11
+
+		if w0 != 0.0 {
+			for col, c0 := range outFirst {
+				next.set(row, col, next.get(row, col)-w0*c0)
+			}
+		}
+		if w1 != 0.0 {
+			for col, c1 := range outSecond {
+				next.set(row, col, next.get(row, col)-w1*c1)
+			}
+		}
+	}
+
+	return next, nil
 }
 
 func eliminateScalarPivot(
@@ -87,7 +301,54 @@ func eliminateScalarPivot(
 	pivotNode graph.NodeID,
 	policy ConditioningPolicy,
 ) (nodeKeyedWorkingMatrix, error) {
-	return nodeKeyedWorkingMatrix{}, errUnimplemented
+	p00 := matrix.get(pivotNode, pivotNode)
+	norm := matrix.frobeniusNorm()
+	if p00 == 0.0 || (norm > 0.0 && math.Abs(p00) < policy.MinScalarPivotRelativeRatio*norm) {
+		return nodeKeyedWorkingMatrix{}, fmt.Errorf(
+			"ill-conditioned 1x1 scalar pivot %d: |p00|=%e, ||M||_F=%e",
+			pivotNode, math.Abs(p00), norm,
+		)
+	}
+	inv00 := 1.0 / p00
+
+	remaining := make([]graph.NodeID, 0, len(matrix.nodes)-1)
+	for _, nodeID := range matrix.nodes {
+		if nodeID != pivotNode {
+			remaining = append(remaining, nodeID)
+		}
+	}
+
+	next := nodeKeyedWorkingMatrix{
+		nodes:  remaining,
+		values: make(map[graph.NodeID]map[graph.NodeID]float64, len(remaining)),
+	}
+	for _, row := range remaining {
+		for col, val := range matrix.values[row] {
+			if col != pivotNode {
+				next.set(row, col, val)
+			}
+		}
+	}
+
+	outPivot := make(map[graph.NodeID]float64)
+	for col, val := range matrix.values[pivotNode] {
+		if col != pivotNode {
+			outPivot[col] = val
+		}
+	}
+
+	for _, row := range remaining {
+		b0 := matrix.get(row, pivotNode)
+		if b0 == 0.0 {
+			continue
+		}
+		w0 := b0 * inv00
+		for col, c0 := range outPivot {
+			next.set(row, col, next.get(row, col)-w0*c0)
+		}
+	}
+
+	return next, nil
 }
 
 func evaluatePivotPairConditioning(
@@ -97,25 +358,170 @@ func evaluatePivotPairConditioning(
 	pivot11 float64,
 	policy ConditioningPolicy,
 ) (float64, error) {
-	return 0, errUnimplemented
+	maxAbs := max(
+		math.Abs(pivot00),
+		math.Abs(pivot01),
+		math.Abs(pivot10),
+		math.Abs(pivot11),
+	)
+	if maxAbs == 0.0 {
+		return 0, errors.New("ill-conditioned singular 2x2 pivot block (all zeros)")
+	}
+
+	// Rescale by maxAbs before squaring to avoid float64 overflow/underflow
+	s00, s01 := pivot00/maxAbs, pivot01/maxAbs
+	s10, s11 := pivot10/maxAbs, pivot11/maxAbs
+	scaledDet := s00*s11 - s01*s10
+	if scaledDet == 0.0 {
+		return 0, errors.New("ill-conditioned singular 2x2 pivot block (det = 0)")
+	}
+
+	scaledFrobSq := s00*s00 + s01*s01 + s10*s10 + s11*s11
+	kappaF := scaledFrobSq / math.Abs(scaledDet)
+	if kappaF > policy.MaxFrobeniusConditionNumber {
+		return 0, fmt.Errorf(
+			"ill-conditioned 2x2 pivot block: kappa_F=%e > %e",
+			kappaF, policy.MaxFrobeniusConditionNumber,
+		)
+	}
+
+	return pivot00*pivot11 - pivot01*pivot10, nil
 }
 
 func projectOntoCapturingStates(
 	matrix nodeKeyedWorkingMatrix,
 	capturingStates graph.CapturingStates,
 ) [][]float64 {
-	return nil
+	size := len(capturingStates)
+	projected := make([][]float64, size)
+	for i, rowNode := range capturingStates {
+		projected[i] = make([]float64, size)
+		for j, colNode := range capturingStates {
+			projected[i][j] = matrix.get(rowNode, colNode)
+		}
+	}
+	return projected
 }
 
 func auditSubdomainBoundaries(systemGraph graph.SystemGraph) ([]graph.BackdoorEdge, error) {
-	return nil, errUnimplemented
+	partition, err := partitionIntoCapturingAndInternalNodes(systemGraph)
+	if err != nil {
+		return nil, err
+	}
+
+	capturingSet := make(map[graph.NodeID]struct{}, len(partition.CapturingStates))
+	for _, nodeID := range partition.CapturingStates {
+		capturingSet[nodeID] = struct{}{}
+	}
+
+	for _, internalNode := range partition.InternalNodes {
+		if _, ok := systemGraph.Subdomains[internalNode]; !ok {
+			return nil, fmt.Errorf("internal node %d has no assigned subdomain", internalNode)
+		}
+	}
+
+	var backdoors []graph.BackdoorEdge
+	for _, edge := range systemGraph.Edges {
+		if edge.Weight == 0.0 {
+			continue
+		}
+		_, srcIsCap := capturingSet[edge.SourceNode]
+		_, dstIsCap := capturingSet[edge.TargetNode]
+		if srcIsCap || dstIsCap {
+			continue
+		}
+		srcSub := systemGraph.Subdomains[edge.SourceNode]
+		dstSub := systemGraph.Subdomains[edge.TargetNode]
+		if srcSub != dstSub {
+			backdoors = append(backdoors, graph.BackdoorEdge{
+				Edge:            edge,
+				SourceSubdomain: srcSub,
+				TargetSubdomain: dstSub,
+			})
+		}
+	}
+	return backdoors, nil
 }
 
 func splitIntoIndependentSubdomains(
 	systemGraph graph.SystemGraph,
 	useFundamentalForm bool,
 ) ([]subdomainJob, error) {
-	return nil, errUnimplemented
+	partition, err := partitionIntoCapturingAndInternalNodes(systemGraph)
+	if err != nil {
+		return nil, err
+	}
+
+	capturingSet := make(map[graph.NodeID]struct{}, len(partition.CapturingStates))
+	for _, nodeID := range partition.CapturingStates {
+		capturingSet[nodeID] = struct{}{}
+	}
+
+	nodesBySubdomain := make(map[graph.SubdomainID][]graph.NodeID)
+	for _, internalNode := range partition.InternalNodes {
+		subID := systemGraph.Subdomains[internalNode]
+		nodesBySubdomain[subID] = append(nodesBySubdomain[subID], internalNode)
+	}
+
+	subIDs := make([]graph.SubdomainID, 0, len(nodesBySubdomain))
+	for subID := range nodesBySubdomain {
+		subIDs = append(subIDs, subID)
+	}
+	slices.SortFunc(subIDs, cmp.Compare)
+
+	jobs := make([]subdomainJob, 0, len(subIDs))
+	for _, subID := range subIDs {
+		subNodes := nodesBySubdomain[subID]
+		subNodeSet := make(map[graph.NodeID]struct{}, len(subNodes))
+		for _, n := range subNodes {
+			subNodeSet[n] = struct{}{}
+		}
+
+		jobNodes := make([]graph.NodeID, 0, len(partition.CapturingStates)+len(subNodes))
+		jobNodes = append(jobNodes, partition.CapturingStates...)
+		jobNodes = append(jobNodes, subNodes...)
+
+		working := nodeKeyedWorkingMatrix{
+			nodes:  jobNodes,
+			values: make(map[graph.NodeID]map[graph.NodeID]float64, len(jobNodes)),
+		}
+
+		for _, edge := range systemGraph.Edges {
+			if edge.Weight == 0.0 {
+				continue
+			}
+			_, srcCap := capturingSet[edge.SourceNode]
+			_, dstCap := capturingSet[edge.TargetNode]
+			// Omit A_X (boundary-to-boundary) from local workers; gather adds A_X once.
+			if srcCap && dstCap {
+				continue
+			}
+			_, srcInSub := subNodeSet[edge.SourceNode]
+			_, dstInSub := subNodeSet[edge.TargetNode]
+			if (srcInSub || srcCap) && (dstInSub || dstCap) {
+				weight := edge.Weight
+				if useFundamentalForm {
+					weight = -weight
+				}
+				working.set(edge.SourceNode, edge.TargetNode, working.get(edge.SourceNode, edge.TargetNode)+weight)
+			}
+		}
+
+		if useFundamentalForm {
+			for _, n := range subNodes {
+				working.set(n, n, working.get(n, n)+1.0)
+			}
+		}
+
+		jobs = append(jobs, subdomainJob{
+			subdomainID:     subID,
+			capturingStates: partition.CapturingStates,
+			internalNodes:   subNodes,
+			workingMatrix:   working,
+		})
+	}
+
+	return jobs, nil
 }
 
 func scatterSubdomainEliminations(
@@ -123,7 +529,46 @@ func scatterSubdomainEliminations(
 	jobs []subdomainJob,
 	policy ConditioningPolicy,
 ) ([]subdomainUpdate, error) {
-	return nil, errUnimplemented
+	updates := make([]subdomainUpdate, len(jobs))
+	errs := make([]error, len(jobs))
+
+	var wg sync.WaitGroup
+	for i, job := range jobs {
+		wg.Add(1)
+		go func(slot int, currentJob subdomainJob) {
+			defer wg.Done()
+			outcome, err := eliminateInternalNodes(
+				ctx,
+				currentJob.workingMatrix,
+				currentJob.internalNodes,
+				policy,
+			)
+			if err != nil {
+				errs[slot] = fmt.Errorf("subdomain %q: %w", currentJob.subdomainID, err)
+				return
+			}
+			// Because A_job was 0, reduced boundary is -V_i; negate to obtain V_i.
+			negated := projectOntoCapturingStates(outcome.matrix, currentJob.capturingStates)
+			for r := range negated {
+				for c := range negated[r] {
+					negated[r][c] = -negated[r][c]
+				}
+			}
+			updates[slot] = subdomainUpdate{
+				subdomainID: currentJob.subdomainID,
+				deltas:      negated,
+				passes:      outcome.passes,
+			}
+		}(i, job)
+	}
+	wg.Wait()
+
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
+	}
+	return updates, nil
 }
 
 func gatherSubdomainUpdates(
@@ -131,9 +576,74 @@ func gatherSubdomainUpdates(
 	updates []subdomainUpdate,
 	useFundamentalForm bool,
 ) (graph.BoundaryOperator, error) {
-	return graph.BoundaryOperator{}, errUnimplemented
+	capStates := systemGraph.CapturingStates
+	size := len(capStates)
+	idxByNode := make(map[graph.NodeID]int, size)
+	for i, nodeID := range capStates {
+		idxByNode[nodeID] = i
+	}
+
+	values := make([][]float64, size)
+	for i := range size {
+		values[i] = make([]float64, size)
+		if useFundamentalForm {
+			values[i][i] = 1.0
+		}
+	}
+
+	for _, edge := range systemGraph.Edges {
+		r, rOk := idxByNode[edge.SourceNode]
+		c, cOk := idxByNode[edge.TargetNode]
+		if !rOk || !cOk {
+			continue
+		}
+		if useFundamentalForm {
+			values[r][c] -= edge.Weight
+		} else {
+			values[r][c] += edge.Weight
+		}
+	}
+
+	totalPasses := 0
+	for _, update := range updates {
+		totalPasses += update.passes
+		for r := range size {
+			for c := range size {
+				values[r][c] -= update.deltas[r][c]
+			}
+		}
+	}
+
+	return graph.BoundaryOperator{
+		DatasetID:       systemGraph.DatasetID,
+		OperatorFamily:  systemGraph.OperatorFamily,
+		CapturingStates: slices.Clone(capStates),
+		Values:          values,
+		EliminationPass: totalPasses,
+	}, nil
 }
 
 func normalizeNonZeroBoundaryRows(operator graph.BoundaryOperator) (graph.BoundaryOperator, error) {
-	return graph.BoundaryOperator{}, errUnimplemented
+	size := len(operator.Values)
+	normalized := make([][]float64, size)
+	for i := range size {
+		normalized[i] = make([]float64, len(operator.Values[i]))
+		var rowSum float64
+		for _, val := range operator.Values[i] {
+			rowSum += val
+		}
+		if rowSum == 0.0 {
+			continue
+		}
+		for j, val := range operator.Values[i] {
+			normalized[i][j] = val / rowSum
+		}
+	}
+	return graph.BoundaryOperator{
+		DatasetID:       operator.DatasetID,
+		OperatorFamily:  operator.OperatorFamily,
+		CapturingStates: slices.Clone(operator.CapturingStates),
+		Values:          normalized,
+		EliminationPass: operator.EliminationPass,
+	}, nil
 }

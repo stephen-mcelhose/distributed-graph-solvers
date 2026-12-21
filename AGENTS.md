@@ -13,6 +13,10 @@ Implement and empirically validate **Schur-complement state reduction** (`docs/p
 - `tests/unit/` — unit tests for each layer; `tests/claims/` — claim-falsification tests mapped 1:1 to `C-01`–`C-11`.
 - `benchmarks/` — repeatable, seeded benchmarks (must include full I/O and LAPACK baselines; no synthetic timing formulas).
 
+## Audience Calibration (Documentation & Prose)
+- **Primary audience:** Software, platform, and DevOps engineers new to algebraic graph state reduction (Dreyfus advanced-beginner calibration — **do not** assume staff/senior pattern recognition or PhD numerical linear algebra, and **never** name the skill level or Dreyfus model inside user-facing docs). Lead with concrete operational rules, explicit preconditions, and plain cause-and-effect; place formal math terms in parentheses/glossary.
+- **Secondary audience:** Applied mathematicians / researchers auditing rigor — served by exact identities, primary DOIs, `docs/math-toolbox.md`, and `tests/claims/`.
+
 ## Development Protocol (Type-First + Bottom-Up TDD)
 1. **Type-First & Stub-First:** Define domain types (`src/dgs/types.py`, `go/internal/graph/types.go`) and `Protocol`/stub interfaces (`NotImplementedError` / `errUnimplemented`) before implementing logic.
 2. **Domain Prose Read-Aloud Gate (Mandatory):**
