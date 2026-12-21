@@ -1,5 +1,3 @@
-// Package measurement translates raw operational telemetry streams into well-posed
-// SystemGraphs and provides pre-flight window hygiene diagnostics.
 package measurement
 
 import (
@@ -7,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 )
 
 // TransitionEvent records a directed edge observation (e.g., RPC span or agent handoff).
@@ -36,6 +34,20 @@ type WindowSpec struct {
 	Subdomains      map[graph.NodeID]graph.SubdomainID
 }
 
+// SolverEngine identifies the recommended state-reduction execution engine
+// selected by pre-flight window hygiene diagnostics.
+type SolverEngine string
+
+const (
+	// SolverEngineSQLiteInDB recommends running reduction directly inside SQLite
+	// for small sparse or tiny dense windows.
+	SolverEngineSQLiteInDB SolverEngine = "sqlite_in_db"
+
+	// SolverEngineHybridLocal recommends extracting the window into a local
+	// in-memory Go or LAPACK reducer.
+	SolverEngineHybridLocal SolverEngine = "hybrid_local_lapack"
+)
+
 // HygieneReport summarizes window completeness, covariance conditioning, and
 // recommended execution engine before reduction runs. NodeCount is the number
 // of distinct (Node, MetricName) scalar variable channels in the window.
@@ -47,7 +59,7 @@ type HygieneReport struct {
 	NeedsTimeBucketing     bool
 	NeedsRidgeShrinkage    bool
 	RecommendedRidgeLambda float64
-	RecommendedEngine      string
+	RecommendedEngine      SolverEngine
 }
 
 // BuildMarkovTransitionGraph aggregates directed TransitionEvents into a sparse

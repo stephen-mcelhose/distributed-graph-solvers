@@ -1,5 +1,3 @@
-// Package graph defines the pure domain vocabulary for operational system graphs,
-// observable Capturing States, and declared algebraic operator families.
 package graph
 
 // NodeID uniquely identifies a state or service node in a system graph.
@@ -28,6 +26,18 @@ const (
 	OperatorFamilyAcyclicPath OperatorFamily = "acyclic_dag_path"
 )
 
+// IsValid reports whether f is one of the declared algebraic operator families.
+func (f OperatorFamily) IsValid() bool {
+	switch f {
+	case OperatorFamilyEquilibrium,
+		OperatorFamilyMarkovTransition,
+		OperatorFamilyAcyclicPath:
+		return true
+	default:
+		return false
+	}
+}
+
 // StorageMode declares whether a system graph is represented sparsely (non-zero
 // edges only) or densely (all N x N entries materialized).
 type StorageMode string
@@ -38,6 +48,11 @@ const (
 	// StorageModeDense materializes all N x N matrix entries.
 	StorageModeDense StorageMode = "dense"
 )
+
+// IsValid reports whether m is one of the declared storage modes.
+func (m StorageMode) IsValid() bool {
+	return m == StorageModeSparse || m == StorageModeDense
+}
 
 // Edge represents a single weighted directed coupling from SourceNode to TargetNode.
 type Edge struct {
@@ -62,11 +77,11 @@ type SystemGraph struct {
 // BoundaryOperator is the reduced M x M matrix operating strictly over CapturingStates,
 // indexed in the exact order specified by CapturingStates.
 type BoundaryOperator struct {
-	DatasetID       string
-	OperatorFamily  OperatorFamily
-	CapturingStates CapturingStates
-	Values          [][]float64
-	EliminationPass int
+	DatasetID         string
+	OperatorFamily    OperatorFamily
+	CapturingStates   CapturingStates
+	Values            [][]float64
+	EliminationPasses int
 }
 
 // At returns the reduced coupling value between sourceNode and targetNode in the
@@ -93,11 +108,4 @@ type BackdoorEdge struct {
 	Edge            Edge
 	SourceSubdomain SubdomainID
 	TargetSubdomain SubdomainID
-}
-
-// PartitionedNodes separates a system graph's nodes into retained Capturing States
-// and internal nodes scheduled for elimination.
-type PartitionedNodes struct {
-	CapturingStates CapturingStates
-	InternalNodes   []NodeID
 }

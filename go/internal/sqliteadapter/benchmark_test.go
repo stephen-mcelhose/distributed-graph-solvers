@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/reducer"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
 )
 
 var benchmarkOperatorSink graph.BoundaryOperator

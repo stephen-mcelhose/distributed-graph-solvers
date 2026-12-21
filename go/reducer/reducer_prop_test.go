@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 )
 
 func TestStateReducer_Properties(t *testing.T) {

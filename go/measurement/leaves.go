@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 )
 
 type nodePair struct {
@@ -95,7 +95,7 @@ func inspectMetricWindowHygiene(
 	if len(events) == 0 {
 		return HygieneReport{}, errors.New("metric events cannot be empty")
 	}
-	if storageMode != graph.StorageModeSparse && storageMode != graph.StorageModeDense {
+	if !storageMode.IsValid() {
 		return HygieneReport{}, fmt.Errorf("unsupported storage mode %q", storageMode)
 	}
 
@@ -160,12 +160,12 @@ func inspectMetricWindowHygiene(
 	}, nil
 }
 
-func recommendSolverEngine(nodeCount int, storageMode graph.StorageMode) string {
+func recommendSolverEngine(nodeCount int, storageMode graph.StorageMode) SolverEngine {
 	if storageMode == graph.StorageModeSparse && nodeCount <= 60 {
-		return "sqlite_in_db"
+		return SolverEngineSQLiteInDB
 	}
 	if storageMode == graph.StorageModeDense && nodeCount <= 20 {
-		return "sqlite_in_db"
+		return SolverEngineSQLiteInDB
 	}
-	return "hybrid_local_lapack"
+	return SolverEngineHybridLocal
 }

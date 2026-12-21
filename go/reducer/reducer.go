@@ -1,12 +1,10 @@
-// Package reducer implements top-down Schur-complement state reduction over
-// operational system graphs, both sequentially and via parallel subdomain scatter-gather.
 package reducer
 
 import (
 	"context"
 	"fmt"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 )
 
 // ConditioningPolicy governs numerical safety checks on 2x2 and 1x1 pivots.
@@ -93,24 +91,24 @@ func (r *StateReducer) ReduceToCapturingStates(
 	outcome, err := eliminateInternalNodes(
 		ctx,
 		workingMatrix,
-		partition.InternalNodes,
+		partition.internalNodes,
 		r.conditioningPolicy,
 	)
 	if err != nil {
 		return graph.BoundaryOperator{}, err
 	}
 
-	boundaryValues := projectOntoCapturingStates(outcome.matrix, partition.CapturingStates)
+	boundaryValues := projectOntoCapturingStates(outcome.matrix, partition.capturingStates)
 	if isMarkovOrDirectedAcyclicGraph(systemGraph.OperatorFamily) {
 		boundaryValues = recoverFromFundamentalForm(boundaryValues)
 	}
 
 	return graph.BoundaryOperator{
-		DatasetID:       systemGraph.DatasetID,
-		OperatorFamily:  systemGraph.OperatorFamily,
-		CapturingStates: partition.CapturingStates,
-		Values:          boundaryValues,
-		EliminationPass: outcome.passes,
+		DatasetID:         systemGraph.DatasetID,
+		OperatorFamily:    systemGraph.OperatorFamily,
+		CapturingStates:   partition.capturingStates,
+		Values:            boundaryValues,
+		EliminationPasses: outcome.passes,
 	}, nil
 }
 
