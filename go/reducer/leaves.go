@@ -561,6 +561,22 @@ func gatherSubdomainUpdates(
 	updates []subdomainUpdate,
 	useFundamentalForm bool,
 ) graph.BoundaryOperator {
+	values := initializeBoundaryBlock(systemGraph, useFundamentalForm)
+	totalPasses := subtractSubdomainDeltas(values, updates)
+
+	return graph.BoundaryOperator{
+		DatasetID:         systemGraph.DatasetID,
+		OperatorFamily:    systemGraph.OperatorFamily,
+		CapturingStates:   slices.Clone(systemGraph.CapturingStates),
+		Values:            values,
+		EliminationPasses: totalPasses,
+	}
+}
+
+func initializeBoundaryBlock(
+	systemGraph graph.SystemGraph,
+	useFundamentalForm bool,
+) [][]float64 {
 	capStates := systemGraph.CapturingStates
 	size := len(capStates)
 	idxByNode := make(map[graph.NodeID]int, size)
@@ -576,19 +592,23 @@ func gatherSubdomainUpdates(
 		}
 	}
 
+	sign := 1.0
+	if useFundamentalForm {
+		sign = -1.0
+	}
 	for _, edge := range systemGraph.Edges {
 		r, rOk := idxByNode[edge.SourceNode]
 		c, cOk := idxByNode[edge.TargetNode]
 		if !rOk || !cOk {
 			continue
 		}
-		if useFundamentalForm {
-			values[r][c] -= edge.Weight
-		} else {
-			values[r][c] += edge.Weight
-		}
+		values[r][c] += sign * edge.Weight
 	}
+	return values
+}
 
+func subtractSubdomainDeltas(values [][]float64, updates []subdomainUpdate) int {
+	size := len(values)
 	totalPasses := 0
 	for _, update := range updates {
 		totalPasses += update.passes
@@ -598,14 +618,7 @@ func gatherSubdomainUpdates(
 			}
 		}
 	}
-
-	return graph.BoundaryOperator{
-		DatasetID:         systemGraph.DatasetID,
-		OperatorFamily:    systemGraph.OperatorFamily,
-		CapturingStates:   slices.Clone(capStates),
-		Values:            values,
-		EliminationPasses: totalPasses,
-	}
+	return totalPasses
 }
 
 func normalizeNonZeroBoundaryRows(operator graph.BoundaryOperator) (graph.BoundaryOperator, error) {

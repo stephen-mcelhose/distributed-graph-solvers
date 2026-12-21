@@ -99,46 +99,13 @@ func inspectMetricWindowHygiene(
 		return HygieneReport{}, fmt.Errorf("unsupported storage mode %q", storageMode)
 	}
 
-	streamID := events[0].StreamID
-	byTimestamp := make(map[time.Time]map[metricChannel]struct{})
-	channelSet := make(map[metricChannel]struct{})
-	for _, event := range events {
-		if event.StreamID != streamID {
-			return HygieneReport{}, fmt.Errorf(
-				"metric events must belong to a single stream: got %q and %q",
-				streamID, event.StreamID,
-			)
-		}
-		if math.IsNaN(event.Value) || math.IsInf(event.Value, 0) {
-			return HygieneReport{}, fmt.Errorf("metric value for node %d must be finite: %v", event.Node, event.Value)
-		}
-		channel := metricChannel{node: event.Node, metricName: event.MetricName}
-		channelSet[channel] = struct{}{}
-
-		instant := event.ObservedAt.UTC().Round(0)
-		bucket := byTimestamp[instant]
-		if bucket == nil {
-			bucket = make(map[metricChannel]struct{})
-			byTimestamp[instant] = bucket
-		}
-		if _, exists := bucket[channel]; exists {
-			return HygieneReport{}, fmt.Errorf(
-				"duplicate metric observation for node %d metric %q at %s",
-				event.Node, event.MetricName, instant.Format(time.RFC3339Nano),
-			)
-		}
-		bucket[channel] = struct{}{}
+	byTimestamp, channelCount, err := groupMetricEventsByInstant(events)
+	if err != nil {
+		return HygieneReport{}, err
 	}
 
-	channelCount := len(channelSet)
 	rawTimestampCount := len(byTimestamp)
-	completeSamples := 0
-	for _, bucket := range byTimestamp {
-		if len(bucket) == channelCount {
-			completeSamples++
-		}
-	}
-
+	completeSamples := countCompleteTimestamps(byTimestamp, channelCount)
 	completeness := float64(completeSamples) / float64(rawTimestampCount)
 	needsBucketing := completeness < 0.8
 	needsRidge := completeSamples <= channelCount
@@ -158,6 +125,63 @@ func inspectMetricWindowHygiene(
 		RecommendedRidgeLambda: recommendedLambda,
 		RecommendedEngine:      recommendSolverEngine(channelCount, storageMode),
 	}, nil
+}
+
+func groupMetricEventsByInstant(
+	events []NodeMetricEvent,
+) (map[time.Time]map[metricChannel]struct{}, int, error) {
+	streamID := events[0].StreamID
+	byTimestamp := make(map[time.Time]map[metricChannel]struct{})
+	channelSet := make(map[metricChannel]struct{})
+
+	for _, event := range events {
+		if err := validateMetricEventForStream(event, streamID); err != nil {
+			return nil, 0, err
+		}
+		channel := metricChannel{node: event.Node, metricName: event.MetricName}
+		channelSet[channel] = struct{}{}
+
+		instant := event.ObservedAt.UTC().Round(0)
+		bucket := byTimestamp[instant]
+		if bucket == nil {
+			bucket = make(map[metricChannel]struct{})
+			byTimestamp[instant] = bucket
+		}
+		if _, exists := bucket[channel]; exists {
+			return nil, 0, fmt.Errorf(
+				"duplicate metric observation for node %d metric %q at %s",
+				event.Node, event.MetricName, instant.Format(time.RFC3339Nano),
+			)
+		}
+		bucket[channel] = struct{}{}
+	}
+	return byTimestamp, len(channelSet), nil
+}
+
+func validateMetricEventForStream(event NodeMetricEvent, expectedStreamID string) error {
+	if event.StreamID != expectedStreamID {
+		return fmt.Errorf(
+			"metric events must belong to a single stream: got %q and %q",
+			expectedStreamID, event.StreamID,
+		)
+	}
+	if math.IsNaN(event.Value) || math.IsInf(event.Value, 0) {
+		return fmt.Errorf("metric value for node %d must be finite: %v", event.Node, event.Value)
+	}
+	return nil
+}
+
+func countCompleteTimestamps(
+	byTimestamp map[time.Time]map[metricChannel]struct{},
+	channelCount int,
+) int {
+	completeSamples := 0
+	for _, bucket := range byTimestamp {
+		if len(bucket) == channelCount {
+			completeSamples++
+		}
+	}
+	return completeSamples
 }
 
 func recommendSolverEngine(nodeCount int, storageMode graph.StorageMode) SolverEngine {

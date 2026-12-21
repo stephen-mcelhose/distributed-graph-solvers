@@ -253,6 +253,10 @@ func readSystemMatrixEdges(
 	return edges, nil
 }
 
+func isFiniteNonNegative(value float64) bool {
+	return !math.IsNaN(value) && !math.IsInf(value, 0) && value >= 0
+}
+
 func validateReductionRunRecord(record ReductionRunRecord) error {
 	if record.RunID == "" {
 		return errors.New("run ID cannot be empty")
@@ -266,14 +270,11 @@ func validateReductionRunRecord(record ReductionRunRecord) error {
 	if record.EliminationPasses < 0 {
 		return fmt.Errorf("elimination passes cannot be negative: %d", record.EliminationPasses)
 	}
-	if math.IsNaN(record.ElapsedMillis) || math.IsInf(record.ElapsedMillis, 0) || record.ElapsedMillis < 0 {
+	if !isFiniteNonNegative(record.ElapsedMillis) {
 		return fmt.Errorf("elapsed millis must be finite and non-negative: %v", record.ElapsedMillis)
 	}
-	if record.MaxAbsError != nil {
-		maxErr := *record.MaxAbsError
-		if math.IsNaN(maxErr) || math.IsInf(maxErr, 0) || maxErr < 0 {
-			return fmt.Errorf("max abs error must be finite and non-negative: %v", maxErr)
-		}
+	if record.MaxAbsError != nil && !isFiniteNonNegative(*record.MaxAbsError) {
+		return fmt.Errorf("max abs error must be finite and non-negative: %v", *record.MaxAbsError)
 	}
 	return nil
 }
