@@ -38,6 +38,11 @@ Implement and empirically validate **Schur-complement state reduction** (`docs/p
 - Local benchmark databases live under `data/` (gitignored) and are built via `make db-reset` / `make seed`.
 - All random generators must take an explicit `seed` and use isolated `np.random.default_rng(seed)` (never global `np.random.seed`).
 
+## Math-Looks-Like-Math Principle (Boundary Discipline)
+- **Validate inputs once at the public boundary** (`NewStateReducer`, `ReduceToCapturingStates`, `ReduceAcrossSubdomains`, `DiagnoseMetricWindow`, `RecordReductionRun`): reject invalid enums, empty slices, nil handles, and non-finite (`NaN`/`Inf`) inputs on entry — never repeat defensive input guards inside inner math loops.
+- **Express numerical invariants as mathematical inequalities, not defensive boilerplate:** use IEEE-754 comparison rules (`https://go.dev/ref/spec#Comparison_operators`, where ordering comparisons with `NaN` always return `false`) so single inequalities like `!(kappaF <= max)` and `!(relativePivot >= ratio)` replace `math.IsNaN`/`math.IsInf` ladders.
+- **Keep inner math leaves pure algebra:** zero SQL, zero I/O, and zero enum/nil/formatting clutter inside elimination and transform kernels (`shiftToFundamentalForm`, `eliminatePivotPairInPlace`, `eliminateScalarPivotInPlace`, `recoverFromFundamentalForm`).
+
 ## Quality Gates & Git Hygiene
 - Run `make check` (`ruff check`, `ruff format --check`, `pytest`) before every commit.
 - Never commit directly on `main` for new feature/layer work — create an isolated branch/worktree (`feat/<layer>` or `exp/<slug>` for unproven hypotheses) and merge via PR/review.

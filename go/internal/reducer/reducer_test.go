@@ -313,6 +313,17 @@ func TestReducer_BoundaryValidationAndExtremeScale(t *testing.T) {
 			_, err := evaluatePivotPairConditioning(block[0], block[1], block[2], block[3], policy)
 			require.Error(t, err)
 		}
+
+		// Single IEEE-754 inequality MUST also reject 0, NaN, and Inf on 1x1 scalar pivots
+		for _, badPivot := range []float64{0.0, math.NaN(), math.Inf(1)} {
+			m := flatWorkingMatrix{
+				nodes:       []graph.NodeID{1, 2},
+				stride:      2,
+				activeCount: 2,
+				values:      []float64{1.0, 0.0, 0.0, badPivot},
+			}
+			require.Error(t, eliminateScalarPivotInPlace(&m, policy))
+		}
 	})
 
 	t.Run("MUST provide NodeID lookup via BoundaryOperator.At", func(t *testing.T) {
@@ -329,19 +340,19 @@ func TestReducer_BoundaryValidationAndExtremeScale(t *testing.T) {
 	})
 }
 
-func TestNodeKeyedWorkingMatrix_zeroValueDeletesEntry(t *testing.T) {
+func TestFlatWorkingMatrix_frobeniusNormRespectsActiveCount(t *testing.T) {
 	// Non-specable internal helper behavior: plain descriptive name (no RFC 2119 keyword).
-	m := nodeKeyedWorkingMatrix{
-		nodes:  []graph.NodeID{1, 2},
-		values: make(map[graph.NodeID]map[graph.NodeID]float64),
+	m := flatWorkingMatrix{
+		nodes:       []graph.NodeID{1, 2, 3},
+		stride:      3,
+		activeCount: 2,
+		values: []float64{
+			3.0, 0.0, 99.0,
+			0.0, 4.0, 99.0,
+			99.0, 99.0, 99.0,
+		},
 	}
-	m.set(1, 2, 3.5)
-	require.Equal(t, 3.5, m.get(1, 2))
-
-	m.set(1, 2, 0.0)
-	require.Equal(t, 0.0, m.get(1, 2))
-	_, exists := m.values[1][2]
-	require.False(t, exists)
+	require.InDelta(t, 5.0, m.frobeniusNorm(), 1e-12)
 }
 
 func requireMatrixClose(t *testing.T, want, got [][]float64, tol float64) {
