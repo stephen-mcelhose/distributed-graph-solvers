@@ -37,7 +37,8 @@ type WindowSpec struct {
 }
 
 // HygieneReport summarizes window completeness, covariance conditioning, and
-// recommended execution engine before reduction runs.
+// recommended execution engine before reduction runs. NodeCount is the number
+// of distinct (Node, MetricName) scalar variable channels in the window.
 type HygieneReport struct {
 	NodeCount              int
 	RawTimestampCount      int
