@@ -2,7 +2,7 @@
 
 ## Executive Architecture Summary
 
-This paper presents a practical architectural framework for **algebraic state reduction** over large operational graphs—to include, but not limited to, microservice meshes, electrical microgrids, probabilistic factor networks, **agentic workflows**, and telemetry-monitored control systems—using **block Schur complements**.
+This paper presents a practical architectural framework for **algebraic state reduction** over large operational graphs—to include, but not limited to, microservice meshes, **agentic workflows**, electrical microgrids, Gaussian graphical models & Markov networks, and telemetry-monitored control front ends—using **block Schur complements**.
 
 Rather than running downstream **Detectors** (Viterbi path decoders, HMM Forward-Backward trellises, Recursive Least Squares, Gaussian Process MPC) directly over a full $N \times N$ system graph, internal states $Y$ are marginalized out onto a small, expert-chosen set of observable **Capturing States** $X$ ($M \times M$, where $M \ll N$). Downstream Detectors then operate exclusively on the collapsed $M \times M$ boundary operator $\mathbf{S}$.
 
@@ -217,6 +217,16 @@ CREATE TABLE suggested_optimizations (
    Aligns asynchronous `telemetry_stream` readings into complete timestamp buckets, standardizes heterogeneous metrics, and constructs an SPD precision matrix $\Theta$. For identity verification on small windows, Ridge shrinkage $\Sigma_{\text{ridge}} = \hat{\Sigma} + \lambda \mathbf{I}$ ($\lambda > 0$, [Ledoit & Wolf 2004](https://doi.org/10.1016/S0047-259X(03)00096-4); [scikit-learn Shrunk Covariance](https://scikit-learn.org/stable/modules/covariance.html#shrunk-covariance)) with $\Theta = \Sigma_{\text{ridge}}^{-1}$ verifies that Schur reduction equals $(\Sigma_{\text{ridge}}[X, X])^{-1}$. In production, Schur reduction on $\Theta$ is computationally non-redundant when $\Theta$ is constructed directly as a **sparse** precision or physical admittance matrix (e.g., graphical lasso, local conditional models, or network Laplacian) rather than by inverting a dense $N \times N$ covariance matrix.
 2. **Markov Transition Builder (Directed Spans/Events → Family B):**
    Aggregates directed `transition_stream` counts $C_{ij}$ over $T_{\text{window}}$ and row-normalizes $P_{ij} = C_{ij} / \sum_k C_{ik}$ (skipping zero-outdegree rows to avoid $0/0$). Schur reduction of $(\mathbf{I} - \mathbf{P})$ onto Capturing States $X$ yields Meyer's exact censored Markov chain $\mathbf{P}_X$ ([Meyer 1989](https://doi.org/10.1137/1031050)), preserving directed asymmetry ($P_X[i,j] \neq P_X[j,i]$).
+
+### Telemetry-to-Reduction Domain Mapping
+
+| Domain | Raw Telemetry | Matrix & Operator Family | Capturing States ($X$) | Reduced Operator ($\mathbf{S}$ or $\mathbf{P}_X$) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Microservice Meshes** | Directed request spans (`transition_stream`: `from_node, to_node, weight`) | Row-stochastic routing matrix $\mathbf{P}$ (`MARKOV_ABSORBING`, Family B) | Ingress/egress API gateways (+ explicit `ERROR/DROP` sink if leaky) | Exact gateway-to-gateway routing probabilities after absorbing internal service hops ([Meyer 1989](https://doi.org/10.1137/1031050); verified §9) |
+| **Agentic Workflows** | Directed tool-call & sub-agent handoff traces (`transition_stream`) | Row-stochastic $\mathbf{P}$ (`MARKOV_ABSORBING`) or acyclic $\mathbf{W}$ (`DAG_PATH`, Family B) | User milestones, human-in-the-loop checkpoints, terminal states (`SUCCESS`, `ABORT`, `ESCALATE`) | Exact milestone-to-outcome probabilities absorbing internal tool retries and sub-agent loops (requires $\rho(\mathbf{D}) < 1$, no infinite internal trap) |
+| **Electrical Microgrids** | Edge conductance / admittance measurements across bus lines | Weighted graph Laplacian / admittance $\mathbf{L}$ (`LINEAR_SCHUR`, Family A) | Generator buses, tie-line bus couplers, PCC nodes ($\ge 1$ in $X$ per connected component) | Kron-reduced effective admittance preserving boundary voltage-current relations and effective resistance ([Dörfler & Bullo 2013](https://arxiv.org/abs/1102.2950)) |
+| **Gaussian Graphical Models** | Time-aligned continuous node metrics (`telemetry_stream`) or local conditional precision weights | Sparse SPD precision matrix $\Theta$ (`LINEAR_SCHUR`, Family A; Ridge-verified §9) | Observable target variables retained for inference | Exact marginal precision $\Sigma_{XX}^{-1}$ after integrating out latent variables $Y$ ([Wikipedia](https://en.wikipedia.org/wiki/Schur_complement); verified §9) |
+| **Control Front Ends** | Windowed sensor streams (`telemetry_stream`) or mode transitions (`transition_stream`) | Sparse SPD information matrix $\Theta$ (Family A) or mode matrix $\mathbf{P}$ (Family B) | Observable / controllable boundary states exposed to downstream estimators | Collapsed $M \times M$ state-estimation operator feeding Detectors (closed-loop actuation stability validated separately, §7.3) |
 
 ---
 
