@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 )
 
 func TestBuildMarkovTransitionGraph(t *testing.T) {
@@ -124,7 +124,7 @@ func TestDiagnoseMetricWindow(t *testing.T) {
 		wantErr            bool
 		wantNeedsBucketing bool
 		wantNeedsRidge     bool
-		wantEngine         string
+		wantEngine         SolverEngine
 	}
 
 	testCases := []testCase{
@@ -177,7 +177,7 @@ func TestDiagnoseMetricWindow(t *testing.T) {
 			storageMode:        graph.StorageModeDense,
 			wantNeedsBucketing: false,
 			wantNeedsRidge:     true, // 2 complete samples <= 3 distinct (Node, MetricName) channels
-			wantEngine:         "sqlite_in_db",
+			wantEngine:         SolverEngineSQLiteInDB,
 		},
 		{
 			name: "MUST flag ragged asynchronous timestamps for time bucketing",
@@ -190,7 +190,7 @@ func TestDiagnoseMetricWindow(t *testing.T) {
 			storageMode:        graph.StorageModeDense,
 			wantNeedsBucketing: true,
 			wantNeedsRidge:     true,
-			wantEngine:         "sqlite_in_db",
+			wantEngine:         SolverEngineSQLiteInDB,
 		},
 		{
 			name: "MUST flag short complete window (samples <= nodes) for Ridge shrinkage",
@@ -205,7 +205,7 @@ func TestDiagnoseMetricWindow(t *testing.T) {
 			storageMode:        graph.StorageModeSparse,
 			wantNeedsBucketing: false,
 			wantNeedsRidge:     true,
-			wantEngine:         "sqlite_in_db",
+			wantEngine:         SolverEngineSQLiteInDB,
 		},
 	}
 

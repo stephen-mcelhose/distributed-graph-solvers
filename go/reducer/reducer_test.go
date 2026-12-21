@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 )
 
 func TestReduceToCapturingStates_ArbitraryNodeIDsAndOddCounts(t *testing.T) {
@@ -81,7 +81,7 @@ func TestReduceToCapturingStates_ArbitraryNodeIDsAndOddCounts(t *testing.T) {
 			got, err := reducer.ReduceToCapturingStates(t.Context(), tc.systemGraph)
 			require.NoError(t, err)
 			require.Equal(t, tc.systemGraph.CapturingStates, got.CapturingStates)
-			require.Equal(t, tc.wantPasses, got.EliminationPass)
+			require.Equal(t, tc.wantPasses, got.EliminationPasses)
 			requireMatrixClose(t, tc.wantValues, got.Values, 1e-11)
 		})
 	}

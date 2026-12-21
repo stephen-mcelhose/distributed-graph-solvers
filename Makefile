@@ -3,7 +3,9 @@
 UV ?= uv
 DB_PATH ?= data/dgs.db
 
-.PHONY: help sync test test-unit test-claims lint fmt fmt-check check go-test go-check go-bench migrate db-reset seed bench clean
+.PHONY: help sync test test-unit test-claims lint fmt fmt-check prose-check check \
+	go-fmt go-fmt-check go-fix go-vet go-lint go-test go-doc go-check go-bench \
+	migrate db-reset seed bench clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -21,21 +23,44 @@ test-claims: ## Run falsifiable claim tests (C-01 .. C-11)
 	$(UV) run pytest tests/claims
 
 lint: ## Run ruff linter
-	$(UV) run ruff check src tests benchmarks
+	$(UV) run ruff check src tests benchmarks scripts
 
 fmt: ## Format Python files with ruff
-	$(UV) run ruff format src tests benchmarks
+	$(UV) run ruff format src tests benchmarks scripts
 
 fmt-check: ## Check Python formatting without modifying files
-	$(UV) run ruff format --check src tests benchmarks
+	$(UV) run ruff format --check src tests benchmarks scripts
 
-check: lint fmt-check test go-check ## Run Python + Go lint, format check, and tests
+prose-check: ## Verify clickable Domain Prose Read-Aloud file#L<line> anchors
+	$(UV) run python scripts/check_read_alouds.py
 
-go-test: ## Run Go unit tests with race detector
+check: lint fmt-check prose-check test go-check ## Run Python + prose + Go lint, format check, and tests
+
+go-fmt: ## Format Go files with gofmt -s
+	cd go && gofmt -w -s .
+
+go-fmt-check: ## Check Go formatting without modifying files
+	@unformatted=$$(cd go && gofmt -l -s .); \
+	if [ -n "$$unformatted" ]; then \
+		echo "Unformatted Go files:"; echo "$$unformatted"; exit 1; \
+	fi
+
+go-fix: ## Apply Go language/stdlib modernizations via go fix
+	cd go && go fix ./...
+
+go-vet: ## Run go vet across all Go packages
+	cd go && go vet ./...
+
+go-lint: ## Run golangci-lint (SonarQube complexity + gosec/revive/unparam/misspell)
+	cd go && golangci-lint run ./...
+
+go-test: ## Run Go unit, property, and Example tests with race detector
 	cd go && go test -race ./...
 
-go-check: ## Run Go vet and race-checked tests
-	cd go && go vet ./... && go test -race ./...
+go-doc: ## Render Go package documentation for public packages
+	cd go && go doc ./graph && go doc ./reducer && go doc ./measurement
+
+go-check: go-fmt-check go-vet go-test ## Run Go format check, vet, and race-checked tests
 
 go-bench: ## Run Go StateReducer benchmarks against seeded DB_PATH
 	cd go && DGS_DB_PATH="$(abspath $(DB_PATH))" go test -run='^$$' -bench=BenchmarkReduce -benchmem ./internal/sqliteadapter

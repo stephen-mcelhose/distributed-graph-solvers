@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/reducer"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
 )
 
 var benchmarkOperatorSink graph.BoundaryOperator
@@ -44,40 +44,52 @@ func BenchmarkReduceSeededDatasets(b *testing.B) {
 	require.NoError(b, err)
 
 	for _, summary := range summaries {
-		preloadedGraph, err := repo.LoadSystemGraph(ctx, summary.DatasetID)
-		require.NoError(b, err)
-
-		// Pre-flight check that reduction succeeds before timing.
-		baseline, err := stateReducer.ReduceToCapturingStates(ctx, preloadedGraph)
-		require.NoError(b, err)
-		require.Len(b, baseline.Values, summary.CapturingCount)
-
-		b.Run("DBReadAndReduce/"+summary.DatasetID, func(b *testing.B) {
-			b.ReportAllocs()
-			for b.Loop() {
-				systemGraph, loadErr := repo.LoadSystemGraph(ctx, summary.DatasetID)
-				if loadErr != nil {
-					b.Fatal(loadErr)
-				}
-				operator, reduceErr := stateReducer.ReduceToCapturingStates(ctx, systemGraph)
-				if reduceErr != nil {
-					b.Fatal(reduceErr)
-				}
-				benchmarkOperatorSink = operator
-			}
-			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/1e6, "ms/op")
-		})
-
-		b.Run("PureReduce/"+summary.DatasetID, func(b *testing.B) {
-			b.ReportAllocs()
-			for b.Loop() {
-				operator, reduceErr := stateReducer.ReduceToCapturingStates(ctx, preloadedGraph)
-				if reduceErr != nil {
-					b.Fatal(reduceErr)
-				}
-				benchmarkOperatorSink = operator
-			}
-			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/1e6, "ms/op")
-		})
+		benchmarkDatasetReduction(b, repo, stateReducer, summary)
 	}
+}
+
+func benchmarkDatasetReduction(
+	b *testing.B,
+	repo *Repository,
+	stateReducer *reducer.StateReducer,
+	summary DatasetSummary,
+) {
+	b.Helper()
+	ctx := b.Context()
+
+	preloadedGraph, err := repo.LoadSystemGraph(ctx, summary.DatasetID)
+	require.NoError(b, err)
+
+	// Pre-flight check that reduction succeeds before timing.
+	baseline, err := stateReducer.ReduceToCapturingStates(ctx, preloadedGraph)
+	require.NoError(b, err)
+	require.Len(b, baseline.Values, summary.CapturingCount)
+
+	b.Run("DBReadAndReduce/"+summary.DatasetID, func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			systemGraph, loadErr := repo.LoadSystemGraph(ctx, summary.DatasetID)
+			if loadErr != nil {
+				b.Fatal(loadErr)
+			}
+			operator, reduceErr := stateReducer.ReduceToCapturingStates(ctx, systemGraph)
+			if reduceErr != nil {
+				b.Fatal(reduceErr)
+			}
+			benchmarkOperatorSink = operator
+		}
+		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/1e6, "ms/op")
+	})
+
+	b.Run("PureReduce/"+summary.DatasetID, func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			operator, reduceErr := stateReducer.ReduceToCapturingStates(ctx, preloadedGraph)
+			if reduceErr != nil {
+				b.Fatal(reduceErr)
+			}
+			benchmarkOperatorSink = operator
+		}
+		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/1e6, "ms/op")
+	})
 }

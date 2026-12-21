@@ -1,0 +1,57 @@
+"""Verify clickable Domain Prose Read-Aloud anchors ([`Symbol`](path#L<line>))."""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+_LINK_RE = re.compile(r"\[`([^`]+)`\]\(([^)#]+)#L(\d+)\)")
+_README_FILES = (
+    Path("README.md"),
+    Path("go/internal/sqliteadapter/README.md"),
+)
+
+
+def _expected_token(symbol: str) -> str:
+    # For Receiver.Method or Type.Field, verify the trailing member identifier on the target line.
+    return symbol.rsplit(".", maxsplit=1)[-1]
+
+
+def check_read_aloud_links(repo_root: Path) -> list[str]:
+    errors: list[str] = []
+    for rel_readme in _README_FILES:
+        readme_path = repo_root / rel_readme
+        if not readme_path.exists():
+            continue
+        text = readme_path.read_text(encoding="utf-8")
+        for match in _LINK_RE.finditer(text):
+            symbol, rel_target, line_str = match.groups()
+            line_num = int(line_str)
+            target_path = (readme_path.parent / rel_target).resolve()
+            if not target_path.exists():
+                errors.append(f"{rel_readme}: missing target {rel_target} for `{symbol}`")
+                continue
+            lines = target_path.read_text(encoding="utf-8").splitlines()
+            if line_num < 1 or line_num > len(lines):
+                errors.append(
+                    f"{rel_readme}: {rel_target}#L{line_num} out of range (1..{len(lines)}) for `{symbol}`"
+                )
+                continue
+            token = _expected_token(symbol)
+            target_line = lines[line_num - 1]
+            if token not in target_line:
+                errors.append(
+                    f"{rel_readme}: {rel_target}#L{line_num} expected `{token}`, got: {target_line.strip()!r}"
+                )
+    return errors
+
+
+if __name__ == "__main__":
+    root = Path.cwd()
+    failures = check_read_aloud_links(root)
+    if failures:
+        for failure in failures:
+            print(f"FAIL: {failure}", file=sys.stderr)
+        sys.exit(1)
+    print("All Domain Prose Read-Aloud anchors verified.")

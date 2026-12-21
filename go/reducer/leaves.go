@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 )
 
 // flatWorkingMatrix stores the active system matrix in a single contiguous row-major
@@ -57,18 +57,23 @@ func (m flatWorkingMatrix) frobeniusNorm() float64 {
 	return math.Sqrt(sumSq)
 }
 
+type partitionedNodes struct {
+	capturingStates graph.CapturingStates
+	internalNodes   []graph.NodeID
+}
+
 func partitionIntoCapturingAndInternalNodes(
 	systemGraph graph.SystemGraph,
-) (graph.PartitionedNodes, error) {
+) (partitionedNodes, error) {
 	if len(systemGraph.CapturingStates) == 0 {
-		return graph.PartitionedNodes{}, errors.New("capturing states cannot be empty")
+		return partitionedNodes{}, errors.New("capturing states cannot be empty")
 	}
 
 	capturingSet := make(map[graph.NodeID]struct{}, len(systemGraph.CapturingStates))
 	orderedCapturing := make(graph.CapturingStates, len(systemGraph.CapturingStates))
 	for i, nodeID := range systemGraph.CapturingStates {
 		if _, exists := capturingSet[nodeID]; exists {
-			return graph.PartitionedNodes{}, fmt.Errorf("duplicate capturing state %d", nodeID)
+			return partitionedNodes{}, fmt.Errorf("duplicate capturing state %d", nodeID)
 		}
 		capturingSet[nodeID] = struct{}{}
 		orderedCapturing[i] = nodeID
@@ -90,20 +95,20 @@ func partitionIntoCapturingAndInternalNodes(
 	}
 	slices.Sort(internalNodes)
 
-	return graph.PartitionedNodes{
-		CapturingStates: orderedCapturing,
-		InternalNodes:   internalNodes,
+	return partitionedNodes{
+		capturingStates: orderedCapturing,
+		internalNodes:   internalNodes,
 	}, nil
 }
 
 func indexSystemGraphByNodeID(
 	systemGraph graph.SystemGraph,
-	partition graph.PartitionedNodes,
+	partition partitionedNodes,
 ) flatWorkingMatrix {
-	totalNodes := len(partition.CapturingStates) + len(partition.InternalNodes)
+	totalNodes := len(partition.capturingStates) + len(partition.internalNodes)
 	allNodes := make([]graph.NodeID, 0, totalNodes)
-	allNodes = append(allNodes, partition.CapturingStates...)
-	allNodes = append(allNodes, partition.InternalNodes...)
+	allNodes = append(allNodes, partition.capturingStates...)
+	allNodes = append(allNodes, partition.internalNodes...)
 
 	indexByNode := make(map[graph.NodeID]int, totalNodes)
 	for i, nodeID := range allNodes {
@@ -128,14 +133,10 @@ func indexSystemGraphByNodeID(
 }
 
 func validateOperatorFamily(family graph.OperatorFamily) error {
-	switch family {
-	case graph.OperatorFamilyEquilibrium,
-		graph.OperatorFamilyMarkovTransition,
-		graph.OperatorFamilyAcyclicPath:
-		return nil
-	default:
+	if !family.IsValid() {
 		return fmt.Errorf("unsupported operator family %q", family)
 	}
+	return nil
 }
 
 func validateFiniteEdges(edges []graph.Edge) error {
@@ -356,12 +357,12 @@ func auditSubdomainBoundaries(systemGraph graph.SystemGraph) ([]graph.BackdoorEd
 		return nil, err
 	}
 
-	capturingSet := make(map[graph.NodeID]struct{}, len(partition.CapturingStates))
-	for _, nodeID := range partition.CapturingStates {
+	capturingSet := make(map[graph.NodeID]struct{}, len(partition.capturingStates))
+	for _, nodeID := range partition.capturingStates {
 		capturingSet[nodeID] = struct{}{}
 	}
 
-	for _, internalNode := range partition.InternalNodes {
+	for _, internalNode := range partition.internalNodes {
 		if _, ok := systemGraph.Subdomains[internalNode]; !ok {
 			return nil, fmt.Errorf("internal node %d has no assigned subdomain", internalNode)
 		}
@@ -399,8 +400,8 @@ func splitIntoIndependentSubdomains(
 		return nil, err
 	}
 
-	capturingSet := nodeSetFromSlice(partition.CapturingStates)
-	nodesBySubdomain := groupNodesBySubdomain(partition.InternalNodes, systemGraph.Subdomains)
+	capturingSet := nodeSetFromSlice(partition.capturingStates)
+	nodesBySubdomain := groupNodesBySubdomain(partition.internalNodes, systemGraph.Subdomains)
 
 	subIDs := make([]graph.SubdomainID, 0, len(nodesBySubdomain))
 	for subID := range nodesBySubdomain {
@@ -412,7 +413,7 @@ func splitIntoIndependentSubdomains(
 	for _, subID := range subIDs {
 		jobs = append(jobs, buildSubdomainJob(
 			subID,
-			partition.CapturingStates,
+			partition.capturingStates,
 			capturingSet,
 			nodesBySubdomain[subID],
 			systemGraph.Edges,
@@ -560,6 +561,22 @@ func gatherSubdomainUpdates(
 	updates []subdomainUpdate,
 	useFundamentalForm bool,
 ) graph.BoundaryOperator {
+	values := initializeBoundaryBlock(systemGraph, useFundamentalForm)
+	totalPasses := subtractSubdomainDeltas(values, updates)
+
+	return graph.BoundaryOperator{
+		DatasetID:         systemGraph.DatasetID,
+		OperatorFamily:    systemGraph.OperatorFamily,
+		CapturingStates:   slices.Clone(systemGraph.CapturingStates),
+		Values:            values,
+		EliminationPasses: totalPasses,
+	}
+}
+
+func initializeBoundaryBlock(
+	systemGraph graph.SystemGraph,
+	useFundamentalForm bool,
+) [][]float64 {
 	capStates := systemGraph.CapturingStates
 	size := len(capStates)
 	idxByNode := make(map[graph.NodeID]int, size)
@@ -575,19 +592,23 @@ func gatherSubdomainUpdates(
 		}
 	}
 
+	sign := 1.0
+	if useFundamentalForm {
+		sign = -1.0
+	}
 	for _, edge := range systemGraph.Edges {
 		r, rOk := idxByNode[edge.SourceNode]
 		c, cOk := idxByNode[edge.TargetNode]
 		if !rOk || !cOk {
 			continue
 		}
-		if useFundamentalForm {
-			values[r][c] -= edge.Weight
-		} else {
-			values[r][c] += edge.Weight
-		}
+		values[r][c] += sign * edge.Weight
 	}
+	return values
+}
 
+func subtractSubdomainDeltas(values [][]float64, updates []subdomainUpdate) int {
+	size := len(values)
 	totalPasses := 0
 	for _, update := range updates {
 		totalPasses += update.passes
@@ -597,14 +618,7 @@ func gatherSubdomainUpdates(
 			}
 		}
 	}
-
-	return graph.BoundaryOperator{
-		DatasetID:       systemGraph.DatasetID,
-		OperatorFamily:  systemGraph.OperatorFamily,
-		CapturingStates: slices.Clone(capStates),
-		Values:          values,
-		EliminationPass: totalPasses,
-	}
+	return totalPasses
 }
 
 func normalizeNonZeroBoundaryRows(operator graph.BoundaryOperator) (graph.BoundaryOperator, error) {
@@ -624,10 +638,10 @@ func normalizeNonZeroBoundaryRows(operator graph.BoundaryOperator) (graph.Bounda
 		}
 	}
 	return graph.BoundaryOperator{
-		DatasetID:       operator.DatasetID,
-		OperatorFamily:  operator.OperatorFamily,
-		CapturingStates: slices.Clone(operator.CapturingStates),
-		Values:          normalized,
-		EliminationPass: operator.EliminationPass,
+		DatasetID:         operator.DatasetID,
+		OperatorFamily:    operator.OperatorFamily,
+		CapturingStates:   slices.Clone(operator.CapturingStates),
+		Values:            normalized,
+		EliminationPasses: operator.EliminationPasses,
 	}, nil
 }

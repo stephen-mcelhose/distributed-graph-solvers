@@ -9,7 +9,7 @@ import (
 
 	_ "modernc.org/sqlite" // Register pure-Go SQLite database/sql driver.
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 )
 
 // DatasetSummary describes a single seeded matrix dataset stored in SQLite.
