@@ -70,6 +70,32 @@ Persistent record of empirical findings, measured benchmarks, gate decisions, an
 
 ---
 
+## Layer 4c — Flat In-Place `[]float64` Working Matrix (`exp/flat-slice-reducer`, Issue #7)
+- **Hypothesis:** Replacing nested `map[NodeID]map[NodeID]float64` + per-pass deep copies inside `eliminateInternalNodes` with a single contiguous row-major `flatWorkingMatrix` (`[CapturingStates..., InternalNodes...]`, eliminated in-place from the tail) cuts allocations from $O(N^2)$ to $O(1)$ and beats Python `DB+LAPACK` across all 12 datasets in pure Go (zero CGO, zero BLAS).
+- **Measured on identical `data/dgs.db` (SQLite WAL, Seed `42`, Apple M1 Pro, Go 1.27, `-benchtime=300ms`):**
+
+| Dataset | Before Go Pure (ms) | **After Go Pure (ms)** | Speedup | Allocs/op (Before → After) | B/op (Before → After) | **After Go DB+Reduce (ms)** | Py DB+LAP (ms) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `dense_spd_n10_m2` | 0.0226 | **0.0032** | 7.0× | 113 → **10** | 10.7 KB → **1.5 KB** | **0.0762** | 0.200 |
+| `dense_spd_n20_m4` | 0.2114 | **0.0132** | 16.0× | 684 → **17** | 94.9 KB → **5.3 KB** | **0.1845** | 0.443 |
+| `dense_spd_n40_m8` | 1.633 | **0.0558** | 29.3× | 3,424 → **23** | 736 KB → **18.2 KB** | **0.6049** | 1.267 |
+| `dense_spd_n60_m12` | 5.549 | **0.1397** | 39.7× | 8,371 → **30** | 2.25 MB → **40.0 KB** | **1.278** | 2.854 |
+| `dense_spd_n100_m12` | 24.30 | **0.4352** | **55.8×** | 26,653 → **32** | 10.0 MB → **92.2 KB** | **3.605** | 7.488 |
+| `sparse_spd_n10_m2` | 0.0090 | **0.0018** | 5.1× | 83 → **10** | 7.4 KB → **1.5 KB** | **0.0561** | 0.118 |
+| `sparse_spd_n20_m4` | 0.0448 | **0.0051** | 8.8× | 286 → **17** | 28.8 KB → **5.3 KB** | **0.0768** | 0.128 |
+| `sparse_spd_n40_m8` | 0.3686 | **0.0136** | 27.2× | 1,592 → **23** | 203 KB → **18.2 KB** | **0.1221** | 0.214 |
+| `sparse_spd_n60_m12` | 1.137 | **0.0318** | 35.8× | 3,918 → **30** | 549 KB → **40.0 KB** | **0.1940** | 0.401 |
+| `sparse_spd_n100_m12` | 6.182 | **0.0835** | **74.0×** | 13,559 → **32** | 2.86 MB → **92.2 KB** | **0.3141** | 0.626 |
+| `markov_n20_m4` | 0.1237 | **0.0070** | 17.8× | 567 → **22** | 62.5 KB → **5.5 KB** | **0.1030** | 0.220 |
+| `markov_n60_m12` | 4.174 | **0.0673** | **62.0×** | 8,127 → **43** | 1.82 MB → **41.4 KB** | **0.4449** | 0.907 |
+
+- **Verdict:** **Hypothesis CONFIRMED (exceeded predictions).**
+  - Pure-Go `PureReduce` sped up **5.1×–74.0×** (`sparse_spd_n100_m12`: `6.182 ms → 0.0835 ms`, `13,559 → 32 allocs/op`; `dense_spd_n100_m12`: `24.30 ms → 0.4352 ms`, `26,653 → 32 allocs/op`).
+  - End-to-end pure-Go `DBReadAndReduce` now **beats Python `DB+LAPACK` by ~2× on all 12 datasets** (including `N = 100` dense and sparse) with zero CGO and zero BLAS/LAPACK dependencies.
+  - All unit tests, 400 `rapid` property checks, and `golangci-lint` (`0 issues.`) pass unchanged.
+
+---
+
 ## Layer 4b — Go `sqliteadapter` & 3-Way Benchmarks (SQLite vs. Pure Go vs. Python/LAPACK)
 - **Built:** `go/internal/sqliteadapter` (`modernc.org/sqlite` pure-Go driver, zero CGO) + `BenchmarkReduceSeededDatasets` (`make go-bench`).
 - **Measured on identical `data/dgs.db` (SQLite WAL, Seed `42`, Apple M1 Pro, Go 1.27, `-benchtime=500ms`):**
