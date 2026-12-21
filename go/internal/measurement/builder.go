@@ -3,6 +3,8 @@
 package measurement
 
 import (
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
@@ -66,9 +68,9 @@ func BuildMarkovTransitionGraph(
 	return graph.SystemGraph{
 		DatasetID:       window.WindowID,
 		OperatorFamily:  graph.OperatorFamilyMarkovTransition,
-		CapturingStates: window.CapturingStates,
+		CapturingStates: slices.Clone(window.CapturingStates),
 		Edges:           stochasticEdges,
-		Subdomains:      window.Subdomains,
+		Subdomains:      maps.Clone(window.Subdomains),
 	}, nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -39,6 +40,9 @@ func accumulateDirectedTransitionCounts(events []TransitionEvent) (transitionTal
 	rowTotals := make(map[graph.NodeID]float64)
 
 	for _, event := range events {
+		if math.IsNaN(event.Weight) || math.IsInf(event.Weight, 0) {
+			return transitionTally{}, fmt.Errorf("transition weight must be finite: %v", event.Weight)
+		}
 		if event.Weight < 0 {
 			return transitionTally{}, fmt.Errorf("transition weight cannot be negative: %g", event.Weight)
 		}
@@ -86,10 +90,16 @@ func inspectMetricWindowHygiene(
 	if len(events) == 0 {
 		return HygieneReport{}, errors.New("metric events cannot be empty")
 	}
+	if storageMode != graph.StorageModeSparse && storageMode != graph.StorageModeDense {
+		return HygieneReport{}, fmt.Errorf("unsupported storage mode %q", storageMode)
+	}
 
 	byTimestamp := make(map[time.Time]map[graph.NodeID]float64)
 	nodeSet := make(map[graph.NodeID]struct{})
 	for _, event := range events {
+		if math.IsNaN(event.Value) || math.IsInf(event.Value, 0) {
+			return HygieneReport{}, fmt.Errorf("metric value for node %d must be finite: %v", event.Node, event.Value)
+		}
 		nodeSet[event.Node] = struct{}{}
 		bucket := byTimestamp[event.ObservedAt]
 		if bucket == nil {
