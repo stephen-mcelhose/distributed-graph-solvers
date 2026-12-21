@@ -14,8 +14,12 @@ Implement and empirically validate **Schur-complement state reduction** (`docs/p
 - `benchmarks/` — repeatable, seeded benchmarks (must include full I/O and LAPACK baselines; no synthetic timing formulas).
 
 ## Development Protocol (Type-First + Bottom-Up TDD)
-1. **Type-First & Stub-First:** Define domain types (`src/dgs/types.py`) and `Protocol`/stub interfaces (`NotImplementedError`) before implementing logic.
-2. **Red → Green → Refactor:** Write failing unit and claim tests first (`make test`), implement the minimal clean code to pass, then run `make check`.
+1. **Type-First & Stub-First:** Define domain types (`src/dgs/types.py`, `go/internal/graph/types.go`) and `Protocol`/stub interfaces (`NotImplementedError` / `errUnimplemented`) before implementing logic.
+2. **Domain Prose Read-Aloud Gate (Mandatory):**
+   - Before writing any leaf implementation or unit tests for a new package/layer, read every public orchestrator aloud top-to-bottom down to its leaf calls as connected domain prose.
+   - Whenever a step does not read naturally as domain prose, explicitly decide: **(1) rename/change the code**, or **(2) document the term in `docs/paper.md` §8 Glossary**.
+   - **MUST** keep the **Domain Prose Read-Alouds** section in `README.md` up to date whenever public APIs, orchestrator steps, or domain terms change.
+3. **Red → Green → Refactor:** Write failing unit and claim tests first (`make test` / `go test ./...`), implement the minimal clean code to pass, then run `make check`.
 3. **Build Order (Layers):**
    - **Layer 1:** `db/loader.py` + `fixtures/generators.py` (deterministic seeded data, sparse/dense persistence, node-order alignment)
    - **Layer 2:** `solvers/operators.py` (reference linear Schur, absorbing/DAG `(I - D)^-1`, post-processing division, scale-invariant conditioning)
