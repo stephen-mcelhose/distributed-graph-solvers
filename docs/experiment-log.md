@@ -70,6 +70,13 @@ Persistent record of empirical findings, measured benchmarks, gate decisions, an
 
 ---
 
+## Layer 5 — Telemetry → Measurement Matrix (`feat/layer-2-operators`)
+- **Built:** `src/dgs/measurements/builder.py` (`RidgePrecisionBuilder`), `tests/unit/test_measurements.py` (`30 passed`).
+- **Empirical Proof (`C-11`):** End-to-end `TelemetryEvent` window (40 samples × 8 correlated nodes) → `RidgePrecisionBuilder(ridge_lambda=0.2)` → `SqliteMatrixRepository` → `SqliteSchurReducer` reproduces the exact Gaussian marginal precision `(Sigma_ridge[X, X])^-1` within `atol = 1e-10`.
+- **Key modeling insight:** Ridge precision $\Theta$ works for **undirected continuous node metrics** (latency, CPU, power, voltage) and maps naturally to `LINEAR_SCHUR`. Directed discrete flows (requests, spans, state transitions) require a separate Markov constructor (`P`, `MARKOV_ABSORBING` + `I - M` shift) because covariance cannot capture directionality or absorbing/routing probabilities.
+
+---
+
 ## Pending `docs/paper.md` Revision Checklist (Apply Post-Experiments)
 
 1. **Executive Summary & Appendix A:** Remove overstated "sub-millisecond SQL elimination" and "non-linear solvers" claims; frame the hybrid SQL scatter-gather + local Go/BLAS operating envelope using the Layer 4 table.

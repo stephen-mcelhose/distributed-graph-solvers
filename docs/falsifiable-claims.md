@@ -14,7 +14,7 @@ Every critique from the adversarial review is formulated below as an **executabl
 | `C-08` | `docs/paper.md` §2, App. A | Cross-subdomain edges break independent scatter-gather exactness | `CONFIRMED (PRECONDITION)` |
 | `C-09` | `schur_microbenchmark.py` | Micro-batch sweep is synthetic (`w * 0.05`); SQLite lags LAPACK & leaks $O(N^3)$ tables | `CONFIRMED` |
 | `C-10` | `docs/paper.md` §3/§8 | `REAL` (`float32` in PostgreSQL) violates $10^{-15}$ verification accuracy | `CONFIRMED` |
-| `C-11` | `docs/paper.md` §5 | Telemetry stream → measurement matrix contract is undefined | `SPEC_NEEDED` |
+| `C-11` | `docs/paper.md` §5 | Telemetry stream → measurement matrix contract is undefined | `RESOLVED (Ridge Precision)` |
 
 ---
 
