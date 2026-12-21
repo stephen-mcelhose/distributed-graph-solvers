@@ -79,6 +79,7 @@ Persistent record of empirical findings, measured benchmarks, gate decisions, an
   - `telemetry_stream` (single-node scalars) only supports undirected precision matrices; directed Markov/HMM/Viterbi pipelines require an explicit edge-event table (`transition_stream(event_ts, stream_id, from_node, to_node, weight)`).
   - Continuous covariance requires Ridge shrinkage ($\lambda > 0$) on short windows ($n_{\text{samples}} \lesssim N$) and time-bucket alignment across asynchronous nodes.
   - `RidgePrecisionBuilder` produces dense $\Theta$ (`82 ms` at $N=60$ in SQLite), while `MarkovTransitionBuilder` produces sparse $\mathbf{P}$ (`18–61 ms` at $N=60$).
+  - Added pre-flight diagnostic tool `src/dgs/measurements/diagnostics.py` (`diagnose_telemetry_window`, `recommend_solver_engine`) to detect ragged timestamps, rank-deficient windows needing Ridge shrinkage, and the in-SQLite vs. hybrid LAPACK/Go crossover automatically.
 
 ---
 
