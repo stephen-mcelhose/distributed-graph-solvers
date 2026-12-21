@@ -71,9 +71,10 @@ Persistent record of empirical findings, measured benchmarks, gate decisions, an
 ---
 
 ## Layer 5 — Telemetry → Measurement Matrix (`feat/layer-2-operators`)
-- **Built:** `src/dgs/measurements/builder.py` (`RidgePrecisionBuilder`), `tests/unit/test_measurements.py` (`30 passed`).
-- **Empirical Proof (`C-11`):** End-to-end `TelemetryEvent` window (40 samples × 8 correlated nodes) → `RidgePrecisionBuilder(ridge_lambda=0.2)` → `SqliteMatrixRepository` → `SqliteSchurReducer` reproduces the exact Gaussian marginal precision `(Sigma_ridge[X, X])^-1` within `atol = 1e-10`.
-- **Key modeling insight:** Ridge precision $\Theta$ works for **undirected continuous node metrics** (latency, CPU, power, voltage) and maps naturally to `LINEAR_SCHUR`. Directed discrete flows (requests, spans, state transitions) require a separate Markov constructor (`P`, `MARKOV_ABSORBING` + `I - M` shift) because covariance cannot capture directionality or absorbing/routing probabilities.
+- **Built:** `src/dgs/measurements/builder.py` (`RidgePrecisionBuilder` + `MarkovTransitionBuilder`), `tests/unit/test_measurements.py` (`31 passed`).
+- **Empirical Proofs (`C-11`):**
+  1. **Ridge Precision:** 40 correlated samples × 8 nodes → `RidgePrecisionBuilder(ridge_lambda=0.2)` → `SqliteMatrixRepository` → `SqliteSchurReducer` reproduces exact Gaussian marginal precision $(\Sigma_{\text{ridge}}[X, X])^{-1}$ within `atol = 1e-10`.
+  2. **Markov Transitions:** Directed microservice span counts (`TransitionEvent`) → `MarkovTransitionBuilder` → `SqliteMatrixRepository` → `SqliteSchurReducer(MARKOV_ABSORBING)` reproduces Meyer's (1989) stochastic complement $\mathbf{P}_X = \mathbf{A} + \mathbf{B}(\mathbf{I}-\mathbf{D})^{-1}\mathbf{C}$ within `atol = 1e-11`, preserving both row sums $= 1$ and directed asymmetry ($P_X[0,1] \neq P_X[1,0]$).
 
 ---
 

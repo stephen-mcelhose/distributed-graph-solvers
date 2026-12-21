@@ -16,6 +16,7 @@ from dgs.types import (
     StorageMode,
     SystemMatrixSpec,
     TelemetryEvent,
+    TransitionEvent,
 )
 
 
@@ -107,3 +108,58 @@ def _pivot_complete_samples(
     if not complete_rows:
         return np.empty((0, len(all_nodes)), dtype=np.float64), all_nodes
     return np.asarray(complete_rows, dtype=np.float64), all_nodes
+
+
+class MarkovTransitionBuilder:
+    """Converts directed transition/span events into a sparse row-stochastic matrix P.
+
+    Given directed transition counts C_{i,j} = sum(weight) for (from_node=i, to_node=j):
+        P_{i,j} = C_{i,j} / sum_k C_{i,k}
+
+    Why this matrix construction works for Schur state reduction:
+    - Each row of P defines the empirical 1-step transition probability distribution
+      out of state i.
+    - Eliminating internal states Y from (I - P) via Schur complement yields Meyer's
+      stochastic complement P_X = P_XX + P_XY (I - P_YY)^-1 P_YX, which is the exact
+      transition matrix of the censored Markov chain observed only on Capturing States X
+      (Meyer 1989, SIAM Review, https://doi.org/10.1137/1031050).
+    """
+
+    def build_matrix(
+        self,
+        window: MeasurementWindowSpec,
+        events: list[TransitionEvent],
+    ) -> SystemMatrixSpec:
+        if not window.capturing_states:
+            raise ValueError("window.capturing_states cannot be empty")
+        if not events:
+            raise ValueError("events cannot be empty")
+
+        counts: dict[tuple[NodeID, NodeID], float] = defaultdict(float)
+        row_totals: dict[NodeID, float] = defaultdict(float)
+        node_set: set[NodeID] = set(window.capturing_states)
+
+        for ev in events:
+            if ev.weight < 0.0:
+                raise ValueError(f"transition weight must be >= 0, got {ev.weight}")
+            if ev.weight == 0.0:
+                continue
+            counts[(ev.from_node, ev.to_node)] += ev.weight
+            row_totals[ev.from_node] += ev.weight
+            node_set.add(ev.from_node)
+            node_set.add(ev.to_node)
+
+        all_nodes = tuple(sorted(node_set))
+        entries = tuple(
+            EdgeEntry(u, v, weight / row_totals[u])
+            for (u, v), weight in sorted(counts.items())
+            if row_totals[u] > 0.0
+        )
+        return SystemMatrixSpec(
+            dataset_id=window.window_id,
+            all_nodes=all_nodes,
+            capturing_states=window.capturing_states,
+            entries=entries,
+            storage_mode=StorageMode.SPARSE,
+            operator_kind=OperatorKind.MARKOV_ABSORBING,
+        )

@@ -9,9 +9,10 @@ import pytest
 
 from dgs.db.loader import SqliteMatrixRepository
 from dgs.fixtures.generators import generate_telemetry_events
-from dgs.measurements.builder import RidgePrecisionBuilder
+from dgs.measurements.builder import MarkovTransitionBuilder, RidgePrecisionBuilder
+from dgs.solvers.operators import reference_absorbing_reduction
 from dgs.solvers.sql_schur import SqliteSchurReducer
-from dgs.types import MeasurementWindowSpec, OperatorKind, TelemetryEvent
+from dgs.types import MeasurementWindowSpec, OperatorKind, TelemetryEvent, TransitionEvent
 
 
 def test_ridge_precision_builder_produces_spd_precision_matrix() -> None:
@@ -100,3 +101,52 @@ def test_end_to_end_telemetry_schur_matches_exact_gaussian_marginal_precision(
     expected_marginal_precision = np.linalg.inv(sigma_ridge[:3, :3])
 
     np.testing.assert_allclose(result.reduced_matrix, expected_marginal_precision, atol=1e-10)
+
+
+def test_end_to_end_transitions_schur_matches_meyer_stochastic_complement(
+    migrated_db: sqlite3.Connection,
+) -> None:
+    """C-11 (Markov): Directed span counts -> P -> SQL Schur matches Meyer stochastic complement."""
+    # Directed microservice flow:
+    # Gateways X = (1, 2); internal services Y = (3, 4)
+    # 1 -> 3 (80%), 1 -> 2 (20%)
+    # 2 -> 4 (50%), 2 -> 1 (50%)
+    # 3 -> 4 (40%), 3 -> 2 (60%)
+    # 4 -> 1 (70%), 4 -> 2 (30%)
+    events = [
+        TransitionEvent("mesh", "t0", 1, 3, 80.0),
+        TransitionEvent("mesh", "t0", 1, 2, 20.0),
+        TransitionEvent("mesh", "t0", 2, 4, 50.0),
+        TransitionEvent("mesh", "t0", 2, 1, 50.0),
+        TransitionEvent("mesh", "t0", 3, 4, 40.0),
+        TransitionEvent("mesh", "t0", 3, 2, 60.0),
+        TransitionEvent("mesh", "t0", 4, 1, 70.0),
+        TransitionEvent("mesh", "t0", 4, 2, 30.0),
+    ]
+    cap = (1, 2)
+    window = MeasurementWindowSpec(
+        window_id="win-markov-e2e",
+        stream_id="mesh",
+        window_start="t0",
+        window_end="t0",
+        constructor_kind="markov_transition",
+        capturing_states=cap,
+    )
+
+    builder = MarkovTransitionBuilder()
+    spec = builder.build_matrix(window, events)
+    assert spec.operator_kind is OperatorKind.MARKOV_ABSORBING
+
+    repo = SqliteMatrixRepository(migrated_db)
+    repo.save_dataset(spec)
+    reducer = SqliteSchurReducer(migrated_db)
+    result = reducer.reduce_to_capturing_states(spec.dataset_id, cap, OperatorKind.MARKOV_ABSORBING)
+
+    full_p = repo.load_matrix(spec.dataset_id, spec.all_nodes)
+    expected = reference_absorbing_reduction(
+        full_p, boundary_indices=(0, 1), internal_indices=(2, 3)
+    )
+    np.testing.assert_allclose(result.reduced_matrix, expected, atol=1e-11)
+    np.testing.assert_allclose(result.reduced_matrix.sum(axis=1), np.ones(2), atol=1e-11)
+    # Directed check: P_X[0, 1] != P_X[1, 0] (asymmetric routing preserved)
+    assert not np.isclose(result.reduced_matrix[0, 1], result.reduced_matrix[1, 0])
