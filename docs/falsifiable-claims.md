@@ -9,9 +9,9 @@ Every critique from the adversarial review is formulated below as an **executabl
 | `C-03` | `v5.py`, `sketch-v5.go` | Odd eliminable node count leaves 1 internal state uneliminated | `UNVERIFIED` |
 | `C-04` | `sketch-v5.go` | Unmapped node IDs panic or corrupt compacted matrix indices | `UNVERIFIED` |
 | `C-05` | `v5.py`, `schur_microbenchmark.py` | Unsorted `capturing_states` causes silent row/col permutation mismatch | `UNVERIFIED` |
-| `C-06` | `docs/paper.md` §6.1, `v5.py`, `sketch-v5.go` | `|det(D)| > eps` both rejects $\kappa=1$ blocks and accepts $\kappa \approx 10^{15}$ blocks | `UNVERIFIED` |
-| `C-07` | `docs/paper.md` §1/§3/§5 | `A - B D^-1 C` fails on DAG & Markov state reduction; test `(I - D)^-1` & post-processing division | `UNVERIFIED` |
-| `C-08` | `docs/paper.md` §2, App. A | Cross-subdomain edges break independent scatter-gather exactness | `UNVERIFIED` |
+| `C-06` | `docs/paper.md` §6.1, `v5.py`, `sketch-v5.go` | `|det(D)| > eps` both rejects $\kappa=1$ blocks and accepts $\kappa \approx 10^{15}$ blocks | `CONFIRMED` |
+| `C-07` | `docs/paper.md` §1/§3/§5 | `A - B D^-1 C` fails on DAG & Markov state reduction; test `(I - D)^-1` & post-processing division | `CONFIRMED` |
+| `C-08` | `docs/paper.md` §2, App. A | Cross-subdomain edges break independent scatter-gather exactness | `CONFIRMED` |
 | `C-09` | `schur_microbenchmark.py` | Micro-batch sweep is synthetic (`w * 0.05`); SQLite lags LAPACK & leaks $O(N^3)$ tables | `UNVERIFIED` |
 | `C-10` | `docs/paper.md` §3/§8 | `REAL` (`float32` in PostgreSQL) violates $10^{-15}$ verification accuracy | `UNVERIFIED` |
 | `C-11` | `docs/paper.md` §5 | Telemetry stream → measurement matrix contract is undefined | `SPEC_NEEDED` |
