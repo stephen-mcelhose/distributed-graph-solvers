@@ -25,4 +25,18 @@ jobs:
         run: uv sync --frozen
 
       - name: Run lint, format check, and tests
-        run: make check
+        run: make lint fmt-check test
+
+  go-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+
+      - name: Run Go vet and race-checked tests
+        run: make go-check

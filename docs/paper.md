@@ -271,7 +271,9 @@ Buffer high-frequency telemetry into discrete windows $T_{\text{window}}$. Use p
 
 * **Capturing States ($X$):** Expert-defined observable boundary nodes isolating subdomains and forming the target state space ($M \times M$) for downstream Detectors.
 * **State Reduction:** Algebraically marginalizing internal states $Y$ into an equivalent $M \times M$ reduced operator $\mathbf{S}$ over Capturing States $X$.
-* **Schur Complement Pivot:** Block elimination step ($\mathbf{S} = \mathbf{A} - \mathbf{B}\mathbf{D}^{-1}\mathbf{C}$, or $\mathbf{I} - \mathbf{M}$ shifted for Markov/DAGs) isolating internal submatrix $\mathbf{D}$.
+* **Schur Complement Pivot:** Block elimination step ($\mathbf{S} = \mathbf{A} - \mathbf{B}\mathbf{D}^{-1}\mathbf{C}$, or shifted into Fundamental Form for Markov/DAGs) isolating internal submatrix $\mathbf{D}$.
+* **Fundamental Form ($\mathbf{I} - \mathbf{M}$):** The shifted representation of a Markov transition or DAG weight matrix $\mathbf{M}$ whose internal block inverse $(\mathbf{I} - \mathbf{D})^{-1}$ is the Markov fundamental matrix; shifting $\mathbf{M} \to \mathbf{I} - \mathbf{M}$ before elimination and recovering $\mathbf{I} - \mathbf{S}$ afterward unifies Family B reduction with Family A linear Schur elimination.
+* **Frobenius Condition Number ($\kappa_F$):** Scale-invariant $O(1)$ conditioning metric for $2 \times 2$ pivot blocks, $\kappa_F(\mathbf{D}) = \|\mathbf{D}\|_F^2 / |\det(\mathbf{D})| \in [2, \infty)$, replacing scale-dependent $|\det(\mathbf{D})| > \epsilon$.
 * **Stochastic Complement:** Meyer's censored Markov chain $\mathbf{P}_X = \mathbf{A} + \mathbf{B}(\mathbf{I}-\mathbf{D})^{-1}\mathbf{C}$ preserving exact hitting/routing probabilities on $X$.
 * **Boundary Drift Audit:** Pre-flight SQL query verifying zero backdoor edges exist between parallel subdomains $Y_i$ and $Y_j$ outside Capturing States $X$.
 * **Measurement Constructor:** Transformation turning raw `telemetry_stream` (scalars → Ridge precision $\Theta$) or `transition_stream` (directed spans → stochastic $\mathbf{P}$) into a well-posed `system_matrix`.

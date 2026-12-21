@@ -3,7 +3,7 @@
 UV ?= uv
 DB_PATH ?= data/dgs.db
 
-.PHONY: help sync test test-unit test-claims lint fmt fmt-check check migrate db-reset seed bench clean
+.PHONY: help sync test test-unit test-claims lint fmt fmt-check check go-test go-check migrate db-reset seed bench clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -29,7 +29,13 @@ fmt: ## Format Python files with ruff
 fmt-check: ## Check Python formatting without modifying files
 	$(UV) run ruff format --check src tests benchmarks
 
-check: lint fmt-check test ## Run lint, format check, and tests
+check: lint fmt-check test go-check ## Run Python + Go lint, format check, and tests
+
+go-test: ## Run Go unit tests with race detector
+	cd go && go test -race ./...
+
+go-check: ## Run Go vet and race-checked tests
+	cd go && go vet ./... && go test -race ./...
 
 migrate: ## Apply SQL migrations to DB_PATH (default: data/dgs.db)
 	@mkdir -p $(dir $(DB_PATH))

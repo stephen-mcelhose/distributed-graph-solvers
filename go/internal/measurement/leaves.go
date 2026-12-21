@@ -1,0 +1,140 @@
+package measurement
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
+)
+
+type nodePair struct {
+	source graph.NodeID
+	target graph.NodeID
+}
+
+type transitionTally struct {
+	edgeCounts map[nodePair]float64
+	rowTotals  map[graph.NodeID]float64
+}
+
+func validateWindowSpec(window WindowSpec) error {
+	if window.WindowID == "" {
+		return errors.New("window ID cannot be empty")
+	}
+	if len(window.CapturingStates) == 0 {
+		return errors.New("capturing states cannot be empty")
+	}
+	return nil
+}
+
+func accumulateDirectedTransitionCounts(events []TransitionEvent) (transitionTally, error) {
+	if len(events) == 0 {
+		return transitionTally{}, errors.New("transition events cannot be empty")
+	}
+
+	edgeCounts := make(map[nodePair]float64, len(events))
+	rowTotals := make(map[graph.NodeID]float64)
+
+	for _, event := range events {
+		if event.Weight < 0 {
+			return transitionTally{}, fmt.Errorf("transition weight cannot be negative: %g", event.Weight)
+		}
+		if event.Weight == 0 {
+			continue
+		}
+		pair := nodePair{source: event.SourceNode, target: event.TargetNode}
+		edgeCounts[pair] += event.Weight
+		rowTotals[event.SourceNode] += event.Weight
+	}
+
+	return transitionTally{
+		edgeCounts: edgeCounts,
+		rowTotals:  rowTotals,
+	}, nil
+}
+
+func normalizeCountsIntoProbabilities(tally transitionTally) []graph.Edge {
+	edges := make([]graph.Edge, 0, len(tally.edgeCounts))
+	for pair, count := range tally.edgeCounts {
+		total := tally.rowTotals[pair.source]
+		if total <= 0 {
+			continue
+		}
+		edges = append(edges, graph.Edge{
+			SourceNode: pair.source,
+			TargetNode: pair.target,
+			Weight:     count / total,
+		})
+	}
+
+	slices.SortFunc(edges, func(a, b graph.Edge) int {
+		if diff := cmp.Compare(a.SourceNode, b.SourceNode); diff != 0 {
+			return diff
+		}
+		return cmp.Compare(a.TargetNode, b.TargetNode)
+	})
+	return edges
+}
+
+func inspectMetricWindowHygiene(
+	events []NodeMetricEvent,
+	storageMode graph.StorageMode,
+) (HygieneReport, error) {
+	if len(events) == 0 {
+		return HygieneReport{}, errors.New("metric events cannot be empty")
+	}
+
+	byTimestamp := make(map[time.Time]map[graph.NodeID]float64)
+	nodeSet := make(map[graph.NodeID]struct{})
+	for _, event := range events {
+		nodeSet[event.Node] = struct{}{}
+		bucket := byTimestamp[event.ObservedAt]
+		if bucket == nil {
+			bucket = make(map[graph.NodeID]float64)
+			byTimestamp[event.ObservedAt] = bucket
+		}
+		bucket[event.Node] = event.Value
+	}
+
+	nodeCount := len(nodeSet)
+	rawTimestampCount := len(byTimestamp)
+	completeSamples := 0
+	for _, bucket := range byTimestamp {
+		if len(bucket) == nodeCount {
+			completeSamples++
+		}
+	}
+
+	completeness := float64(completeSamples) / float64(rawTimestampCount)
+	needsBucketing := completeness < 0.8
+	needsRidge := completeSamples <= nodeCount
+
+	recommendedLambda := 0.0
+	if needsRidge {
+		recommendedLambda = 0.1
+	}
+
+	return HygieneReport{
+		NodeCount:              nodeCount,
+		RawTimestampCount:      rawTimestampCount,
+		CompleteSampleCount:    completeSamples,
+		CompletenessRatio:      completeness,
+		NeedsTimeBucketing:     needsBucketing,
+		NeedsRidgeShrinkage:    needsRidge,
+		RecommendedRidgeLambda: recommendedLambda,
+		RecommendedEngine:      recommendSolverEngine(nodeCount, storageMode),
+	}, nil
+}
+
+func recommendSolverEngine(nodeCount int, storageMode graph.StorageMode) string {
+	if storageMode == graph.StorageModeSparse && nodeCount <= 60 {
+		return "sqlite_in_db"
+	}
+	if storageMode == graph.StorageModeDense && nodeCount <= 20 {
+		return "sqlite_in_db"
+	}
+	return "hybrid_local_lapack"
+}

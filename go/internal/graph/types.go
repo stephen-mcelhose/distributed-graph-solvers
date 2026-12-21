@@ -1,0 +1,85 @@
+// Package graph defines the pure domain vocabulary for operational system graphs,
+// observable Capturing States, and declared algebraic operator families.
+package graph
+
+// NodeID uniquely identifies a state or service node in a system graph.
+// NodeIDs are arbitrary domain identifiers (not dense 0..N-1 array offsets).
+type NodeID int64
+
+// SubdomainID identifies a logical partition of internal nodes eligible for
+// independent parallel state reduction.
+type SubdomainID string
+
+// OperatorFamily declares the physical and algebraic meaning of edge weights,
+// determining which Schur elimination algebra applies.
+type OperatorFamily string
+
+const (
+	// OperatorFamilyEquilibrium applies to symmetric positive definite precision
+	// matrices and graph Laplacians (S = A - B * D^-1 * C).
+	OperatorFamilyEquilibrium OperatorFamily = "equilibrium_linear_schur"
+
+	// OperatorFamilyMarkovTransition applies to directed row-stochastic transition
+	// matrices via the (I - M) shift (P_X = A + B * (I - D)^-1 * C).
+	OperatorFamilyMarkovTransition OperatorFamily = "markov_absorbing"
+
+	// OperatorFamilyAcyclicPath applies to directed acyclic graph path weights
+	// via the (I - M) shift.
+	OperatorFamilyAcyclicPath OperatorFamily = "acyclic_dag_path"
+)
+
+// StorageMode declares whether a system graph is represented sparsely (non-zero
+// edges only) or densely (all N x N entries materialized).
+type StorageMode string
+
+const (
+	// StorageModeSparse stores only non-zero edges.
+	StorageModeSparse StorageMode = "sparse"
+	// StorageModeDense materializes all N x N matrix entries.
+	StorageModeDense StorageMode = "dense"
+)
+
+// Edge represents a single weighted directed coupling from SourceNode to TargetNode.
+type Edge struct {
+	SourceNode NodeID
+	TargetNode NodeID
+	Weight     float64
+}
+
+// CapturingStates is the ordered list of expert-defined observable boundary nodes
+// retained after internal states are eliminated.
+type CapturingStates []NodeID
+
+// SystemGraph is an immutable sparse representation of an operational graph.
+type SystemGraph struct {
+	DatasetID       string
+	OperatorFamily  OperatorFamily
+	CapturingStates CapturingStates
+	Edges           []Edge
+	Subdomains      map[NodeID]SubdomainID
+}
+
+// BoundaryOperator is the reduced M x M matrix operating strictly over CapturingStates,
+// indexed in the exact order specified by CapturingStates.
+type BoundaryOperator struct {
+	DatasetID       string
+	OperatorFamily  OperatorFamily
+	CapturingStates CapturingStates
+	Values          [][]float64
+	EliminationPass int
+}
+
+// BackdoorEdge records an edge crossing two distinct subdomains without passing
+// through any Capturing State, violating parallel scatter-gather exactness.
+type BackdoorEdge struct {
+	Edge            Edge
+	SourceSubdomain SubdomainID
+	TargetSubdomain SubdomainID
+}
+
+// PartitionedNodes separates a system graph's nodes into retained Capturing States
+// and internal nodes scheduled for elimination.
+type PartitionedNodes struct {
+	CapturingStates CapturingStates
+	InternalNodes   []NodeID
+}
