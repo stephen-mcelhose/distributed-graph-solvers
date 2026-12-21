@@ -2,14 +2,14 @@
 
 ## Executive Architecture Summary
 
-This paper presents a practical architectural framework for **algebraic state reduction** over large operational graphs—microservice meshes, electrical microgrids, probabilistic factor networks, and telemetry-monitored control systems—using **block Schur complements**.
+This paper presents a practical architectural framework for **algebraic state reduction** over large operational graphs—to include, but not limited to, microservice meshes, electrical microgrids, probabilistic factor networks, **agentic workflows**, and telemetry-monitored control systems—using **block Schur complements**.
 
 Rather than running downstream **Detectors** (Viterbi path decoders, HMM Forward-Backward trellises, Recursive Least Squares, Gaussian Process MPC) directly over a full $N \times N$ system graph, internal states $Y$ are marginalized out onto a small, expert-chosen set of observable **Capturing States** $X$ ($M \times M$, where $M \ll N$). Downstream Detectors then operate exclusively on the collapsed $M \times M$ boundary operator $\mathbf{S}$.
 
 Building on foundational work in Schur complement reduction ([Levitt 2021](https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf)), Kron reduction ([Dörfler & Bullo 2013](https://arxiv.org/abs/1102.2950)), stochastic complementation of Markov chains ([Meyer 1989](https://doi.org/10.1137/1031050)), semiring dynamic programming ([Goodman 1999](https://aclanthology.org/J99-4004/)), and provenance semirings ([Green et al. 2007](https://web.cs.ucdavis.edu/~green/papers/pods07.pdf); [Abo Khamis et al. 2016](https://arxiv.org/abs/1504.04044)), we demonstrate two empirically validated deployment modes:
 
-1. **Pure In-Database SQL Reduction (SQLite / PostgreSQL / DuckDB):** Using sparse-safe `UNION ALL` + `GROUP BY` passes with closed-form $2 \times 2$ and $1 \times 1$ pivots, relational SQL achieves `1e-18` to `7e-14` accuracy against LAPACK with zero BLAS dependency. On file-backed SQLite (WAL), sparse graphs up to $N = 60$ reduce in **`0.9–17.7 ms`**.
-2. **Hybrid Operating Envelope (SQL Telemetry + Scatter-Gather, Local Go/LAPACK Elimination):** For larger or denser graphs ($N \ge 60$ dense or $N \ge 100$ sparse) targeting $10\text{–}100\text{ ms}$ real-time control loops, reading sparse edges from SQLite and reducing locally in LAPACK/BLAS runs in **`< 0.6 ms` at sparse $N = 100$** (50–150× faster than multi-pass SQL DDL), while SQL remains the durable telemetry store and scatter-gather boundary coordinator over $X$.
+1. **Pure In-Database SQL Reduction (SQLite / PostgreSQL / DuckDB):** Using sparse-safe `UNION ALL` + `GROUP BY` passes with closed-form $2 \times 2$ and $1 \times 1$ pivots, relational SQL achieves `1.7e-18` to `7.1e-14` max absolute error against LAPACK on well-conditioned SPD and Markov fixtures ($N \le 100$) with zero BLAS dependency. On file-backed SQLite (WAL), very sparse SPD graphs ($\text{nnz} \le 348$, $<10\%$ density, $N \le 60$) reduce in **`0.9–17.7 ms`** (denser sparse Markov graphs at $N = 60$, $\text{nnz} = 974$, take `61.5 ms`).
+2. **Hybrid Operating Envelope (SQL Telemetry + Scatter-Gather, Local Go/LAPACK Elimination):** For larger or denser graphs ($N \ge 60$ dense or $N \ge 100$ sparse) targeting $10\text{–}100\text{ ms}$ real-time control loops, reading sparse edges from SQLite and reducing locally in LAPACK/BLAS runs in **`< 0.6 ms` at sparse $N = 100$** (**31–151× faster** than multi-pass SQL DDL across $N \ge 60$), while SQL remains the durable telemetry store and scatter-gather boundary coordinator over $X$.
 
 ---
 
@@ -33,7 +33,7 @@ Applies to Gaussian graphical model precision matrices ($\Theta = \Sigma^{-1}$),
 $$\mathbf{S} = \mathbf{A} - \mathbf{B} \mathbf{D}^{-1} \mathbf{C}$$
 
 * **Gaussian marginalization identity:** When $\Theta = \Sigma^{-1}$, eliminating $Y$ via $\Theta_{XX} - \Theta_{XY}\Theta_{YY}^{-1}\Theta_{YX}$ yields the exact marginal precision $(\Sigma_{XX})^{-1}$ over Capturing States $X$ ([Wikipedia: Schur complement](https://en.wikipedia.org/wiki/Schur_complement)).
-* **Structural precondition:** $\mathbf{D}$ must be well-conditioned and invertible (guaranteed for symmetric positive definite / strictly diagonally dominant matrices).
+* **Structural preconditions:** Unpivoted sequential $2 \times 2$ / $1 \times 1$ elimination requires every Schur-updated pivot block along the elimination order to remain nonsingular—guaranteed without pivoting for symmetric positive definite (SPD) and strictly diagonally dominant matrices, **not** for general indefinite invertible $\mathbf{D}$ (which requires Bunch–Kaufman pivot swapping). For ungrounded graph Laplacians ($\mathbf{L}\mathbf{1}=\mathbf{0}$), $\mathbf{L}_{YY}$ is invertible **iff** every connected component contains at least one Capturing State in $X$.
 
 #### Family B — Transition and Path Models (`MARKOV_ABSORBING`, `DAG_PATH`)
 Applies to directed row-stochastic Markov transition matrices $\mathbf{P}$ and acyclic directed graphs (DAGs) with path weights $\mathbf{W}$. Applying $\mathbf{D}^{-1}$ directly fails on DAGs ($\det(\mathbf{D}) = 0$) and destroys Markov row sums. Instead, state reduction eliminates $(\mathbf{I} - \mathbf{D})$ ([Meyer 1989](https://doi.org/10.1137/1031050)):
@@ -43,8 +43,8 @@ $$\mathbf{P}_X = \mathbf{A} + \mathbf{B} (\mathbf{I} - \mathbf{D})^{-1} \mathbf{
 * **Unification via the $(\mathbf{I} - \mathbf{M})$ shift:** Forming $\mathbf{L} = \mathbf{I} - \mathbf{M}$ and running the **exact same** Family A linear Schur complement on $\mathbf{L}$ yields:
   $$\mathbf{S}_{\mathbf{L}} = (\mathbf{I} - \mathbf{A}) - (-\mathbf{B})(\mathbf{I} - \mathbf{D})^{-1}(-\mathbf{C}) = \mathbf{I} - \bigl(\mathbf{A} + \mathbf{B}(\mathbf{I} - \mathbf{D})^{-1}\mathbf{C}\bigr) \implies \mathbf{P}_X = \mathbf{I} - \mathbf{S}_{\mathbf{L}}$$
   One pre-shift before SQL elimination and one post-shift afterward unify Equilibrium, DAG, and Markov reduction in a single SQL engine.
-* **Structural precondition:** Internal states $Y$ must have spectral radius $\rho(\mathbf{D}) < 1$ (no closed trapping loops inside $Y$ that never reach $X$; DAGs satisfy $\rho(\mathbf{D}) = 0$ unconditionally).
-* **Post-processing row division:** When internal states are substochastic / leaky (e.g., requests can time out or drop inside $Y$), dividing each non-zero row of $\mathbf{P}_X$ by its row sum yields the exact conditional transition probabilities *given survival to Capturing States $X$*.
+* **Structural precondition:** Internal states $Y$ must have spectral radius $\rho(\mathbf{D}) < 1$ (no closed communicating class wholly inside $Y$; DAGs satisfy $\rho(\mathbf{D}) = 0$ unconditionally, and note that `DAG_PATH` computes first-hitting weights over paths whose intermediate nodes lie in $Y$).
+* **Post-processing row division:** When internal states are substochastic / leaky (e.g., requests can time out or drop inside $Y$), dividing each non-zero row of $\mathbf{P}_X$ by its row sum yields the exact conditional first-return distribution on $X$ *given survival to $X$*. This post-pass division is exact on genuine (sub)stochastic $\mathbf{P}$, **not** on raw unnormalized edge-count graphs.
 
 #### Semiring Boundary (Tropical Min-Plus, Boolean, Max-Min)
 General semirings $(R, \oplus, \otimes, \bar{0}, \bar{1})$ lack subtraction (`-`) and multiplicative inverses (`D^{-1}`). Supporting Viterbi / shortest-path (`tropical_min_plus`) or reachability (`boolean`) inside SQL requires replacing field inversion with closed-form $2 \times 2$ **Kleene-star closure** $\mathbf{D}^*$ ($\mathbf{S} = \mathbf{A} \oplus (\mathbf{B} \otimes \mathbf{D}^* \otimes \mathbf{C})$), rather than reusing real-field division.
@@ -63,7 +63,7 @@ When the number of internal nodes $N - M$ is **odd**, a final $1 \times 1$ scala
 Large graphs can be partitioned into $K$ internal subdomains ($Y_1, Y_2, \dots, Y_K$) interacting strictly through shared Capturing States $X$ ([Tarjan 1981](https://collaborate.princeton.edu/en/publications/a-unified-approach-to-path-problems)).
 
 ### Precondition: No Backdoor Edges Between Subdomains
-Independent parallel reduction is mathematically exact **if and only if** every edge connecting $Y_i$ and $Y_j$ ($i \neq j$) passes through Capturing States $X$ (formally, $X$ is a *vertex separator* of the graph). Under that condition, $\mathbf{D}$ is block-diagonal:
+Independent parallel reduction is guaranteed exact **if** every edge connecting $Y_i$ and $Y_j$ ($i \neq j$) passes through Capturing States $X$ (formally, $X$ is a *vertex separator* of the graph; for generic non-zero weights this condition is both necessary and sufficient). Under that condition, $\mathbf{D}$ is block-diagonal:
 
 $$\mathbf{D} = \operatorname{diag}(\mathbf{D}_1, \mathbf{D}_2, \dots, \mathbf{D}_K) \implies \mathbf{S} = \mathbf{A}_X - \sum_{i=1}^K \mathbf{B}_i \mathbf{D}_i^{-1} \mathbf{C}_i$$
 
@@ -73,13 +73,16 @@ $$\mathbf{D} = \operatorname{diag}(\mathbf{D}_1, \mathbf{D}_2, \dots, \mathbf{D}
 
 ```sql
 -- Pre-flight Boundary Drift Audit: must return 0 rows for exact parallel scatter-gather
+-- (Assumes every node in dataset_id is assigned to a subdomain in node_subdomains.)
 SELECT e.row_idx, e.col_idx, e.cell_value
 FROM system_matrix e
-JOIN node_subdomains u ON e.row_idx = u.node_id
-JOIN node_subdomains v ON e.col_idx = v.node_id
-WHERE u.subdomain_id != v.subdomain_id
-  AND e.row_idx NOT IN (SELECT node_id FROM dataset_capturing_states WHERE dataset_id = e.dataset_id)
-  AND e.col_idx NOT IN (SELECT node_id FROM dataset_capturing_states WHERE dataset_id = e.dataset_id);
+JOIN node_subdomains u ON e.dataset_id = u.dataset_id AND e.row_idx = u.node_id
+JOIN node_subdomains v ON e.dataset_id = v.dataset_id AND e.col_idx = v.node_id
+WHERE e.dataset_id = :dataset_id
+  AND e.cell_value != 0.0
+  AND u.subdomain_id != v.subdomain_id
+  AND e.row_idx NOT IN (SELECT node_id FROM dataset_capturing_states WHERE dataset_id = :dataset_id)
+  AND e.col_idx NOT IN (SELECT node_id FROM dataset_capturing_states WHERE dataset_id = :dataset_id);
 ```
 
 ### Hierarchical Tree Reduction (Nested Dissection)
@@ -108,7 +111,8 @@ Two critical SQL rules prevent silent corruption on sparse matrices:
 
 ```sql
 -- Sparse-Safe 2x2 Schur Elimination Pass (after app-level kappa_F check & inversion)
--- Drop previous working table after each pass to keep peak storage O(nnz), not O(N^3).
+-- Drop previous working table after each pass to keep peak storage O(nnz_filled), not O(N^3).
+-- Note: For sparse (I - M) shifts, materialize all N diagonal entries (1 - M_kk) before pass 1.
 INSERT INTO _dgs_work_next (row_idx, col_idx, cell_value)
 WITH combined AS (
     -- 1. Retained entries in remaining nodes (A)
@@ -209,10 +213,10 @@ CREATE TABLE suggested_optimizations (
 ```
 
 ### Two Verified Measurement Constructors
-1. **Ridge Precision Builder (Continuous Node Metrics → Family A):**
-   Aligns asynchronous `telemetry_stream` readings into complete timestamp buckets, computes sample covariance $\hat{\Sigma}$, adds Ridge shrinkage $\Sigma_{\text{ridge}} = \hat{\Sigma} + \lambda \mathbf{I}$ ($\lambda > 0$, [Ledoit & Wolf 2004](https://doi.org/10.1016/S0047-259X(03)00096-4); [scikit-learn Shrunk Covariance](https://scikit-learn.org/stable/modules/covariance.html#shrunk-covariance)), and inverts to precision matrix $\Theta = \Sigma_{\text{ridge}}^{-1}$. Schur reduction of $\Theta$ onto Capturing States $X$ equals the exact marginal precision $(\Sigma_{\text{ridge}}[X, X])^{-1}$.
+1. **Sparse Precision / Admittance Builder (Continuous Node Metrics → Family A):**
+   Aligns asynchronous `telemetry_stream` readings into complete timestamp buckets, standardizes heterogeneous metrics, and constructs an SPD precision matrix $\Theta$. For identity verification on small windows, Ridge shrinkage $\Sigma_{\text{ridge}} = \hat{\Sigma} + \lambda \mathbf{I}$ ($\lambda > 0$, [Ledoit & Wolf 2004](https://doi.org/10.1016/S0047-259X(03)00096-4); [scikit-learn Shrunk Covariance](https://scikit-learn.org/stable/modules/covariance.html#shrunk-covariance)) with $\Theta = \Sigma_{\text{ridge}}^{-1}$ verifies that Schur reduction equals $(\Sigma_{\text{ridge}}[X, X])^{-1}$. In production, Schur reduction on $\Theta$ is computationally non-redundant when $\Theta$ is constructed directly as a **sparse** precision or physical admittance matrix (e.g., graphical lasso, local conditional models, or network Laplacian) rather than by inverting a dense $N \times N$ covariance matrix.
 2. **Markov Transition Builder (Directed Spans/Events → Family B):**
-   Aggregates directed `transition_stream` counts $C_{ij}$ over $T_{\text{window}}$ and row-normalizes $P_{ij} = C_{ij} / \sum_k C_{ik}$. Schur reduction of $(\mathbf{I} - \mathbf{P})$ onto Capturing States $X$ yields Meyer's exact censored Markov chain $\mathbf{P}_X$ ([Meyer 1989](https://doi.org/10.1137/1031050)), preserving directed asymmetry ($P_X[i,j] \neq P_X[j,i]$).
+   Aggregates directed `transition_stream` counts $C_{ij}$ over $T_{\text{window}}$ and row-normalizes $P_{ij} = C_{ij} / \sum_k C_{ik}$ (skipping zero-outdegree rows to avoid $0/0$). Schur reduction of $(\mathbf{I} - \mathbf{P})$ onto Capturing States $X$ yields Meyer's exact censored Markov chain $\mathbf{P}_X$ ([Meyer 1989](https://doi.org/10.1137/1031050)), preserving directed asymmetry ($P_X[i,j] \neq P_X[j,i]$).
 
 ---
 
@@ -227,7 +231,7 @@ Every mathematical technique in this solver corresponds to a concrete domain-mod
 | **Scale-Invariant $\kappa_F$ Conditioning** | Raw $|\det(\mathbf{D})| > \epsilon$ breaks under unit rescaling (rejects $10^{-6}\mathbf{I}_2$, accepts $\kappa > 10^{14}$). | Keep node metrics in consistent physical units or standardize before covariance. Treat $\kappa_F > \kappa_{\max}$ as a signal of redundant/collinear internal states that should be merged in the model. |
 | **Post-Processing Row Division** | Leaky internal states (timeouts, errors, drops) make $\mathbf{P}_X$ row sums $< 1$. | Either add an explicit `ERROR / DROP` Capturing State to $X$ (keeping row sums exact $= 1$), or apply post-processing row division explicitly to condition on survival to $X$. |
 | **Ridge Shrinkage ($\lambda > 0$) & Time-Bucket Alignment** | Short windows ($n_{\text{samples}} \lesssim N$) produce singular $\hat{\Sigma}$; async arrivals yield empty rows. | Size $T_{\text{window}}$ so $n_{\text{samples}} > N$ where possible, bin async timestamps before pivoting, and run pre-flight hygiene diagnostics (`diagnose_telemetry_window`) to select $\lambda > 0$ and the execution engine (`sqlite_in_db` vs. `hybrid_local_lapack`). |
-| **GTH Subtraction-Free Elimination** (Reserve) | Sticky Markov states ($p_{kk} \approx 1$, e.g., fast polling loops) lose relative precision in $1 - p_{kk}$. | Choose sampling cadences that avoid 99.9999% self-loops, or activate Grassmann–Taksar–Heyman elimination ($1 - p_{kk} = \sum_{j \neq k} p_{kj}$, [Grassmann et al. 1985](https://doi.org/10.1287/opre.33.5.1107); [O'Cinneide 1993](https://doi.org/10.1007/BF01385743)). |
+| **GTH Subtraction-Free Elimination** (Reserve, $1\times 1$ scalar) | Sticky Markov states ($p_{kk} \approx 1$, e.g., fast polling loops) lose relative precision in $1 - p_{kk}$. | Choose sampling cadences that avoid 99.9999% self-loops, or activate $1\times 1$ Grassmann–Taksar–Heyman elimination ($1 - p_{kk} = \sum_{j \neq k} p_{kj}$, [Grassmann et al. 1985](https://doi.org/10.1287/opre.33.5.1107); [O'Cinneide 1993](https://doi.org/10.1007/BF01385743)). Requires strictly row-stochastic $\mathbf{P}$ (add an explicit absorbing `DROP` state if chains are leaky, otherwise $1 - p_{kk} = \sum_{j \neq k} p_{kj} + \ell_k$). |
 
 ---
 
@@ -236,14 +240,14 @@ Every mathematical technique in this solver corresponds to a concrete domain-mod
 ### 1. Scale-Invariant Pivot Conditioning Check
 Instead of scale-dependent $|\det(\mathbf{D})| > \epsilon$ ([Higham 2021](https://nhigham.com/2021/06/22/what-is-the-determinant-of-a-matrix/)), compute the exact $O(1)$ Frobenius condition number of each $2 \times 2$ pivot block ([Higham 2020](https://nhigham.com/2020/03/19/what-is-a-condition-number/)):
 
-$$\kappa_F(\mathbf{D}) = \|\mathbf{D}\|_F \|\mathbf{D}^{-1}\|_F = \frac{p_{00}^2 + p_{01}^2 + p_{10}^2 + p_{11}^2}{|p_{00} p_{11} - p_{01} p_{10}|} < \kappa_{\max}$$
+$$\kappa_F(\mathbf{D}) = \|\mathbf{D}\|_F \|\mathbf{D}^{-1}\|_F = \frac{p_{00}^2 + p_{01}^2 + p_{10}^2 + p_{11}^2}{|p_{00} p_{11} - p_{01} p_{10}|} < \kappa_{\max} \quad (\text{range } [2, \infty), \text{ with } \det \neq 0)$$
 
-Because $\kappa_F(\alpha \mathbf{D}) = \kappa_F(\mathbf{D})$, this check is completely invariant to unit scaling and catches near-singular cancellation before division.
+Because $\kappa_F(\alpha \mathbf{D}) = \kappa_F(\mathbf{D})$, this check is invariant to unit scaling (rescale by $\max|p_{ij}|$ if entries approach `float64` exponent limits) and catches near-singular cancellation before division. For the **$1 \times 1$ tail pivot**, $\kappa_F([p_{00}]) \equiv 1$ for any $p_{00} \neq 0$, so guard $1 \times 1$ division separately with a relative-magnitude check ($|p_{00}| > \epsilon_{\text{rel}} \|\mathbf{M}\|_F$).
 
 ### 2. Telemetry Micro-Batching & Engine Selection
-Buffer high-frequency telemetry into discrete windows $T_{\text{window}}$. Use pre-flight hygiene diagnostics to pick the execution path based on matrix density and dimension:
-* **In-SQLite (`sqlite_in_db`):** Sparse $N \le 60$ (`0.9–17.7 ms`) or dense $N \le 20$ (`1.2–4.2 ms`), or offline analytics.
-* **Hybrid Local Worker (`hybrid_local_lapack`):** Dense $N > 20$ or sparse $N > 60$ (`< 0.6 ms` at sparse $N = 100$ including SQLite read).
+Buffer high-frequency telemetry into discrete windows $T_{\text{window}}$. Use pre-flight hygiene diagnostics to pick the execution path based on matrix density (`nnz`), fill-in, and dimension:
+* **In-SQLite (`sqlite_in_db`):** Very sparse SPD $N \le 60$ ($\text{nnz} \le 348$, `0.9–17.7 ms`), dense $N \le 20$ (`1.2–4.2 ms`), or offline analytics.
+* **Hybrid Local Worker (`hybrid_local_lapack`):** Dense $N > 20$, denser sparse graphs (e.g., `markov_n60_m12` with `nnz=974` takes `61.5 ms` in SQLite vs. `0.79 ms` in DB-read+LAPACK), or $N > 60$ (`< 0.6 ms` at sparse $N = 100$ including SQLite read).
 
 ### 3. Production Risks
 * **Floating-Point Precision (`float32` Risk):** Executing $2 \times 2$ Schur elimination in 32-bit `float32` (PostgreSQL `REAL`) degrades $N = 15$ accuracy from $\sim 10^{-15}$ to $> 10^{-6}$. `DOUBLE PRECISION` (`float64`) is mandatory.
