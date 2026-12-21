@@ -12,8 +12,8 @@ Every critique from the adversarial review is formulated below as an **executabl
 | `C-06` | `docs/paper.md` §6.1, `v5.py`, `sketch-v5.go` | `|det(D)| > eps` both rejects $\kappa=1$ blocks and accepts $\kappa \approx 10^{15}$ blocks | `CONFIRMED (v5) / FIXED (dgs)` |
 | `C-07` | `docs/paper.md` §1/§3/§5 | `A - B D^-1 C` fails on DAG & Markov state reduction; test `(I - D)^-1` & post-processing division | `CONFIRMED (v5) / FIXED (dgs)` |
 | `C-08` | `docs/paper.md` §2, App. A | Cross-subdomain edges break independent scatter-gather exactness | `CONFIRMED (PRECONDITION)` |
-| `C-09` | `schur_microbenchmark.py` | Micro-batch sweep is synthetic (`w * 0.05`); SQLite lags LAPACK & leaks $O(N^3)$ tables | `UNVERIFIED` |
-| `C-10` | `docs/paper.md` §3/§8 | `REAL` (`float32` in PostgreSQL) violates $10^{-15}$ verification accuracy | `UNVERIFIED` |
+| `C-09` | `schur_microbenchmark.py` | Micro-batch sweep is synthetic (`w * 0.05`); SQLite lags LAPACK & leaks $O(N^3)$ tables | `CONFIRMED` |
+| `C-10` | `docs/paper.md` §3/§8 | `REAL` (`float32` in PostgreSQL) violates $10^{-15}$ verification accuracy | `CONFIRMED` |
 | `C-11` | `docs/paper.md` §5 | Telemetry stream → measurement matrix contract is undefined | `SPEC_NEEDED` |
 
 ---
