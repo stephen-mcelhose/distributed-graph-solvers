@@ -147,6 +147,39 @@ func TestDiagnoseMetricWindow(t *testing.T) {
 			wantErr:     true,
 		},
 		{
+			name: "MUST error when metric events mix multiple StreamIDs",
+			events: []NodeMetricEvent{
+				{StreamID: "s1", ObservedAt: base, Node: 1, MetricName: "temp", Value: 10},
+				{StreamID: "s2", ObservedAt: base, Node: 2, MetricName: "temp", Value: 20},
+			},
+			storageMode: graph.StorageModeDense,
+			wantErr:     true,
+		},
+		{
+			name: "MUST error on duplicate (Node, MetricName, ObservedAt) observation",
+			events: []NodeMetricEvent{
+				{StreamID: "s", ObservedAt: base, Node: 1, MetricName: "temp", Value: 10},
+				{StreamID: "s", ObservedAt: base.In(time.FixedZone("UTC+2", 2*3600)), Node: 1, MetricName: "temp", Value: 11},
+			},
+			storageMode: graph.StorageModeDense,
+			wantErr:     true,
+		},
+		{
+			name: "MUST count distinct (Node, MetricName) channels on the same physical node",
+			events: []NodeMetricEvent{
+				{StreamID: "s", ObservedAt: base, Node: 1, MetricName: "temp", Value: 75.0},
+				{StreamID: "s", ObservedAt: base, Node: 1, MetricName: "level", Value: 0.8},
+				{StreamID: "s", ObservedAt: base, Node: 1, MetricName: "feed", Value: 500.0},
+				{StreamID: "s", ObservedAt: base.Add(time.Minute), Node: 1, MetricName: "temp", Value: 74.0},
+				{StreamID: "s", ObservedAt: base.Add(time.Minute), Node: 1, MetricName: "level", Value: 0.8},
+				{StreamID: "s", ObservedAt: base.Add(time.Minute), Node: 1, MetricName: "feed", Value: 500.0},
+			},
+			storageMode:        graph.StorageModeDense,
+			wantNeedsBucketing: false,
+			wantNeedsRidge:     true, // 2 complete samples <= 3 distinct (Node, MetricName) channels
+			wantEngine:         "sqlite_in_db",
+		},
+		{
 			name: "MUST flag ragged asynchronous timestamps for time bucketing",
 			events: []NodeMetricEvent{
 				{StreamID: "s", ObservedAt: base.Add(1 * time.Millisecond), Node: 1, Value: 10},
