@@ -47,12 +47,38 @@ func NewStateReducer(policy ConditioningPolicy) (*StateReducer, error) {
 	return &StateReducer{conditioningPolicy: policy}, nil
 }
 
+// BackdoorEdgesError is returned by ReduceAcrossSubdomains when one or more edges
+// cross distinct subdomains without passing through Capturing States.
+type BackdoorEdgesError struct {
+	Edges []graph.BackdoorEdge
+}
+
+func (e *BackdoorEdgesError) Error() string {
+	return fmt.Sprintf(
+		"subdomain boundary audit failed: found %d backdoor edges bypassing capturing states",
+		len(e.Edges),
+	)
+}
+
+// AuditSubdomainBoundaries checks whether any non-zero edge connects two distinct
+// internal subdomains without passing through Capturing States.
+func AuditSubdomainBoundaries(systemGraph graph.SystemGraph) ([]graph.BackdoorEdge, error) {
+	return auditSubdomainBoundaries(systemGraph)
+}
+
 // ReduceToCapturingStates eliminates all internal nodes of systemGraph and returns
 // the reduced BoundaryOperator aligned strictly to systemGraph.CapturingStates.
 func (r *StateReducer) ReduceToCapturingStates(
 	ctx context.Context,
 	systemGraph graph.SystemGraph,
 ) (graph.BoundaryOperator, error) {
+	if err := validateOperatorFamily(systemGraph.OperatorFamily); err != nil {
+		return graph.BoundaryOperator{}, err
+	}
+	if err := validateFiniteEdges(systemGraph.Edges); err != nil {
+		return graph.BoundaryOperator{}, err
+	}
+
 	partition, err := partitionIntoCapturingAndInternalNodes(systemGraph)
 	if err != nil {
 		return graph.BoundaryOperator{}, err
@@ -90,20 +116,24 @@ func (r *StateReducer) ReduceToCapturingStates(
 
 // ReduceAcrossSubdomains runs independent parallel state reduction over disjoint
 // internal subdomains and gathers their Schur updates onto Capturing States.
-// It fails fast if auditSubdomainBoundaries detects any backdoor cross-subdomain edge.
+// It fails fast with *BackdoorEdgesError if any backdoor cross-subdomain edge exists.
 func (r *StateReducer) ReduceAcrossSubdomains(
 	ctx context.Context,
 	systemGraph graph.SystemGraph,
 ) (graph.BoundaryOperator, error) {
+	if err := validateOperatorFamily(systemGraph.OperatorFamily); err != nil {
+		return graph.BoundaryOperator{}, err
+	}
+	if err := validateFiniteEdges(systemGraph.Edges); err != nil {
+		return graph.BoundaryOperator{}, err
+	}
+
 	backdoorEdges, err := auditSubdomainBoundaries(systemGraph)
 	if err != nil {
 		return graph.BoundaryOperator{}, err
 	}
 	if len(backdoorEdges) > 0 {
-		return graph.BoundaryOperator{}, fmt.Errorf(
-			"subdomain boundary audit failed: found %d backdoor edges bypassing capturing states",
-			len(backdoorEdges),
-		)
+		return graph.BoundaryOperator{}, &BackdoorEdgesError{Edges: backdoorEdges}
 	}
 
 	useFundamentalForm := isMarkovOrDirectedAcyclicGraph(systemGraph.OperatorFamily)

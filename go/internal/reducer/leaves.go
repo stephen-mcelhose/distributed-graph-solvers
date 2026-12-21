@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"runtime"
 	"slices"
-	"sync"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
 )
@@ -133,6 +135,29 @@ func indexSystemGraphByNodeID(
 	return matrix
 }
 
+func validateOperatorFamily(family graph.OperatorFamily) error {
+	switch family {
+	case graph.OperatorFamilyEquilibrium,
+		graph.OperatorFamilyMarkovTransition,
+		graph.OperatorFamilyAcyclicPath:
+		return nil
+	default:
+		return fmt.Errorf("unsupported operator family %q", family)
+	}
+}
+
+func validateFiniteEdges(edges []graph.Edge) error {
+	for _, edge := range edges {
+		if math.IsNaN(edge.Weight) || math.IsInf(edge.Weight, 0) {
+			return fmt.Errorf(
+				"edge (%d -> %d) has non-finite weight %v",
+				edge.SourceNode, edge.TargetNode, edge.Weight,
+			)
+		}
+	}
+	return nil
+}
+
 func isMarkovOrDirectedAcyclicGraph(family graph.OperatorFamily) bool {
 	return family == graph.OperatorFamilyMarkovTransition ||
 		family == graph.OperatorFamilyAcyclicPath
@@ -226,7 +251,7 @@ func eliminatePivotPair(
 	p10 := matrix.get(secondPivot, firstPivot)
 	p11 := matrix.get(secondPivot, secondPivot)
 
-	det, err := evaluatePivotPairConditioning(p00, p01, p10, p11, policy)
+	inv, err := evaluatePivotPairConditioning(p00, p01, p10, p11, policy)
 	if err != nil {
 		return nodeKeyedWorkingMatrix{}, fmt.Errorf(
 			"pivot pair (%d, %d): %w", firstPivot, secondPivot, err,
@@ -238,7 +263,6 @@ func eliminatePivotPair(
 	outFirst := extractOutboundRow(matrix, firstPivot, firstPivot, secondPivot)
 	outSecond := extractOutboundRow(matrix, secondPivot, firstPivot, secondPivot)
 
-	inv := [4]float64{p11 / det, -p01 / det, -p10 / det, p00 / det}
 	applyPivotPairSchurUpdates(matrix, next, remaining, firstPivot, secondPivot, inv, outFirst, outSecond)
 	return next, nil
 }
@@ -379,35 +403,37 @@ func evaluatePivotPairConditioning(
 	pivot10 float64,
 	pivot11 float64,
 	policy ConditioningPolicy,
-) (float64, error) {
+) ([4]float64, error) {
 	maxAbs := max(
 		math.Abs(pivot00),
 		math.Abs(pivot01),
 		math.Abs(pivot10),
 		math.Abs(pivot11),
 	)
-	if maxAbs == 0.0 {
-		return 0, errors.New("ill-conditioned singular 2x2 pivot block (all zeros)")
-	}
 
-	// Rescale by maxAbs before squaring to avoid float64 overflow/underflow
+	// Rescale by maxAbs before squaring and inverting to avoid float64 overflow/underflow.
 	s00, s01 := pivot00/maxAbs, pivot01/maxAbs
 	s10, s11 := pivot10/maxAbs, pivot11/maxAbs
 	scaledDet := s00*s11 - s01*s10
-	if scaledDet == 0.0 {
-		return 0, errors.New("ill-conditioned singular 2x2 pivot block (det = 0)")
-	}
-
 	scaledFrobSq := s00*s00 + s01*s01 + s10*s10 + s11*s11
 	kappaF := scaledFrobSq / math.Abs(scaledDet)
-	if kappaF > policy.MaxFrobeniusConditionNumber {
-		return 0, fmt.Errorf(
+
+	// Per Go's IEEE-754 comparison rules (https://go.dev/ref/spec#Comparison_operators),
+	// ordering comparisons with NaN always return false, so !(kappaF <= max) simultaneously
+	// rejects ill-conditioned pivots (> max), singular blocks (+Inf), and NaN/Inf overflow.
+	if !(kappaF <= policy.MaxFrobeniusConditionNumber) {
+		return [4]float64{}, fmt.Errorf(
 			"ill-conditioned 2x2 pivot block: kappa_F=%e > %e",
 			kappaF, policy.MaxFrobeniusConditionNumber,
 		)
 	}
 
-	return pivot00*pivot11 - pivot01*pivot10, nil
+	return [4]float64{
+		(s11 / scaledDet) / maxAbs,
+		(-s01 / scaledDet) / maxAbs,
+		(-s10 / scaledDet) / maxAbs,
+		(s00 / scaledDet) / maxAbs,
+	}, nil
 }
 
 func projectOntoCapturingStates(
@@ -584,20 +610,19 @@ func scatterSubdomainEliminations(
 	policy ConditioningPolicy,
 ) ([]subdomainUpdate, error) {
 	updates := make([]subdomainUpdate, len(jobs))
-	errs := make([]error, len(jobs))
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.SetLimit(max(1, runtime.GOMAXPROCS(0)))
 
-	var wg sync.WaitGroup
 	for i, job := range jobs {
-		wg.Go(func() {
+		group.Go(func() error {
 			outcome, err := eliminateInternalNodes(
-				ctx,
+				groupCtx,
 				job.workingMatrix,
 				job.internalNodes,
 				policy,
 			)
 			if err != nil {
-				errs[i] = fmt.Errorf("subdomain %q: %w", job.subdomainID, err)
-				return
+				return fmt.Errorf("subdomain %q: %w", job.subdomainID, err)
 			}
 			// Because A_job was 0, reduced boundary is -V_i; negate to obtain V_i.
 			negated := projectOntoCapturingStates(outcome.matrix, job.capturingStates)
@@ -611,14 +636,11 @@ func scatterSubdomainEliminations(
 				deltas:      negated,
 				passes:      outcome.passes,
 			}
+			return nil
 		})
 	}
-	wg.Wait()
-
-	for _, err := range errs {
-		if err != nil {
-			return nil, err
-		}
+	if err := group.Wait(); err != nil {
+		return nil, err
 	}
 	return updates, nil
 }

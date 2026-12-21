@@ -1,6 +1,7 @@
 package measurement
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -42,6 +43,18 @@ func TestBuildMarkovTransitionGraph(t *testing.T) {
 			},
 			events:        nil,
 			wantErrSubstr: "events",
+		},
+		{
+			name: "MUST error when any transition weight is NaN",
+			window: WindowSpec{
+				WindowID:        "win-nan",
+				StreamID:        "mesh",
+				CapturingStates: graph.CapturingStates{1, 2},
+			},
+			events: []TransitionEvent{
+				{StreamID: "mesh", ObservedAt: t0, SourceNode: 1, TargetNode: 2, Weight: math.NaN()},
+			},
+			wantErrSubstr: "finite",
 		},
 		{
 			name: "MUST error when any transition weight is negative",
@@ -118,6 +131,18 @@ func TestDiagnoseMetricWindow(t *testing.T) {
 		{
 			name:        "MUST error when events slice is empty",
 			events:      nil,
+			storageMode: graph.StorageModeDense,
+			wantErr:     true,
+		},
+		{
+			name:        "MUST error when storageMode is unknown",
+			events:      []NodeMetricEvent{{StreamID: "s", ObservedAt: base, Node: 1, Value: 10}},
+			storageMode: "unknown",
+			wantErr:     true,
+		},
+		{
+			name:        "MUST error when any metric value is NaN",
+			events:      []NodeMetricEvent{{StreamID: "s", ObservedAt: base, Node: 1, Value: math.NaN()}},
 			storageMode: graph.StorageModeDense,
 			wantErr:     true,
 		},

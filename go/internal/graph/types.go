@@ -69,6 +69,24 @@ type BoundaryOperator struct {
 	EliminationPass int
 }
 
+// At returns the reduced coupling value between sourceNode and targetNode in the
+// BoundaryOperator, or (0, false) if either node is not in CapturingStates.
+func (b BoundaryOperator) At(sourceNode, targetNode NodeID) (float64, bool) {
+	rowIdx, colIdx := -1, -1
+	for i, nodeID := range b.CapturingStates {
+		if nodeID == sourceNode {
+			rowIdx = i
+		}
+		if nodeID == targetNode {
+			colIdx = i
+		}
+	}
+	if rowIdx < 0 || colIdx < 0 || rowIdx >= len(b.Values) || colIdx >= len(b.Values[rowIdx]) {
+		return 0, false
+	}
+	return b.Values[rowIdx][colIdx], true
+}
+
 // BackdoorEdge records an edge crossing two distinct subdomains without passing
 // through any Capturing State, violating parallel scatter-gather exactness.
 type BackdoorEdge struct {

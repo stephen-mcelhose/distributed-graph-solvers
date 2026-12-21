@@ -1,6 +1,7 @@
 package reducer
 
 import (
+	"errors"
 	"math"
 	"testing"
 
@@ -240,7 +241,7 @@ func TestReduceAcrossSubdomains_ParallelScatterGatherAndBoundaryAudit(t *testing
 		requireMatrixClose(t, seq.Values, par.Values, 1e-11)
 	})
 
-	t.Run("MUST fail fast when a backdoor edge crosses subdomains (C-08)", func(t *testing.T) {
+	t.Run("MUST fail fast with typed BackdoorEdgesError when a backdoor edge crosses subdomains (C-08)", func(t *testing.T) {
 		leakingEdges := append(
 			append([]graph.Edge(nil), baseEdges...),
 			graph.Edge{SourceNode: 4, TargetNode: 5, Weight: 0.8},
@@ -252,9 +253,79 @@ func TestReduceAcrossSubdomains_ParallelScatterGatherAndBoundaryAudit(t *testing
 			Edges:           leakingEdges,
 			Subdomains:      subdomains,
 		}
-		_, err := reducer.ReduceAcrossSubdomains(t.Context(), sg)
+		backdoors, err := AuditSubdomainBoundaries(sg)
+		require.NoError(t, err)
+		require.Len(t, backdoors, 1)
+		require.Equal(t, graph.NodeID(4), backdoors[0].Edge.SourceNode)
+		require.Equal(t, graph.NodeID(5), backdoors[0].Edge.TargetNode)
+
+		_, err = reducer.ReduceAcrossSubdomains(t.Context(), sg)
+		backdoorErr, ok := errors.AsType[*BackdoorEdgesError](err)
+		require.True(t, ok)
+		require.Len(t, backdoorErr.Edges, 1)
+	})
+}
+
+func TestReducer_BoundaryValidationAndExtremeScale(t *testing.T) {
+	reducer, err := NewStateReducer(DefaultConditioningPolicy())
+	require.NoError(t, err)
+
+	t.Run("MUST reject unknown or empty OperatorFamily", func(t *testing.T) {
+		sg := graph.SystemGraph{
+			DatasetID:       "bad-family",
+			OperatorFamily:  "unknown_family",
+			CapturingStates: graph.CapturingStates{1},
+			Edges:           []graph.Edge{{SourceNode: 1, TargetNode: 1, Weight: 1.0}},
+		}
+		_, err := reducer.ReduceToCapturingStates(t.Context(), sg)
 		require.Error(t, err)
-		require.Contains(t, err.Error(), "backdoor edges")
+		require.Contains(t, err.Error(), "unsupported operator family")
+	})
+
+	t.Run("MUST reject NaN and Inf edge weights", func(t *testing.T) {
+		for _, badWeight := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+			sg := graph.SystemGraph{
+				DatasetID:       "bad-weight",
+				OperatorFamily:  graph.OperatorFamilyEquilibrium,
+				CapturingStates: graph.CapturingStates{1},
+				Edges:           []graph.Edge{{SourceNode: 1, TargetNode: 1, Weight: badWeight}},
+			}
+			_, err := reducer.ReduceToCapturingStates(t.Context(), sg)
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "non-finite")
+		}
+	})
+
+	t.Run("MUST invert extreme-scale 2x2 pivot without determinant overflow", func(t *testing.T) {
+		policy := DefaultConditioningPolicy()
+		inv, err := evaluatePivotPairConditioning(1e200, 0, 0, 1e200, policy)
+		require.NoError(t, err)
+		require.InDelta(t, 1e-200, inv[0], 1e-212)
+		require.InDelta(t, 1e-200, inv[3], 1e-212)
+
+		// Single IEEE-754 inequality MUST reject zeros, singular, NaN, and Inf
+		for _, block := range [][4]float64{
+			{0, 0, 0, 0},
+			{1, 2, 2, 4},
+			{math.NaN(), 0, 0, 1},
+			{math.Inf(1), 0, 0, 1},
+		} {
+			_, err := evaluatePivotPairConditioning(block[0], block[1], block[2], block[3], policy)
+			require.Error(t, err)
+		}
+	})
+
+	t.Run("MUST provide NodeID lookup via BoundaryOperator.At", func(t *testing.T) {
+		op := graph.BoundaryOperator{
+			CapturingStates: graph.CapturingStates{200, 100},
+			Values:          [][]float64{{4.0, 0.0}, {-0.5, 4.0}},
+		}
+		val, ok := op.At(100, 200)
+		require.True(t, ok)
+		require.InDelta(t, -0.5, val, 1e-12)
+
+		_, ok = op.At(999, 100)
+		require.False(t, ok)
 	})
 }
 
