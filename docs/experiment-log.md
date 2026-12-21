@@ -75,6 +75,10 @@ Persistent record of empirical findings, measured benchmarks, gate decisions, an
 - **Empirical Proofs (`C-11`):**
   1. **Ridge Precision:** 40 correlated samples × 8 nodes → `RidgePrecisionBuilder(ridge_lambda=0.2)` → `SqliteMatrixRepository` → `SqliteSchurReducer` reproduces exact Gaussian marginal precision $(\Sigma_{\text{ridge}}[X, X])^{-1}$ within `atol = 1e-10`.
   2. **Markov Transitions:** Directed microservice span counts (`TransitionEvent`) → `MarkovTransitionBuilder` → `SqliteMatrixRepository` → `SqliteSchurReducer(MARKOV_ABSORBING)` reproduces Meyer's (1989) stochastic complement $\mathbf{P}_X = \mathbf{A} + \mathbf{B}(\mathbf{I}-\mathbf{D})^{-1}\mathbf{C}$ within `atol = 1e-11`, preserving both row sums $= 1$ and directed asymmetry ($P_X[0,1] \neq P_X[1,0]$).
+- **Schema & data-hygiene findings for `docs/paper.md` §5:**
+  - `telemetry_stream` (single-node scalars) only supports undirected precision matrices; directed Markov/HMM/Viterbi pipelines require an explicit edge-event table (`transition_stream(event_ts, stream_id, from_node, to_node, weight)`).
+  - Continuous covariance requires Ridge shrinkage ($\lambda > 0$) on short windows ($n_{\text{samples}} \lesssim N$) and time-bucket alignment across asynchronous nodes.
+  - `RidgePrecisionBuilder` produces dense $\Theta$ (`82 ms` at $N=60$ in SQLite), while `MarkovTransitionBuilder` produces sparse $\mathbf{P}$ (`18–61 ms` at $N=60$).
 
 ---
 
