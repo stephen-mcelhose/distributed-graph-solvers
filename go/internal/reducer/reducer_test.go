@@ -313,6 +313,17 @@ func TestReducer_BoundaryValidationAndExtremeScale(t *testing.T) {
 			_, err := evaluatePivotPairConditioning(block[0], block[1], block[2], block[3], policy)
 			require.Error(t, err)
 		}
+
+		// Single IEEE-754 inequality MUST also reject 0, NaN, and Inf on 1x1 scalar pivots
+		for _, badPivot := range []float64{0.0, math.NaN(), math.Inf(1)} {
+			m := flatWorkingMatrix{
+				nodes:       []graph.NodeID{1, 2},
+				stride:      2,
+				activeCount: 2,
+				values:      []float64{1.0, 0.0, 0.0, badPivot},
+			}
+			require.Error(t, eliminateScalarPivotInPlace(&m, policy))
+		}
 	})
 
 	t.Run("MUST provide NodeID lookup via BoundaryOperator.At", func(t *testing.T) {

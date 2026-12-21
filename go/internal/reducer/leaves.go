@@ -269,7 +269,10 @@ func eliminateScalarPivotInPlace(
 
 	p00 := vals[p0*stride+p0]
 	norm := matrix.frobeniusNorm()
-	if p00 == 0.0 || (norm > 0.0 && math.Abs(p00) < policy.MinScalarPivotRelativeRatio*norm) {
+	relativePivot := math.Abs(p00) / norm
+	// Per Go's IEEE-754 comparison rules (https://go.dev/ref/spec#Comparison_operators),
+	// !(relativePivot >= ratio) rejects zero pivots, ill-conditioned pivots, NaN, and Inf overflow.
+	if !(relativePivot >= policy.MinScalarPivotRelativeRatio) {
 		return fmt.Errorf(
 			"ill-conditioned 1x1 scalar pivot %d: |p00|=%e, ||M||_F=%e",
 			matrix.nodes[p0], math.Abs(p00), norm,
