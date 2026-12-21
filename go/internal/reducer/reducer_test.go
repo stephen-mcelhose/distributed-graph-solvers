@@ -258,6 +258,21 @@ func TestReduceAcrossSubdomains_ParallelScatterGatherAndBoundaryAudit(t *testing
 	})
 }
 
+func TestNodeKeyedWorkingMatrix_zeroValueDeletesEntry(t *testing.T) {
+	// Non-specable internal helper behavior: plain descriptive name (no RFC 2119 keyword).
+	m := nodeKeyedWorkingMatrix{
+		nodes:  []graph.NodeID{1, 2},
+		values: make(map[graph.NodeID]map[graph.NodeID]float64),
+	}
+	m.set(1, 2, 3.5)
+	require.Equal(t, 3.5, m.get(1, 2))
+
+	m.set(1, 2, 0.0)
+	require.Equal(t, 0.0, m.get(1, 2))
+	_, exists := m.values[1][2]
+	require.False(t, exists)
+}
+
 func requireMatrixClose(t *testing.T, want, got [][]float64, tol float64) {
 	t.Helper()
 	require.Len(t, got, len(want))
