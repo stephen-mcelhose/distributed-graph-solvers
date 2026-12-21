@@ -3,13 +3,10 @@
 package measurement
 
 import (
-	"errors"
 	"time"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
 )
-
-var errUnimplemented = errors.New("unimplemented")
 
 // TransitionEvent records a directed edge observation (e.g., RPC span or agent handoff).
 type TransitionEvent struct {

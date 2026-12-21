@@ -4,13 +4,10 @@ package reducer
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
 )
-
-var errUnimplemented = errors.New("unimplemented")
 
 // ConditioningPolicy governs numerical safety checks on 2x2 and 1x1 pivots.
 // MaxFrobeniusConditionNumber bounds kappa_F(D) = ||D||_F^2 / |det(D)| (>= 2.0).
@@ -61,10 +58,7 @@ func (r *StateReducer) ReduceToCapturingStates(
 		return graph.BoundaryOperator{}, err
 	}
 
-	workingMatrix, err := indexSystemGraphByNodeID(systemGraph, partition)
-	if err != nil {
-		return graph.BoundaryOperator{}, err
-	}
+	workingMatrix := indexSystemGraphByNodeID(systemGraph, partition)
 
 	if isMarkovOrDirectedAcyclicGraph(systemGraph.OperatorFamily) {
 		workingMatrix = shiftToFundamentalForm(workingMatrix)
@@ -124,10 +118,7 @@ func (r *StateReducer) ReduceAcrossSubdomains(
 		return graph.BoundaryOperator{}, err
 	}
 
-	operator, err := gatherSubdomainUpdates(systemGraph, subdomainUpdates, useFundamentalForm)
-	if err != nil {
-		return graph.BoundaryOperator{}, err
-	}
+	operator := gatherSubdomainUpdates(systemGraph, subdomainUpdates, useFundamentalForm)
 	if useFundamentalForm {
 		operator.Values = recoverFromFundamentalForm(operator.Values)
 	}

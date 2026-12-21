@@ -33,8 +33,10 @@ const (
 type StorageMode string
 
 const (
+	// StorageModeSparse stores only non-zero edges.
 	StorageModeSparse StorageMode = "sparse"
-	StorageModeDense  StorageMode = "dense"
+	// StorageModeDense materializes all N x N matrix entries.
+	StorageModeDense StorageMode = "dense"
 )
 
 // Edge represents a single weighted directed coupling from SourceNode to TargetNode.
