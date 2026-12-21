@@ -310,6 +310,28 @@ func TestOpenAndNewRepository(t *testing.T) {
 		require.NoError(t, repo.Close())
 	})
 
+	t.Run("MUST enable foreign_keys and reject orphan reduction run via Open", func(t *testing.T) {
+		repo, err := Open(t.Context(), ":memory:")
+		require.NoError(t, err)
+		defer func() {
+			_ = repo.Close()
+		}()
+
+		schemaSQL, err := os.ReadFile("../../../migrations/0001_system_matrix.sql")
+		require.NoError(t, err)
+		_, err = repo.database.ExecContext(t.Context(), string(schemaSQL))
+		require.NoError(t, err)
+
+		err = repo.RecordReductionRun(t.Context(), ReductionRunRecord{
+			RunID:             "orphan-run",
+			DatasetID:         "nonexistent_dataset",
+			SolverName:        "GoStateReducer",
+			EliminationPasses: 1,
+			ElapsedMillis:     0.1,
+		})
+		require.Error(t, err)
+	})
+
 	t.Run("MUST not close caller-owned database handle", func(t *testing.T) {
 		database := openMigratedMemoryDB(t)
 		repo, err := NewRepository(database)

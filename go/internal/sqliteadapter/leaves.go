@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/internal/graph"
 )
@@ -18,10 +19,24 @@ type datasetHeader struct {
 	operatorKind string
 }
 
+func buildSQLiteDSN(databasePath string) string {
+	const pragmas = "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
+	if databasePath == ":memory:" {
+		return "file::memory:?" + pragmas
+	}
+	if strings.Contains(databasePath, "?") {
+		return databasePath + "&" + pragmas
+	}
+	return databasePath + "?" + pragmas
+}
+
 func openSQLiteConnection(ctx context.Context, databasePath string) (*sql.DB, error) {
-	database, err := sql.Open("sqlite", databasePath)
+	database, err := sql.Open("sqlite", buildSQLiteDSN(databasePath))
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite database %q: %w", databasePath, err)
+	}
+	if databasePath == ":memory:" {
+		database.SetMaxOpenConns(1)
 	}
 	if err := database.PingContext(ctx); err != nil {
 		_ = database.Close()
