@@ -1,0 +1,98 @@
+# Experiment Log (Layers 1–4)
+
+Persistent record of empirical findings, measured benchmarks, gate decisions, and required revisions to `docs/paper.md` across Layers 1–4.
+
+---
+
+## Layer 1 — Persistence & Deterministic Fixtures (`main` @ `d8903cb`)
+- **Built:** `migrations/0001_system_matrix.sql`, `migrations/0002_telemetry_schema.sql`, `src/dgs/db/migrator.py`, `src/dgs/db/loader.py`, `src/dgs/fixtures/generators.py` (`9 passed`).
+- **Findings:**
+  - **Genuine sparse fill-in requires explicit construction:** Random `S.T @ S` densifies 2-hop neighbors immediately, masking whether sparse fill-in works. `generate_sparse_fill_in_dataset` explicitly zeroes direct boundary off-diagonals ($A_{ij} = 0$) while wiring boundary → internal → boundary paths.
+  - **Structural preventions baked in:** `dataset_capturing_states(position_idx, node_id)` + `load_matrix(..., ordered_nodes)` preserves caller boundary order (`C-05`); schema uses `DOUBLE PRECISION` rather than PostgreSQL-ambiguous `REAL` (`C-10`); `drop_intermediate_tables` validates identifiers with regex; generators use isolated `np.random.default_rng(seed)`.
+- **Claims flipped:** None (persistence/fixtures only).
+
+---
+
+## Layer 2 — Baseline Operators & Preconditions (`feat/layer-2-operators` @ `a0a9a2f`)
+- **Built:** `src/dgs/solvers/operators.py` (naive paper baseline, no toolbox tricks activated), `docs/math-toolbox.md` (`T-01`–`T-08`), `tests/claims/test_c06_c07_c08.py` (`16 passed`).
+- **Empirical Findings:**
+  - **`C-06` (`CONFIRMED`):** Baseline `|det(D)| > 1e-9` falsely rejected `1e-6 * I_2` ($\kappa_2 = 1.0$, `|det| = 1e-12`) and falsely accepted `[[1e8, 1e8], [1e8, 1e8 + 1e-7]]` ($\kappa_2 > 10^{14}$, `|det| = 10.0`).
+  - **`C-07` (`CONFIRMED`):** Naive `A - B D^-1 C` raised `LinAlgError` on 6-node DAG (`det(D) = 0`) and broke row stochasticity on 8-node Markov chain. `A + B (I - D)^-1 C` succeeded on both (Markov rows sum to `1.0`). `post_process_row_division` restored exact conditional probabilities on leaky/substochastic chains (`p[2,:] *= 0.8`).
+  - **`C-08` (`CONFIRMED` — Precondition):** Single cross-subdomain edge (`0.8`) between $Y_1$ and $Y_2$ violated `1e-11` exactness with observed `max_err = 8.41e-4`. Nuance: error attenuated geometrically with hop distance and diagonal dominance (`4.0`), making Neumann bounds (`T-05`) practical for weak distant leaks.
+  - **Research note:** `log-sum-exp`/`slogdet` address exponent underflow/overflow (downstream Detectors), not subtractive cancellation in `ad - bc`. For cancellation-free Markov elimination with sticky states ($d_{kk} \approx 1$), **Grassmann–Taksar–Heyman (1985)** + **O'Cinneide (1993)** (`T-08`) is the exact reserve trick.
+- **Gate Decision (Layer 2 → Layer 3):** **PROCEED.** `C-06`, `C-07`, and `C-08` are preconditions or guardrail bugs, not catastrophic failure of Schur state reduction. Three explicit preconditions documented in `docs/math-toolbox.md` §1.
+
+---
+
+## Layer 3 — Clean-Room SQLite State Reducer (`feat/layer-2-operators` @ `814a481`)
+- **Built:** `src/dgs/solvers/sql_schur.py` (`SqliteSchurReducer`), `tests/claims/test_c01_c02_c03.py` (against frozen `v5`), `tests/unit/test_sql_schur.py` (`24 passed`).
+- **Empirical Confirmations on Frozen `sketches/python/sqlite_schur_test-v5.py`:**
+  - **`C-01` (`CONFIRMED`):** Sparse 4×4 matrix (no direct `(1,2)` edge, true `S[1,2] = -0.5`) produced `S[1,2] = 0.0` under `v5` `LEFT JOIN` (fill-in silently dropped).
+  - **`C-02` (`CONFIRMED`):** Absent sparse pivot off-diagonals `(3,4)/(4,3)` returned `None` from `MAX(CASE ...)`, crashing `v5` with `TypeError`.
+  - **`C-03` (`CONFIRMED`):** $N = 8, M = 5$ (3 internal nodes) returned a `6×6` matrix instead of `5×5`.
+  - **`C-05` (`CONFIRMED`):** `capturing_states = [5, 1, 3]` returned nodes ordered `[1, 3, 5]` (`max_err > 1e-1`).
+- **Verified Fixes in `SqliteSchurReducer` (all `atol = 1e-11`, zero leaked tables):**
+  - `COALESCE(MAX(CASE ...), 0.0)` + `UNION ALL` / `GROUP BY` (`T-06`) — fixes `C-01`, `C-02`.
+  - `1×1` tail pass alongside `2×2` pass + caller-order readout + `finally` table cleanup — fixes `C-03`, `C-05`, table leaks.
+  - Scale-invariant $\kappa_F = \|\mathbf{D}\|_F^2 / |\det(\mathbf{D})|$ (`T-01`) — fixes `C-06`.
+  - `(I - M)` SQL pre/post shift (`T-02`) — fixes `C-07` for `DAG_PATH` and `MARKOV_ABSORBING` using the exact same SQL elimination passes.
+
+---
+
+## Layer 4 — Honest SQL vs. LAPACK Benchmarks & Precision (`feat/layer-2-operators` @ `a19883c`)
+- **Built:** `benchmarks/seed_db.py`, `benchmarks/run_bench.py`, `tests/claims/test_c09_c10.py` (`27 passed`).
+- **Claims Confirmed:**
+  - **`C-09` (`CONFIRMED`):** Frozen `schur_microbenchmark.py` adds hardcoded `window_ms * 0.05` (no real I/O). File-backed SQLite (WAL) lags DB-Read+LAPACK by **9.1×–151.1×**.
+  - **`C-10` (`CONFIRMED`):** `float32` (PostgreSQL `REAL`) on $N = 15, M = 5$ degrades `max_err` past `1e-6` (violating `1e-15` / `1e-11` verification claim).
+
+### Measured Benchmark Table (File-Backed SQLite WAL, 3 Repeats, Seed `42`)
+
+| Dataset | N | M | nnz | SQL med (ms) | SQL p95 (ms) | DB+LAP (ms) | Pure LAP (ms) | SQL / DB+LAP | `max_err` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `dense_spd_n10_m2` | 10 | 2 | 100 | 1.21 | 1.92 | 0.133 | 0.050 | 9.1× | `8.88e-16` |
+| `dense_spd_n20_m4` | 20 | 4 | 400 | 4.18 | 4.26 | 0.353 | 0.065 | 11.9× | `7.11e-15` |
+| `dense_spd_n40_m8` | 40 | 8 | 1600 | 24.04 | 24.34 | 1.242 | 0.136 | 19.4× | `1.60e-14` |
+| `dense_spd_n60_m12` | 60 | 12 | 3600 | 82.19 | 84.79 | 2.650 | 0.169 | 31.0× | `2.13e-14` |
+| `dense_spd_n100_m12` | 100 | 12 | 10000 | 363.04 | 363.19 | 7.608 | 0.239 | 47.7× | `7.11e-14` |
+| `sparse_spd_n10_m2` | 10 | 2 | 40 | 0.93 | 1.07 | 0.102 | 0.052 | 9.1× | `4.44e-16` |
+| `sparse_spd_n20_m4` | 20 | 4 | 102 | 1.75 | 1.75 | 0.122 | 0.040 | 14.4× | `1.73e-18` |
+| `sparse_spd_n40_m8` | 40 | 8 | 200 | 6.61 | 6.61 | 0.260 | 0.098 | 25.4× | `4.44e-16` |
+| `sparse_spd_n60_m12` | 60 | 12 | 348 | 17.66 | 17.69 | 0.402 | 0.146 | 43.9× | `4.44e-16` |
+| `sparse_spd_n100_m12` | 100 | 12 | 558 | 87.14 | 89.73 | 0.577 | 0.196 | 151.1× | `4.44e-16` |
+| `markov_n20_m4` | 20 | 4 | 136 | 2.83 | 2.95 | 0.167 | 0.059 | 16.9× | `2.22e-16` |
+| `markov_n60_m12` | 60 | 12 | 974 | 61.50 | 62.30 | 0.792 | 0.153 | 77.7× | `3.61e-16` |
+
+### Layer 4 Feasibility Verdict
+- **Not catastrophic / not pedagogical-only:** Completely feasible for real systems once the overstated in-SQL timing claim is dropped.
+- **Operating envelope:**
+  - **Pure SQLite:** Practical for small sparse subdomains ($N \le 60 \implies 0.9\text{–}17.7\text{ ms}$) or zero-BLAS batch analytics.
+  - **Hybrid (SQL telemetry + scatter-gather over $M \le 12$, Go/LAPACK local elimination):** `< 0.6 ms` at sparse $N = 100$ (including SQLite read), easily meeting $10\text{–}100\text{ ms}$ real-time control loops.
+
+---
+
+## Layer 5 — Telemetry → Measurement Matrix (`feat/layer-2-operators`)
+- **Built:** `src/dgs/measurements/builder.py` (`RidgePrecisionBuilder` + `MarkovTransitionBuilder`), `tests/unit/test_measurements.py` (`31 passed`).
+- **Empirical Proofs (`C-11`):**
+  1. **Ridge Precision:** 40 correlated samples × 8 nodes → `RidgePrecisionBuilder(ridge_lambda=0.2)` → `SqliteMatrixRepository` → `SqliteSchurReducer` reproduces exact Gaussian marginal precision $(\Sigma_{\text{ridge}}[X, X])^{-1}$ within `atol = 1e-10`.
+  2. **Markov Transitions:** Directed microservice span counts (`TransitionEvent`) → `MarkovTransitionBuilder` → `SqliteMatrixRepository` → `SqliteSchurReducer(MARKOV_ABSORBING)` reproduces Meyer's (1989) stochastic complement $\mathbf{P}_X = \mathbf{A} + \mathbf{B}(\mathbf{I}-\mathbf{D})^{-1}\mathbf{C}$ within `atol = 1e-11`, preserving both row sums $= 1$ and directed asymmetry ($P_X[0,1] \neq P_X[1,0]$).
+- **Schema & data-hygiene findings for `docs/paper.md` §5:**
+  - `telemetry_stream` (single-node scalars) only supports undirected precision matrices; directed Markov/HMM/Viterbi pipelines require an explicit edge-event table (`transition_stream(event_ts, stream_id, from_node, to_node, weight)`).
+  - Continuous covariance requires Ridge shrinkage ($\lambda > 0$) on short windows ($n_{\text{samples}} \lesssim N$) and time-bucket alignment across asynchronous nodes.
+  - `RidgePrecisionBuilder` produces dense $\Theta$ (`82 ms` at $N=60$ in SQLite), while `MarkovTransitionBuilder` produces sparse $\mathbf{P}$ (`18–61 ms` at $N=60$).
+  - Added pre-flight diagnostic tool `src/dgs/measurements/diagnostics.py` (`diagnose_telemetry_window`, `recommend_solver_engine`) to detect ragged timestamps, rank-deficient windows needing Ridge shrinkage, and the in-SQLite vs. hybrid LAPACK/Go crossover automatically.
+
+---
+
+## Pending `docs/paper.md` Revision Checklist (Apply Post-Experiments)
+
+1. **Executive Summary & Appendix A:** Remove overstated "sub-millisecond SQL elimination" and "non-linear solvers" claims; frame the hybrid SQL scatter-gather + local Go/BLAS operating envelope using the Layer 4 table.
+2. **§1 (Mathematical Foundation):** Explicitly split into two declared operator families: Equilibrium/Precision (`A - B D^-1 C`) and Transition/Path (Markov/DAG via `(I - M)` shift `T-02`); note semirings (Tropical Min-Plus) require Kleene-star closure (`T-04`), not field division; document the `1×1` odd-count tail pass.
+3. **§2 (Scatter-Gather):** State the vertex-separator precondition explicitly and add the 1-query pre-flight separator audit (`C-08`).
+4. **§3 (SQL Template):** Replace `LEFT JOIN` with `UNION ALL` + `GROUP BY` (`C-01`), add `COALESCE(..., 0.0)` to `pivot_block_elements` (`C-02`), specify `DOUBLE PRECISION` instead of `REAL` (`C-10`), and drop intermediate step tables.
+5. **§6.1 (Operational Guardrails):** Replace $|\det(\mathbf{D})| > \epsilon$ with scale-invariant $\kappa_F(\mathbf{D}) = \|\mathbf{D}\|_F^2 / |\det(\mathbf{D})| < \kappa_{\max}$ (`C-06`).
+6. **§8 (Verification Matrix) & New Risks Section:** Replace tiny dense-only table with the 12-row measured table above (dense, sparse, Markov up to $N = 100$); add explicit **Risks** section covering `float32` precision drift (`C-10`), pivot ill-conditioning (`C-06`), sticky Markov states / GTH (`T-08`), and separator drift (`C-08`).
+7. **New Section — Modeling Requirements & Constraints (Practitioner Guide):** Teach readers how to model a real system so state reduction is valid:
+   - Declare the operator family upfront (Equilibrium/Precision/Laplacian vs. Transition/Markov/DAG) based on what edge weights physically mean.
+   - Design Capturing States $X$ as true vertex separators between subdomains; treat $|X| \le 12$ as a **SHOULD** (a domain-modeling smell signaling "you probably don't understand your domain boundary well enough yet" rather than a hard math cap). Run the pre-flight separator audit and re-model or promote leaking nodes when cross-edges appear.
+   - Satisfy structural invertibility preconditions (SPD / diagonally dominant for Equilibrium; no closed trapping loops inside $Y$, $\rho(\mathbf{D}) < 1$, for Markov; acyclic for DAGs).
+   - Map raw telemetry streams into well-posed measurement matrices (`C-11`) before invoking state reduction, and choose post-processing row division only when conditioning on survival/absorption into $X$.

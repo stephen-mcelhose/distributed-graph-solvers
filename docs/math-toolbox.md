@@ -1,0 +1,116 @@
+# Math Toolbox & Problem-Space Reduction Notes
+
+> **Discipline:** None of the tricks below are applied speculatively. We implement the **naive paper baseline first**, prove empirically where it fails via `tests/claims/` (`C-01`–`C-11`), and only activate a trick from this toolbox once a failing claim justifies it. This document explains *why* each candidate is in reserve.
+
+---
+
+## 1. Problem-Space Reduction Framing
+
+The paper's core bet is **problem-space reduction before inference**:
+
+1. **Expert-defined Observable / Capturing States ($X$, $|X| \le 12$):** Rather than letting an automated partitioner discover separators on arbitrary graphs, a domain expert defines the observable boundary states and re-models the system if $|X|$ grows too large.
+2. **Eliminate Internal States ($Y$) Algebraically:** Marginalize $Y$ once per window into an $M \times M$ reduced operator $\mathbf{S}$ over $X$.
+3. **Run Detectors Only on $X$:** Downstream decoders (Viterbi, HMM, RLS, GP-MPC) operate on the tiny $M \times M$ reduced space instead of $N \times N$.
+
+**Explicit Domain Preconditions (identified in Layer 2 before entering Layer 3):**
+1. **Declared Operator Family (`C-07`):** The modeler must declare whether `system_matrix` is an **Equilibrium / Precision / Laplacian** operator (`A - B D^-1 C`) or a **Transition / Path** operator (Markov chain or DAG, `A + B (I - D)^-1 C` / `I - M` shift). Internal Markov states $Y$ must have no closed trap ($\rho(\mathbf{D}) < 1$); DAGs satisfy $\rho(\mathbf{D}) = 0$ unconditionally.
+2. **Verified Vertex Separator (`C-08`):** Independent parallel scatter-gather requires Capturing States $X$ to separate subdomains $Y_1, \dots, Y_K$ (zero direct cross-edges between $Y_i$ and $Y_j$). This must be checked via a pre-flight separator audit rather than assumed silently.
+3. **Scale-Invariant Pivot Conditioning (`C-06`):** Pivot safety must not rely on raw $|\det(\mathbf{D})| > \epsilon$ (`T-01` or GTH `T-08` is required when scaling varies or near-singular pivots occur).
+
+> **Note on `log-sum-exp` vs. conditioning:** `log-sum-exp` and `slogdet` prevent **exponent underflow/overflow** (extreme scale in positive probabilities/products), not **subtractive catastrophic cancellation** ($ad - bc$ when $ad \approx bc$). Use `log-sum-exp` in downstream HMM/Viterbi Detectors; use `T-01` ($\kappa_F$) or `T-08` (GTH) for elimination stability.
+
+---
+
+## 2. Reserve Math Tricks (Dormant Until Proven Necessary)
+
+### Trick T-01 — Scale-Invariant $O(1)$ Frobenius Condition Number (`C-06`)
+- **Naive baseline:** $|\det(\mathbf{D})| > \epsilon$ (`docs/paper.md` §6.1).
+- **Why it may fail:** Determinant scales as $\alpha^2$ under uniform rescaling $\alpha \mathbf{D}$, rejecting well-conditioned tiny blocks ($\alpha = 10^{-6}$) and accepting catastrophic-cancellation large blocks ($\kappa_2 \approx 10^{15}$).
+- **Reserve formula:** For any $2 \times 2$ pivot block $\mathbf{D}$,
+  $$\kappa_F(\mathbf{D}) = \|\mathbf{D}\|_F \|\mathbf{D}^{-1}\|_F = \frac{p_{00}^2 + p_{01}^2 + p_{10}^2 + p_{11}^2}{|\det(\mathbf{D})|}$$
+  Note $\kappa_F(\mathbf{D}) \in [2, \infty)$ is exact, scale-invariant ($\kappa_F(\alpha \mathbf{D}) = \kappa_F(\mathbf{D})$), and requires only one extra sum-of-squares in SQL or Go/Python (zero SVD).
+- **Companion fallback:** **1×1 / 2×2 Bunch–Kaufman-style pivoting** — if a $2 \times 2$ pair violates $\kappa_F > \kappa_{\max}$, swap the pivot pairing or fall back to a $1 \times 1$ pivot before failing.
+- **Activation trigger:** `C-06` confirms false rejection and/or catastrophic cancellation under $|\det| > \epsilon$.
+- **Verifiable References:**
+  - Higham, N. J. (2020). *What Is a Condition Number?* — [https://nhigham.com/2020/03/19/what-is-a-condition-number/](https://nhigham.com/2020/03/19/what-is-a-condition-number/)
+  - Higham, N. J. (2021). *What Is the Determinant of a Matrix?* (explains why $|\det(A)|$ does not measure closeness to singularity) — [https://nhigham.com/2021/06/22/what-is-the-determinant-of-a-matrix/](https://nhigham.com/2021/06/22/what-is-the-determinant-of-a-matrix/)
+
+---
+
+### Trick T-02 — The $(\mathbf{I} - \mathbf{M})$ Shift Unification (`C-07`)
+- **Naive baseline:** $\mathbf{S} = \mathbf{A} - \mathbf{B}\mathbf{D}^{-1}\mathbf{C}$ applied directly to any `system_matrix`.
+- **Why it may fail:** Acyclic DAG adjacency matrices are nilpotent ($\det(\mathbf{D}) = 0$); Markov transition matrices $\mathbf{P}$ require $\mathbf{P}_X = \mathbf{A} + \mathbf{B}(\mathbf{I} - \mathbf{D})^{-1}\mathbf{C}$, not $\mathbf{A} - \mathbf{B}\mathbf{D}^{-1}\mathbf{C}$.
+- **Reserve formula:** Form $\mathbf{L} = \mathbf{I} - \mathbf{M} = \begin{pmatrix} \mathbf{I} - \mathbf{A} & -\mathbf{B} \\ -\mathbf{C} & \mathbf{I} - \mathbf{D} \end{pmatrix}$ and run the **exact same linear Schur complement** on $\mathbf{L}$:
+  $$\mathbf{S}_{\mathbf{L}} = (\mathbf{I} - \mathbf{A}) - (-\mathbf{B})(\mathbf{I} - \mathbf{D})^{-1}(-\mathbf{C}) = \mathbf{I} - \bigl(\mathbf{A} + \mathbf{B}(\mathbf{I} - \mathbf{D})^{-1}\mathbf{C}\bigr)$$
+  Recover $\mathbf{P}_X = \mathbf{I} - \mathbf{S}_{\mathbf{L}}$.
+- **Why it's attractive:** Zero changes to the inner relational SQL elimination engine — one pre-shift and one post-shift unify Kron/precision reduction, DAG path closure, and censored Markov chains.
+- **Activation trigger:** `C-07` confirms naive $\mathbf{A} - \mathbf{B}\mathbf{D}^{-1}\mathbf{C}$ fails on DAG and Markov fixtures.
+- **Verifiable References:**
+  - Meyer, C. D. (1989). *Stochastic Complementation, Uncoupling Markov Chains, and the Theory of Nearly Reducible Systems*. SIAM Review 31(2):240–272 (defines $\mathbf{P}_X = \mathbf{P}_{11} + \mathbf{P}_{12}(\mathbf{I} - \mathbf{P}_{22})^{-1}\mathbf{P}_{21}$ as the censored Markov chain on $X$) — [https://doi.org/10.1137/1031050](https://doi.org/10.1137/1031050)
+
+---
+
+### Trick T-03 — Post-Processing Row Division / Survival Conditioning (`C-07`)
+- **Naive baseline:** Emit raw reduced matrix $\mathbf{S}$ without post-normalization.
+- **Reserve formula:** $\tilde{S}_{ij} = S_{ij} / \sum_{k \in X} S_{ik}$ (for rows with non-zero sum).
+- **Exactness boundary to watch:**
+  - **Exact** for conditioning a leaky/substochastic chain on eventual return to $X$ (survival probability renormalization) and for eliminating $10^{-15}$ floating-point drift on stochastic $\mathbf{P}_X$.
+  - **Not exact** if used to avoid dividing by internal node out-degrees *before* eliminating $\mathbf{D}$ on raw edge-count graphs (unless internal out-degrees are uniform).
+- **Activation trigger:** `C-07` experiments distinguish leaky-chain renormalization vs. unnormalized count graphs.
+
+---
+
+### Trick T-04 — Semiring $2 \times 2$ Kleene-Star Closure (`C-07`)
+- **Naive baseline:** Real-field subtraction `-` and division `/`.
+- **Why it may fail:** Tropical min-plus ($\oplus = \min, \otimes = +$), Boolean, and Max-Min semirings have no additive or multiplicative inverses.
+- **Reserve formula:** Replace $2 \times 2$ scalar inverse with $2 \times 2$ Kleene star $\mathbf{D}^*$ (closed-form scalar min/cycle rules for $2 \times 2$, plus negative-cycle check for tropical) while keeping the identical 2-way relational `JOIN` + `GROUP BY` skeleton.
+- **Activation trigger:** Needed only when implementing Viterbi / shortest-path or reachability detectors on top of the SQL engine.
+
+---
+
+### Trick T-05 — Pre-Flight Separator Audit + Low-Rank Woodbury Correction (`C-08`)
+- **Naive baseline:** Assume expert-defined `capturing_states` $X$ makes $\mathbf{D}$ block-diagonal ($\mathbf{D}_{ij} = 0$ for $i \neq j$).
+- **Why it may fail:** Even a single cross-subdomain edge $D_{uv} \neq 0$ ($u \in Y_1, v \in Y_2$) breaks independent scatter-gather exactness.
+- **Reserve tools:**
+  1. **Pre-flight SQL separator audit:** Single query listing edges `(u, v)` with `subdomain(u) != subdomain(v)` and `u, v NOT IN capturing_states`. Zero rows certifies exactness; non-zero rows tell the domain expert which boundary leaked so they can promote a state or re-model.
+  2. **Low-rank Woodbury correction:** If $r$ cross-edges exist ($\mathbf{D} = \mathbf{D}_{\text{block}} + \mathbf{U}\mathbf{V}^T$), keep parallel local $\mathbf{D}_i^{-1}$ solves and apply an $r \times r$ Woodbury update at gather without expanding $|X|$ past 12.
+  3. **Neumann error bound:** If $\|\mathbf{D}_{\text{block}}^{-1}\mathbf{E}\| < 1$, bound $\|\mathbf{S}_{\text{local}} - \mathbf{S}_{\text{global}}\|$ explicitly rather than accepting silent drift.
+- **Activation trigger:** `C-08` measures divergence when $D_{12} \neq 0$.
+
+---
+
+### Trick T-06 — Sparse-Safe SQL Projection & Minimum-Degree Ordering (`C-01`, `C-02`)
+- **Naive baseline:** Section 3 `LEFT JOIN` and un-coalesced `MAX(CASE ...)`.
+- **Reserve tools:**
+  - `COALESCE(MAX(CASE ...), 0.0)` in `pivot_block_elements` so absent sparse zeros never poison `det` with `NULL`.
+  - `UNION ALL` + `GROUP BY row_idx, col_idx` (or `FULL OUTER JOIN`) so newly induced fill-in entries are emitted even when $A_{ij} = 0$.
+  - Minimum-degree pivot ordering inside $Y$ to minimize intermediate fill-in growth.
+- **Activation trigger:** `C-01` and `C-02` in Layer 3.
+
+---
+
+### Trick T-07 — Telemetry-to-Measurement Constructors (`C-11`)
+- **Naive baseline:** Unspecified mapping from `telemetry_stream(node_id, metric_val)` to `system_matrix(row_idx, col_idx, cell_value)`.
+- **Reserve constructors (domain-dependent):**
+  - **Gaussian graphical model (continuous node metrics):** Windowed sample covariance $\hat{\Sigma}$ with Ridge/Ledoit–Wolf shrinkage → precision matrix $\Theta = (\hat{\Sigma} + \lambda \mathbf{I})^{-1}$ (naturally SPD; linear Schur $\Theta_{XX} - \Theta_{XY}\Theta_{YY}^{-1}\Theta_{YX}$ equals exact marginal precision $\Sigma_{XX}^{-1}$).
+    - Ledoit, O., & Wolf, M. (2004). *A well-conditioned estimator for large-dimensional covariance matrices*. J. Multivariate Analysis 88(2):365–411 — [https://doi.org/10.1016/S0047-259X(03)00096-4](https://doi.org/10.1016/S0047-259X(03)00096-4)
+    - scikit-learn User Guide: *Shrunk Covariance* — [https://scikit-learn.org/stable/modules/covariance.html#shrunk-covariance](https://scikit-learn.org/stable/modules/covariance.html#shrunk-covariance)
+    - Wikipedia: *Schur complement* (Gaussian marginalization identity $\Sigma_{11}^{-1} = \Lambda_{11} - \Lambda_{12}\Lambda_{22}^{-1}\Lambda_{21}$) — [https://en.wikipedia.org/wiki/Schur_complement](https://en.wikipedia.org/wiki/Schur_complement)
+  - **Trace / span transition graph (directed flows):** Service-to-service call counts over $T_{\text{window}}$ → row-normalized stochastic matrix $\mathbf{P}$ (naturally Markov; $(\mathbf{I} - \mathbf{M})$ Schur yields Meyer's stochastic complement on $X$ — [https://doi.org/10.1137/1031050](https://doi.org/10.1137/1031050)).
+  - **Network / microgrid admittance:** Edge telemetry weights → weighted graph Laplacian $\mathbf{L}$ (Kron reduction via linear Schur preserves effective resistance on $X$).
+    - Dörfler, F., & Bullo, F. (2013). *Kron Reduction of Graphs with Applications to Electrical Networks*. arXiv preprint — [https://arxiv.org/abs/1102.2950](https://arxiv.org/abs/1102.2950)
+- **Activation trigger:** Layer 5 (`src/dgs/measurements/builder.py`).
+
+---
+
+### Trick T-08 — Grassmann–Taksar–Heyman (GTH) Subtraction-Free Markov Elimination (`C-06`, `C-07`)
+- **Naive baseline:** Form $(\mathbf{I} - \mathbf{D})$ via floating-point subtraction $1 - d_{kk}$ and invert via standard Schur elimination.
+- **Why it may fail:** When an internal Markov state has a high self-loop probability ($d_{kk} \approx 1 - 10^{-12}$, e.g. slow-changing telemetry state), computing $1 - d_{kk}$ suffers catastrophic cancellation and wipes out rare-state transition probabilities.
+- **Reserve formula (Grassmann, Taksar, & Heyman 1985):** Exploit row-stochasticity ($\sum_j p_{kj} = 1$) to replace the diagonal subtraction $1 - p_{kk}$ with the pure non-negative off-diagonal sum:
+  $$1 - p_{kk} = \sum_{j \neq k} p_{kj}$$
+  Every elimination update uses **only additions, multiplications, and divisions of non-negative numbers** — completely subtraction-free.
+- **Theoretical guarantee (O'Cinneide 1993):** Achieves **entrywise relative accuracy** independent of the matrix condition number, preserving rare-state probabilities spanning many orders of magnitude.
+- **References:**
+  - Grassmann, W. K., Taksar, M. I., & Heyman, D. P. (1985). *Regenerative Analysis and Steady State Distributions for Markov Chains*. Operations Research, 33(5), 1107–1116 — [https://doi.org/10.1287/opre.33.5.1107](https://doi.org/10.1287/opre.33.5.1107)
+  - O'Cinneide, C. A. (1993). *Entrywise perturbation theory and error analysis for Markov chains*. Numerische Mathematik, 65(1), 109–120 — [https://doi.org/10.1007/BF01385743](https://doi.org/10.1007/BF01385743)
+- **Activation trigger:** Markov state reduction tests with sticky/rare states ($d_{kk} > 0.9999$) where `I - D` loses relative accuracy.

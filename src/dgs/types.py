@@ -71,6 +71,15 @@ class TelemetryEvent:
 
 
 @dataclass(frozen=True, slots=True)
+class TransitionEvent:
+    stream_id: str
+    event_ts: str
+    from_node: NodeID
+    to_node: NodeID
+    weight: float = 1.0
+
+
+@dataclass(frozen=True, slots=True)
 class MeasurementWindowSpec:
     window_id: str
     stream_id: str
