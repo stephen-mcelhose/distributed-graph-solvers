@@ -1,6 +1,6 @@
 module github.com/stephen-mcelhose/distributed-graph-solvers/go
 
-go 1.25
+go 1.27
 
 require (
 	github.com/stretchr/testify v1.12.1 // indirect

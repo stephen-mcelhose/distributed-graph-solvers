@@ -534,32 +534,30 @@ func scatterSubdomainEliminations(
 
 	var wg sync.WaitGroup
 	for i, job := range jobs {
-		wg.Add(1)
-		go func(slot int, currentJob subdomainJob) {
-			defer wg.Done()
+		wg.Go(func() {
 			outcome, err := eliminateInternalNodes(
 				ctx,
-				currentJob.workingMatrix,
-				currentJob.internalNodes,
+				job.workingMatrix,
+				job.internalNodes,
 				policy,
 			)
 			if err != nil {
-				errs[slot] = fmt.Errorf("subdomain %q: %w", currentJob.subdomainID, err)
+				errs[i] = fmt.Errorf("subdomain %q: %w", job.subdomainID, err)
 				return
 			}
 			// Because A_job was 0, reduced boundary is -V_i; negate to obtain V_i.
-			negated := projectOntoCapturingStates(outcome.matrix, currentJob.capturingStates)
+			negated := projectOntoCapturingStates(outcome.matrix, job.capturingStates)
 			for r := range negated {
 				for c := range negated[r] {
 					negated[r][c] = -negated[r][c]
 				}
 			}
-			updates[slot] = subdomainUpdate{
-				subdomainID: currentJob.subdomainID,
+			updates[i] = subdomainUpdate{
+				subdomainID: job.subdomainID,
 				deltas:      negated,
 				passes:      outcome.passes,
 			}
-		}(i, job)
+		})
 	}
 	wg.Wait()
 
