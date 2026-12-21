@@ -78,3 +78,8 @@ Persistent record of empirical findings, measured benchmarks, gate decisions, an
 4. **§3 (SQL Template):** Replace `LEFT JOIN` with `UNION ALL` + `GROUP BY` (`C-01`), add `COALESCE(..., 0.0)` to `pivot_block_elements` (`C-02`), specify `DOUBLE PRECISION` instead of `REAL` (`C-10`), and drop intermediate step tables.
 5. **§6.1 (Operational Guardrails):** Replace $|\det(\mathbf{D})| > \epsilon$ with scale-invariant $\kappa_F(\mathbf{D}) = \|\mathbf{D}\|_F^2 / |\det(\mathbf{D})| < \kappa_{\max}$ (`C-06`).
 6. **§8 (Verification Matrix) & New Risks Section:** Replace tiny dense-only table with the 12-row measured table above (dense, sparse, Markov up to $N = 100$); add explicit **Risks** section covering `float32` precision drift (`C-10`), pivot ill-conditioning (`C-06`), sticky Markov states / GTH (`T-08`), and separator drift (`C-08`).
+7. **New Section — Modeling Requirements & Constraints (Practitioner Guide):** Teach readers how to model a real system so state reduction is valid:
+   - Declare the operator family upfront (Equilibrium/Precision/Laplacian vs. Transition/Markov/DAG) based on what edge weights physically mean.
+   - Design Capturing States $X$ ($|X| \le 12$) as true vertex separators between subdomains; run the pre-flight separator audit and re-model or promote leaking nodes when cross-edges appear.
+   - Satisfy structural invertibility preconditions (SPD / diagonally dominant for Equilibrium; no closed trapping loops inside $Y$, $\rho(\mathbf{D}) < 1$, for Markov; acyclic for DAGs).
+   - Map raw telemetry streams into well-posed measurement matrices (`C-11`) before invoking state reduction, and choose post-processing row division only when conditioning on survival/absorption into $X$.
