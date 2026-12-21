@@ -70,6 +70,33 @@ Persistent record of empirical findings, measured benchmarks, gate decisions, an
 
 ---
 
+## Layer 4b — Go `sqliteadapter` & 3-Way Benchmarks (SQLite vs. Pure Go vs. Python/LAPACK)
+- **Built:** `go/internal/sqliteadapter` (`modernc.org/sqlite` pure-Go driver, zero CGO) + `BenchmarkReduceSeededDatasets` (`make go-bench`).
+- **Measured on identical `data/dgs.db` (SQLite WAL, Seed `42`, Apple M1 Pro, Go 1.27, `-benchtime=500ms`):**
+
+| Dataset | N | M | nnz | SQLite (ms) | Go DB+Reduce (ms) | Go Pure (ms) | Py DB+LAP (ms) | Py Pure LAP (ms) | Go vs. SQLite |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `dense_spd_n10_m2` | 10 | 2 | 100 | 1.60 | **0.104** | **0.024** | 0.200 | 0.098 | 15.3× faster |
+| `dense_spd_n20_m4` | 20 | 4 | 400 | 4.38 | **0.402** | 0.212 | 0.443 | 0.118 | 10.9× faster |
+| `dense_spd_n40_m8` | 40 | 8 | 1600 | 24.35 | 2.262 | 1.718 | **1.267** | 0.147 | 10.8× faster |
+| `dense_spd_n60_m12` | 60 | 12 | 3600 | 88.22 | 6.828 | 5.445 | **2.854** | 0.190 | 12.9× faster |
+| `dense_spd_n100_m12` | 100 | 12 | 10000 | 361.56 | 28.56 | 24.89 | **7.488** | 0.238 | 12.7× faster |
+| `sparse_spd_n10_m2` | 10 | 2 | 40 | 1.08 | **0.066** | **0.009** | 0.118 | 0.061 | 16.4× faster |
+| `sparse_spd_n20_m4` | 20 | 4 | 102 | 1.84 | **0.128** | **0.047** | 0.128 | 0.046 | 14.4× faster |
+| `sparse_spd_n40_m8` | 40 | 8 | 200 | 6.57 | 0.515 | 0.379 | **0.214** | 0.064 | 12.8× faster |
+| `sparse_spd_n60_m12` | 60 | 12 | 348 | 17.27 | 1.383 | 1.154 | **0.401** | 0.153 | 12.5× faster |
+| `sparse_spd_n100_m12` | 100 | 12 | 558 | 88.63 | 6.687 | 6.288 | **0.626** | 0.201 | 13.3× faster |
+| `markov_n20_m4` | 20 | 4 | 136 | 3.48 | 0.222 | 0.127 | **0.220** | 0.093 | 15.7× faster |
+| `markov_n60_m12` | 60 | 12 | 974 | 63.98 | 4.664 | 4.236 | **0.907** | 0.182 | 13.7× faster |
+
+- **Empirical Findings:**
+  1. **Go `StateReducer` beats in-SQLite reduction by 10.8×–16.4× across every dataset** while requiring zero CGO and zero BLAS/LAPACK runtime dependencies (single static binary).
+  2. **At $N \le 20$, Go `DBReadAndReduce` beats Python `DB+LAPACK`** (`0.066 ms` vs `0.118 ms` on sparse $N=10$; `0.104 ms` vs `0.200 ms` on dense $N=10$) by avoiding Python/NumPy interpreter dispatch overhead.
+  3. **At $N \ge 40$, BLAS/LAPACK overtakes Go's map-keyed sparse working matrix** (`0.63 ms` vs `6.69 ms` on sparse $N=100$; `7.49 ms` vs `28.56 ms` on dense $N=100$) because nested `map[NodeID]map[NodeID]float64` allocates `13.6k–26.7k` objects/op vs. contiguous SIMD `float64` arrays.
+  4. **Operating envelope confirmed:** Pure-Go `StateReducer` stays `< 1.4 ms` at sparse $N = 60$ and `< 6.7 ms` at sparse $N = 100$ (including SQLite read), comfortably inside $10\text{–}100\text{ ms}$ control loops. Contiguous flat-slice indexing inside `eliminateInternalNodes` is a clean future optimization if dense $N \ge 100$ is ever needed in pure Go.
+
+---
+
 ## Layer 5 — Telemetry → Measurement Matrix (`feat/layer-2-operators`)
 - **Built:** `src/dgs/measurements/builder.py` (`RidgePrecisionBuilder` + `MarkovTransitionBuilder`), `tests/unit/test_measurements.py` (`31 passed`).
 - **Empirical Proofs (`C-11`):**

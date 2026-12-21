@@ -19,6 +19,7 @@ make check     # ruff lint + format check + pytest (unit & falsifiable claim sui
 make db-reset  # create fresh migrated SQLite DB at data/dgs.db
 make seed      # populate deterministic dense, sparse, and Markov benchmark datasets
 make bench     # run SQLite (WAL) vs. LAPACK benchmarks with full I/O
+make go-bench  # run pure-Go StateReducer benchmarks against data/dgs.db
 ```
 
 ## Domain Prose Read-Alouds (`go/`)
