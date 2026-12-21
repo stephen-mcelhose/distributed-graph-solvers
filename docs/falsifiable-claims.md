@@ -1,0 +1,85 @@
+# Falsifiable Claims Matrix
+
+Every critique from the adversarial review is formulated below as an **executable, falsifiable claim** with a concrete minimal test case, ground-truth reference, and pass/fail threshold. Nothing is accepted on trust—each claim is resolved by running its experiment against the imported artifacts.
+
+| ID | Target | Short Name | Status |
+| :--- | :--- | :--- | :--- |
+| `C-01` | `docs/paper.md` §3, `v5.py` | Sparse fill-in dropped by SQL `LEFT JOIN` | `UNVERIFIED` |
+| `C-02` | `docs/paper.md` §3, `v5.py` | Sparse absent pivot entries poison inverse with `NULL` | `UNVERIFIED` |
+| `C-03` | `v5.py`, `sketch-v5.go` | Odd eliminable node count leaves 1 internal state uneliminated | `UNVERIFIED` |
+| `C-04` | `sketch-v5.go` | Unmapped node IDs panic or corrupt compacted matrix indices | `UNVERIFIED` |
+| `C-05` | `v5.py`, `schur_microbenchmark.py` | Unsorted `capturing_states` causes silent row/col permutation mismatch | `UNVERIFIED` |
+| `C-06` | `docs/paper.md` §6.1, `v5.py`, `sketch-v5.go` | `|det(D)| > eps` both rejects $\kappa=1$ blocks and accepts $\kappa \approx 10^{15}$ blocks | `UNVERIFIED` |
+| `C-07` | `docs/paper.md` §1/§3/§5 | `A - B D^-1 C` fails on DAG & Markov state reduction; test `(I - D)^-1` & post-processing division | `UNVERIFIED` |
+| `C-08` | `docs/paper.md` §2, App. A | Cross-subdomain edges break independent scatter-gather exactness | `UNVERIFIED` |
+| `C-09` | `schur_microbenchmark.py` | Micro-batch sweep is synthetic (`w * 0.05`); SQLite lags LAPACK & leaks $O(N^3)$ tables | `UNVERIFIED` |
+| `C-10` | `docs/paper.md` §3/§8 | `REAL` (`float32` in PostgreSQL) violates $10^{-15}$ verification accuracy | `UNVERIFIED` |
+| `C-11` | `docs/paper.md` §5 | Telemetry stream → measurement matrix contract is undefined | `SPEC_NEEDED` |
+
+---
+
+## Detailed Claims & Falsification Tests
+
+### `C-01` — Sparse Fill-In Dropped by SQL `LEFT JOIN`
+- **Critique Claim:** When only non-zero entries are stored in `system_matrix` (sparse representation) and boundary nodes $(i, j) \in X \times X$ have no direct edge ($A_{ij} = 0$) but connect through eliminated pivots $(p_1, p_2)$, the Section 3 `LEFT JOIN` omits $(i, j)$ from the output table completely.
+- **Falsified If:** Sparse-loaded SQL elimination produces the exact non-zero entry $S_{ij} = -(B D^{-1} C)_{ij}$ with `max_abs_err < 1e-11`.
+- **Minimal Test:** $4 \times 4$ SPD matrix with $X = \{1, 2\}$, $Y = \{3, 4\}$, $A = \text{diag}(4, 4)$ (no $(1,2)$ or $(2,1)$ rows inserted), $B_{1,3} = 1, C_{3,2} = 1$, $D = \text{diag}(2, 2)$. True $S_{1,2} = -0.5$.
+- **Expected Failure Mode:** Output table has no row for `(1, 2)`; reconstructed $S_{1,2} = 0.0$, `max_abs_err = 0.5`.
+
+### `C-02` — Sparse Absent Pivot Entries Poison Inverse with `NULL`
+- **Critique Claim:** In sparse storage where off-diagonal pivot edges $(p_1, p_2)$ or $(p_2, p_1)$ are absent (implicit `0.0`), `MAX(CASE ... END)` returns `NULL`, making `det = NULL`, `inv_pivot_* = NULL`, and turning the Schur update into a silent no-op (`S == A`).
+- **Falsified If:** Sparse-loaded $D = \text{diag}(2, 2)$ (only `(3,3)` and `(4,4)` inserted) computes `inv_pivot_00 = 0.5, inv_pivot_11 = 0.5` and matches `S_true` within `1e-11`.
+- **Minimal Test:** Same $4 \times 4$ sparse matrix as `C-01` with `(3,4)` and `(4,3)` omitted.
+- **Expected Failure Mode:** `pivot_block_elements` yields `pivot_01 = NULL`, `schur_path_updates` yields `NULL`, `COALESCE` zeroes the update, `S_sql == A`.
+
+### `C-03` — Odd Eliminable Node Count Leaves 1 Internal State Uneliminated
+- **Critique Claim:** Both `sketches/python/sqlite_schur_test-v5.py` (`cascade_solve`) and `sketches/go/sketch-v5.go` (`CascadeSolveCapturingStates`) terminate when `len(eliminable) < 2`, silently returning an $(M+1)\times(M+1)$ matrix whenever $N - M$ is odd.
+- **Falsified If:** Given $N = 8, M = 5$ ($3$ internal nodes), both solvers return a $5 \times 5$ matrix matching `S_true` within `1e-11`.
+- **Minimal Test:** $8 \times 8$ SPD matrix, `capturing_states = [1, 2, 3, 4, 5]` (Python) / `[0, 1, 2, 3, 4]` (Go).
+- **Expected Failure Mode:** Returned matrix shape is `(6, 6)` instead of `(5, 5)`.
+
+### `C-04` — Unmapped Index Compaction Panic / Silent Corruption in `sketch-v5.go`
+- **Critique Claim:** `CascadeSolveCapturingStates` passes raw node IDs from `allNodes` as slice indices into progressively compacted `curr.Elements`, causing an out-of-bounds panic or silent wrong-node elimination whenever `allNodes` is not strictly sorted `0..N-1` (or when `p1, p2` sit above previously compacted indices).
+- **Falsified If:** `CascadeSolveCapturingStates` succeeds and matches NumPy `S_true` within `1e-11` for:
+  1. 1-based `allNodes = [1, 2, 3, 4, 5, 6, 7]`, `capturing = [1, 2, 3, 4, 5]`
+  2. Reversed `allNodes = [6, 5, 4, 3, 2, 1, 0]`, `capturing = [0, 1, 2, 3, 4]` (2+ passes with $N=9$).
+- **Expected Failure Mode:** Runtime panic `index out of range [7] with length 7` on case (1); wrong indices eliminated on case (2).
+
+### `C-05` — Unsorted `capturing_states` Permutation Mismatch in Python Sketches
+- **Critique Claim:** Passing `capturing_states` in any order other than ascending `all_nodes` order causes `S_sql` to be indexed by ascending node ID while reference `S_true` is indexed by `capturing_states` order.
+- **Falsified If:** `capturing_states = [5, 1, 3]` on a $7 \times 7$ non-symmetric SPD-shifted matrix returns `S_sql` aligned to `[5, 1, 3]` with `max_abs_err < 1e-11`.
+- **Expected Failure Mode:** `max_abs_err >> 1e-1` due to row/column permutation mismatch.
+
+### `C-06` — `|det(D)| > eps` Conditioning Check Fails Both Ways
+- **Critique Claim:** Using $|\det(\mathbf{D})| > \epsilon$ ($\epsilon = 10^{-9}$) as a conditioning guardrail both:
+  1. **False positive:** Rejects $\mathbf{D} = 10^{-6}\mathbf{I}_2$ despite $\kappa_2(\mathbf{D}) = 1.0$.
+  2. **False negative:** Accepts $\mathbf{D} = \begin{pmatrix} 10^8 & 10^8 \\ 10^8 & 10^8 + 10^{-7} \end{pmatrix}$ ($|\det| = 10.0 > 10^{-9}$) despite $\kappa_2(\mathbf{D}) \approx 4 \times 10^{15}$, producing severe numerical error in $\mathbf{S}$.
+- **Falsified If:** Guardrail accepts case (1) with relative error $< 10^{-12}$ and rejects case (2) before catastrophic cancellation occurs.
+- **Minimal Test:** Direct unit test against `check_pivot_conditioning` (Python) and `Invert2x2WithGuardrail` (Go).
+
+### `C-07` — State Reduction Operator Mismatch (DAG / Markov / Semiring) & Post-Processing Division
+- **Critique Claim:**
+  1. On an acyclic DAG adjacency matrix $\mathbf{W}$ (strictly upper triangular), $\mathbf{A} - \mathbf{B}\mathbf{D}^{-1}\mathbf{C}$ fails ($\det(\mathbf{D}) = 0$), whereas $\mathbf{A} + \mathbf{B}(\mathbf{I} - \mathbf{D})^{-1}\mathbf{C}$ yields exact boundary path sums.
+  2. On a row-stochastic Markov transition matrix $\mathbf{P}$ over $X \cup Y$, $\mathbf{A} - \mathbf{B}\mathbf{D}^{-1}\mathbf{C}$ produces invalid non-stochastic entries, whereas $\mathbf{P}_X = \mathbf{A} + \mathbf{B}(\mathbf{I} - \mathbf{D})^{-1}\mathbf{C}$ preserves row sums $= 1$ and exact hitting/return probabilities on Capturing States $X$.
+  3. **Post-processing division hypothesis (to test):** Evaluate whether splitting reduction into an additive/multiplicative pass followed by a post-processing division/normalization step reproduces exact $\mathbf{P}_X$ (and identify the exact algebraic condition under which post-pass division is exact vs. approximate).
+- **Falsified If:** Section 3 SQL (`A - B D^-1 C`) directly reduces a DAG or row-stochastic Markov matrix to exact boundary path/transition weights without reformulating around $(\mathbf{I} - \mathbf{D})$ or Kleene star $\mathbf{D}^*$.
+
+### `C-08` — Block-Diagonal Separator Violation Breaks Scatter-Gather Exactness
+- **Critique Claim:** When internal sub-domains $Y_1, Y_2$ have a non-zero cross-edge $D_{12} \neq 0$ (not routed through Capturing States $X$), independent parallel scatter-gather $\mathbf{S}_{\text{local}} = \mathbf{A}_X - \mathbf{B}_1 \mathbf{D}_1^{-1} \mathbf{C}_1 - \mathbf{B}_2 \mathbf{D}_2^{-1} \mathbf{C}_2$ diverges from exact global $\mathbf{S}_{\text{global}} = \mathbf{A}_X - \mathbf{B}\mathbf{D}^{-1}\mathbf{C}$.
+- **Falsified If:** `max_abs_err(S_local, S_global) < 1e-11` when $D_{12} \neq 0$.
+- **Minimal Test:** $6 \times 6$ SPD matrix with $X = \{1, 2\}$, $Y_1 = \{3, 4\}$, $Y_2 = \{5, 6\}$, and single cross-edge $D_{4,5} = D_{5,4} = 0.5$.
+
+### `C-09` — Synthetic Micro-Batch Benchmark, Unmeasured LAPACK Baseline, and $O(N^3)$ Table Leak
+- **Critique Claim:**
+  1. In `schur_microbenchmark.py`, `total_pipeline_latency_ms - solver_latency_ms == window_ms * 0.05` (synthetic formula, no telemetry ingestion).
+  2. On $N = 60$, SQLite multi-pass reduction is $> 100\times$ slower than `np.linalg.inv` on the same matrix.
+  3. After running `N = 60`, SQLite retains all intermediate `matrix_step_1 .. matrix_step_k` tables (~$O(N^3)$ total rows).
+- **Falsified If:** Micro-batch sweep measures real buffered ingestion, SQLite is within $10\times$ of LAPACK at $N = 60$, and intermediate tables are cleaned up ($O(N^2)$ peak rows).
+
+### `C-10` — `float32` (`REAL` in PostgreSQL) Precision Drift
+- **Critique Claim:** Executing the Section 3 $2 \times 2$ Schur reduction in `float32` (PostgreSQL `REAL`) on the paper's $15 \times 15$ verification test degrades `max_abs_err` from $\sim 5 \times 10^{-15}$ to $> 10^{-6}$.
+- **Falsified If:** `float32` reduction achieves `max_abs_err < 1e-11` on $N = 15$.
+
+### `C-11` — Telemetry Stream → Measurement Matrix Contract (Spec Needed)
+- **Critique Claim:** `telemetry_stream(timestamp, stream_id, node_id, metric_val)` has no defined mathematical mapping to `system_matrix(row_idx, col_idx, cell_value)`.
+- **Resolution Criterion:** Define and test a concrete measurement constructor (e.g., windowed empirical precision matrix $\Theta = \Sigma^{-1}$, span-trace transition counts → stochastic matrix $\mathbf{P}$, or weighted graph Laplacian $\mathbf{L}$) that turns raw telemetry events into a well-posed `system_matrix` suitable for state reduction onto Capturing States $X$.
