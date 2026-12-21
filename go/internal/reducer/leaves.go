@@ -404,33 +404,24 @@ func evaluatePivotPairConditioning(
 	pivot11 float64,
 	policy ConditioningPolicy,
 ) ([4]float64, error) {
-	for _, val := range [4]float64{pivot00, pivot01, pivot10, pivot11} {
-		if math.IsNaN(val) || math.IsInf(val, 0) {
-			return [4]float64{}, errors.New("ill-conditioned 2x2 pivot block contains non-finite value")
-		}
-	}
-
 	maxAbs := max(
 		math.Abs(pivot00),
 		math.Abs(pivot01),
 		math.Abs(pivot10),
 		math.Abs(pivot11),
 	)
-	if maxAbs == 0.0 {
-		return [4]float64{}, errors.New("ill-conditioned singular 2x2 pivot block (all zeros)")
-	}
 
-	// Rescale by maxAbs before squaring and inverting to avoid float64 overflow/underflow
+	// Rescale by maxAbs before squaring and inverting to avoid float64 overflow/underflow.
 	s00, s01 := pivot00/maxAbs, pivot01/maxAbs
 	s10, s11 := pivot10/maxAbs, pivot11/maxAbs
 	scaledDet := s00*s11 - s01*s10
-	if scaledDet == 0.0 || math.IsNaN(scaledDet) || math.IsInf(scaledDet, 0) {
-		return [4]float64{}, errors.New("ill-conditioned singular 2x2 pivot block (det = 0)")
-	}
-
 	scaledFrobSq := s00*s00 + s01*s01 + s10*s10 + s11*s11
 	kappaF := scaledFrobSq / math.Abs(scaledDet)
-	if math.IsNaN(kappaF) || math.IsInf(kappaF, 0) || kappaF > policy.MaxFrobeniusConditionNumber {
+
+	// Per Go's IEEE-754 comparison rules (https://go.dev/ref/spec#Comparison_operators),
+	// ordering comparisons with NaN always return false, so !(kappaF <= max) simultaneously
+	// rejects ill-conditioned pivots (> max), singular blocks (+Inf), and NaN/Inf overflow.
+	if !(kappaF <= policy.MaxFrobeniusConditionNumber) {
 		return [4]float64{}, fmt.Errorf(
 			"ill-conditioned 2x2 pivot block: kappa_F=%e > %e",
 			kappaF, policy.MaxFrobeniusConditionNumber,

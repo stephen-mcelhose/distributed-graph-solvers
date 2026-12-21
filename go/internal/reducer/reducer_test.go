@@ -302,6 +302,17 @@ func TestReducer_BoundaryValidationAndExtremeScale(t *testing.T) {
 		require.NoError(t, err)
 		require.InDelta(t, 1e-200, inv[0], 1e-212)
 		require.InDelta(t, 1e-200, inv[3], 1e-212)
+
+		// Single IEEE-754 inequality MUST reject zeros, singular, NaN, and Inf
+		for _, block := range [][4]float64{
+			{0, 0, 0, 0},
+			{1, 2, 2, 4},
+			{math.NaN(), 0, 0, 1},
+			{math.Inf(1), 0, 0, 1},
+		} {
+			_, err := evaluatePivotPairConditioning(block[0], block[1], block[2], block[3], policy)
+			require.Error(t, err)
+		}
 	})
 
 	t.Run("MUST provide NodeID lookup via BoundaryOperator.At", func(t *testing.T) {
