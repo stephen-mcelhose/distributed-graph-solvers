@@ -1,281 +1,320 @@
-# Distributed Graph Solvers: Schur Complements & Telemetry-to-Detector Calibration
+# Distributed Graph Solvers: Schur-Complement State Reduction & Telemetry-to-Measurement Calibration
 
 ## Executive Architecture Summary
 
-This paper presents a unified architectural framework that bridges **discrete algebraic graph elimination** and **continuous telemetry stream optimization**. Traditional distributed systems rely on specialized linear algebra solvers (BLAS/LAPACK) or custom matrix computing infrastructure to analyze large dynamic graphs, neural state matrices, or probabilistic factor networks. 
+This paper presents a practical architectural framework for **algebraic state reduction** over large operational graphs—microservice meshes, electrical microgrids, probabilistic factor networks, and telemetry-monitored control systems—using **block Schur complements**.
 
-By reformulating global node elimination through **Schur Complements over block pivots**, any non-singular or acyclic $N \times N$ `system_matrix` can be iteratively solved using standard relational SQL queries (`JOIN`, `GROUP BY`, `SUM`) or MapReduce key-value primitives. This technique **democratizes advanced graph elimination and non-linear solvers**, making them directly accessible to software and DevOps engineers inside production database infrastructure (PostgreSQL, SQLite, DuckDB, Apache Spark) right where telemetry data already resides.
+Rather than running downstream **Detectors** (Viterbi path decoders, HMM Forward-Backward trellises, Recursive Least Squares, Gaussian Process MPC) directly over a full $N \times N$ system graph, internal states $Y$ are marginalized out onto a small, expert-chosen set of observable **Capturing States** $X$ ($M \times M$, where $M \ll N$). Downstream Detectors then operate exclusively on the collapsed $M \times M$ boundary operator $\mathbf{S}$.
 
-This theoretical formulation builds upon foundational work in semiring dynamic programming ([Goodman 1999](https://aclanthology.org/J99-4004/)), matrix Schur complement reduction ([Levitt 2021](https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf)), and relational query optimization ([Green et al. 2007](https://web.cs.ucdavis.edu/~green/papers/pods07.pdf); [Abo Khamis et al. 2016](https://arxiv.org/abs/1504.04044)).
+Building on foundational work in Schur complement reduction ([Levitt 2021](https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf)), Kron reduction ([Dörfler & Bullo 2013](https://arxiv.org/abs/1102.2950)), stochastic complementation of Markov chains ([Meyer 1989](https://doi.org/10.1137/1031050)), semiring dynamic programming ([Goodman 1999](https://aclanthology.org/J99-4004/)), and provenance semirings ([Green et al. 2007](https://web.cs.ucdavis.edu/~green/papers/pods07.pdf); [Abo Khamis et al. 2016](https://arxiv.org/abs/1504.04044)), we demonstrate two empirically validated deployment modes:
 
-Furthermore, by treating dynamic decoders (Viterbi path solvers, HMM Forward-Backward trellises, Recursive Least Squares estimators) as active **Detectors**, streaming telemetry metrics trigger automated **Suggested Optimization** proposals directly into calibration queues for human or machine execution. Real-time feedback mechanisms drawn from Extremum Seeking Control ([Ariyur & Krstic 2003](https://flyingv.ucsd.edu/krstic/talks/Krstic-Vancouver.pdf); [MERL 2026](https://merl.com/publications/docs/TR2026-179.pdf)), Decentralized Online Convex Optimization ([Qiu et al. 2026](https://ojs.aaai.org/index.php/AAAI/article/view/39688)), and Spatio-Temporal Gaussian Process MPC ([Bartels et al. 2026](https://arxiv.org/abs/2603.17632)) govern the continuous online calibration layer.
-
----
-
-## 1. Mathematical Foundation: Block Partitioning & The "Capturing States" Pattern
-
-Consider an arbitrary $N \times N$ system matrix partitioned into boundary nodes ($X$) and internal pivot nodes ($Y$):
-
-$$\text{system\_matrix} = \begin{pmatrix} \mathbf{target\_boundary\_block} & \mathbf{inbound\_coupling\_block} \\ \mathbf{outbound\_coupling\_block} & \mathbf{pivot\_elimination\_block} \end{pmatrix} = \begin{pmatrix} \mathbf{A} & \mathbf{B} \\ \mathbf{C} & \mathbf{D} \end{pmatrix}$$
-
-* **$\mathbf{A}$ ($\mathbf{target\_boundary\_block}$)**: The retained boundary states ($M \times M$).
-* **$\mathbf{B}$ ($\mathbf{inbound\_coupling\_block}$)**: Direct edges from boundary nodes into pivot nodes.
-* **$\mathbf{C}$ ($\mathbf{outbound\_coupling\_block}$)**: Direct edges from pivot nodes into boundary nodes.
-* **$\mathbf{D}$ ($\mathbf{pivot\_elimination\_block}$)**: Internal node submatrix to be eliminated.
-
-### The "Capturing States" Design Principle
-In practical system architectures—such as microservice API meshes, electrical microgrids, swarm robotics, or distributed transport networks—boundary nodes $X$ are not chosen randomly by automated algorithms. Instead, the system architect pre-defines **Capturing States** aligned with natural domain boundaries (e.g., ingress/egress API gateways, bus couplers, sub-swarm aggregators).
-
-Pre-deciding Capturing States delivers three major architectural benefits:
-1. **Pivot Safety**: Prevents selecting singular or ill-conditioned pivot blocks ($\text{det}(\mathbf{D}) \approx 0$).
-2. **Fill-In Containment**: Restricts intermediate matrix fill-in to local sub-domain tables rather than propagating dense fills across global database tables.
-3. **Natural Separator Alignment**: Guarantees clean domain decomposition without requiring complex, runtime graph partitioning algorithms.
-
-### The Schur Complement Formula
-The reduced system matrix $\mathbf{S}$ operating purely over boundary states is defined algebraically by ([Levitt 2021](https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf)):
-
-$$\mathbf{S} = \mathbf{A} - \mathbf{B} \mathbf{D}^{-1} \mathbf{C} \quad \text{or over semirings: } \mathbf{S} = \mathbf{A} \oplus (\mathbf{B} \otimes \mathbf{D}^* \otimes \mathbf{C})$$
-
-### Closed-Form Pivot Inversion Engine
-When $\mathbf{D}$ is partitioned into small pivot submatrices (such as $2 \times 2$ pairs):
-
-$$\mathbf{D} = \begin{pmatrix} \text{pivot\_00} & \text{pivot\_01} \\ \text{pivot\_10} & \text{pivot\_11} \end{pmatrix}$$
-
-Its exact matrix inverse is computed via closed-form scalar arithmetic without iterative matrix decomposition:
-
-$$\mathbf{D}^{-1} = \frac{1}{\text{pivot\_00} \cdot \text{pivot\_11} - \text{pivot\_01} \cdot \text{pivot\_10}} \begin{pmatrix} \text{pivot\_11} & -\text{pivot\_01} \\ -\text{pivot\_10} & \text{pivot\_00} \end{pmatrix} = \begin{pmatrix} \text{inv\_pivot\_00} & \text{inv\_pivot\_01} \\ \text{inv\_pivot\_10} & \text{inv\_pivot\_11} \end{pmatrix}$$
-
-Because $\mathbf{D}^{-1}$ requires zero loop iterations, matrix reduction collapses into parallel 2-way joins and scalar additions across relational tables.
+1. **Pure In-Database SQL Reduction (SQLite / PostgreSQL / DuckDB):** Using sparse-safe `UNION ALL` + `GROUP BY` passes with closed-form $2 \times 2$ and $1 \times 1$ pivots, relational SQL achieves `1e-18` to `7e-14` accuracy against LAPACK with zero BLAS dependency. On file-backed SQLite (WAL), sparse graphs up to $N = 60$ reduce in **`0.9–17.7 ms`**.
+2. **Hybrid Operating Envelope (SQL Telemetry + Scatter-Gather, Local Go/LAPACK Elimination):** For larger or denser graphs ($N \ge 60$ dense or $N \ge 100$ sparse) targeting $10\text{–}100\text{ ms}$ real-time control loops, reading sparse edges from SQLite and reducing locally in LAPACK/BLAS runs in **`< 0.6 ms` at sparse $N = 100$** (50–150× faster than multi-pass SQL DDL), while SQL remains the durable telemetry store and scatter-gather boundary coordinator over $X$.
 
 ---
 
-## 2. Distributed Scatter-Gather & Divide-and-Conquer Proof
+## 1. Mathematical Foundation: State Reduction & Operator Families
 
-Schur complement elimination is natively a **scatter-gather, divide-and-conquer problem** (Schur Complement Domain Decomposition). Large graph topologies can be partitioned into $K$ independent sub-domains that interact strictly through a shared set of Capturing States ([Tarjan 1981](https://collaborate.princeton.edu/en/publications/a-unified-approach-to-path-problems)).
+Consider an $N \times N$ `system_matrix` partitioned into observable **Capturing States** ($X$, size $M$) and internal eliminated states ($Y$, size $N - M$):
 
-### Block-Diagonal Sub-Domain Decoupling
-When internal nodes $Y$ are partitioned into $K$ disjoint sub-domains ($Y_1, Y_2, \dots, Y_K$) sharing no direct inter-domain edges, the internal block $\mathbf{D}$ becomes block-diagonal:
+$$\text{system\_matrix} = \begin{pmatrix} \mathbf{A} & \mathbf{B} \\ \mathbf{C} & \mathbf{D} \end{pmatrix}$$
 
-$$\text{system\_matrix} = \begin{pmatrix} \mathbf{A}_X & \mathbf{B}_1 & \mathbf{B}_2 & \dots & \mathbf{B}_K \\ \mathbf{C}_1 & \mathbf{D}_1 & \mathbf{0} & \dots & \mathbf{0} \\ \mathbf{C}_2 & \mathbf{0} & \mathbf{D}_2 & \dots & \mathbf{0} \\ \vdots & \vdots & \vdots & \ddots & \vdots \\ \mathbf{C}_K & \mathbf{0} & \mathbf{0} & \dots & \mathbf{D}_K \end{pmatrix}$$
+* **$\mathbf{A}$ ($M \times M$):** Direct couplings among Capturing States $X$.
+* **$\mathbf{B}$ ($M \times (N-M)$):** Couplings from Capturing States $X$ into internal states $Y$.
+* **$\mathbf{C}$ ($(N-M) \times M$):** Couplings from internal states $Y$ back to Capturing States $X$.
+* **$\mathbf{D}$ ($(N-M) \times (N-M)$):** Internal submatrix to be eliminated.
 
-Because $\mathbf{D}$ is block-diagonal, its matrix inverse decouples into independent local inverses:
+### Two Declared Operator Families
+State reduction is **not** one-size-fits-all; the algebraic formula depends on what each matrix entry $M_{ij}$ physically represents. Callers **must** declare which family applies:
 
-$$\mathbf{D}^{-1} = \begin{pmatrix} \mathbf{D}_1^{-1} & \mathbf{0} & \dots & \mathbf{0} \\ \mathbf{0} & \mathbf{D}_2^{-1} & \dots & \mathbf{0} \\ \vdots & \vdots & \ddots & \vdots \\ \mathbf{0} & \mathbf{0} & \dots & \mathbf{D}_K^{-1} \end{pmatrix}$$
+#### Family A — Equilibrium, Precision, and Laplacian Models (`LINEAR_SCHUR`)
+Applies to Gaussian graphical model precision matrices ($\Theta = \Sigma^{-1}$), electrical admittance / graph Laplacians (Kron reduction, [Dörfler & Bullo 2013](https://arxiv.org/abs/1102.2950)), and linear equilibrium networks:
 
-### Parallel Worker Execution (Scatter Phase)
-Each worker machine $i \in \{1 \dots K\}$ processes its sub-domain $Y_i$ in total isolation. Worker $i$ computes its localized Schur path update:
+$$\mathbf{S} = \mathbf{A} - \mathbf{B} \mathbf{D}^{-1} \mathbf{C}$$
 
-$$\mathbf{V}_i = \mathbf{B}_i \mathbf{D}_i^{-1} \mathbf{C}_i \quad \text{or in semirings: } \mathbf{V}_i = \mathbf{B}_i \otimes \mathbf{D}_i^* \otimes \mathbf{C}_i$$
+* **Gaussian marginalization identity:** When $\Theta = \Sigma^{-1}$, eliminating $Y$ via $\Theta_{XX} - \Theta_{XY}\Theta_{YY}^{-1}\Theta_{YX}$ yields the exact marginal precision $(\Sigma_{XX})^{-1}$ over Capturing States $X$ ([Wikipedia: Schur complement](https://en.wikipedia.org/wiki/Schur_complement)).
+* **Structural precondition:** $\mathbf{D}$ must be well-conditioned and invertible (guaranteed for symmetric positive definite / strictly diagonally dominant matrices).
 
-* **Zero Inter-Worker Communication**: Worker 1, Worker 2, ..., Worker $K$ eliminate their local pivot pairs simultaneously without communicating with each other.
+#### Family B — Transition and Path Models (`MARKOV_ABSORBING`, `DAG_PATH`)
+Applies to directed row-stochastic Markov transition matrices $\mathbf{P}$ and acyclic directed graphs (DAGs) with path weights $\mathbf{W}$. Applying $\mathbf{D}^{-1}$ directly fails on DAGs ($\det(\mathbf{D}) = 0$) and destroys Markov row sums. Instead, state reduction eliminates $(\mathbf{I} - \mathbf{D})$ ([Meyer 1989](https://doi.org/10.1137/1031050)):
 
-### Boundary Aggregation (Gather Phase)
-Once local worker eliminations complete, the global Schur complement accumulates the updates at boundary coordinates $X$:
+$$\mathbf{P}_X = \mathbf{A} + \mathbf{B} (\mathbf{I} - \mathbf{D})^{-1} \mathbf{C}$$
 
-$$\mathbf{S} = \mathbf{A}_X - \sum_{i=1}^K \mathbf{B}_i \mathbf{D}_i^{-1} \mathbf{C}_i \quad \text{or} \quad \mathbf{S} = \mathbf{A}_X \oplus \bigoplus_{i=1}^K (\mathbf{B}_i \otimes \mathbf{D}_i^* \otimes \mathbf{C}_i)$$
+* **Unification via the $(\mathbf{I} - \mathbf{M})$ shift:** Forming $\mathbf{L} = \mathbf{I} - \mathbf{M}$ and running the **exact same** Family A linear Schur complement on $\mathbf{L}$ yields:
+  $$\mathbf{S}_{\mathbf{L}} = (\mathbf{I} - \mathbf{A}) - (-\mathbf{B})(\mathbf{I} - \mathbf{D})^{-1}(-\mathbf{C}) = \mathbf{I} - \bigl(\mathbf{A} + \mathbf{B}(\mathbf{I} - \mathbf{D})^{-1}\mathbf{C}\bigr) \implies \mathbf{P}_X = \mathbf{I} - \mathbf{S}_{\mathbf{L}}$$
+  One pre-shift before SQL elimination and one post-shift afterward unify Equilibrium, DAG, and Markov reduction in a single SQL engine.
+* **Structural precondition:** Internal states $Y$ must have spectral radius $\rho(\mathbf{D}) < 1$ (no closed trapping loops inside $Y$ that never reach $X$; DAGs satisfy $\rho(\mathbf{D}) = 0$ unconditionally).
+* **Post-processing row division:** When internal states are substochastic / leaky (e.g., requests can time out or drop inside $Y$), dividing each non-zero row of $\mathbf{P}_X$ by its row sum yields the exact conditional transition probabilities *given survival to Capturing States $X$*.
 
-In distributed relational SQL, this gather step is executed via a simple `GROUP BY boundary_row, boundary_col` aggregation query ([Green et al. 2007](https://web.cs.ucdavis.edu/~green/papers/pods07.pdf)).
+#### Semiring Boundary (Tropical Min-Plus, Boolean, Max-Min)
+General semirings $(R, \oplus, \otimes, \bar{0}, \bar{1})$ lack subtraction (`-`) and multiplicative inverses (`D^{-1}`). Supporting Viterbi / shortest-path (`tropical_min_plus`) or reachability (`boolean`) inside SQL requires replacing field inversion with closed-form $2 \times 2$ **Kleene-star closure** $\mathbf{D}^*$ ($\mathbf{S} = \mathbf{A} \oplus (\mathbf{B} \otimes \mathbf{D}^* \otimes \mathbf{C})$), rather than reusing real-field division.
 
-### $O(\log N)$ Hierarchical Tree Reduction (Nested Dissection)
-Rather than reducing boundary nodes sequentially in $O(N)$ steps, elimination is organized as a balanced binary tree:
-1. **Leaf Nodes**: Parallel workers eliminate local state pairs across leaf sub-graphs.
-2. **Intermediate Nodes**: Pairwise reducers merge boundary updates up the binary tree.
-3. **Root Node**: Solves the top-level boundary separator.
+### Closed-Form $2 \times 2$ and $1 \times 1$ Pivot Elimination
+Eliminating internal pairs $(p_1, p_2)$ uses closed-form scalar inversion:
 
-This reduces parallel computational depth from $O(N)$ sequential iterations to **$O(\log N)$ parallel tree height steps**.
+$$\mathbf{D}_{2\times 2}^{-1} = \frac{1}{p_{00} p_{11} - p_{01} p_{10}} \begin{pmatrix} p_{11} & -p_{01} \\ -p_{10} & p_{00} \end{pmatrix}$$
+
+When the number of internal nodes $N - M$ is **odd**, a final $1 \times 1$ scalar pivot pass ($d_{00}^{-1} = 1 / p_{00}$) eliminates the remaining internal node so the output dimension is always exactly $M \times M$.
 
 ---
 
-## 3. Generic Relational SQL Solver Template
+## 2. Distributed Scatter-Gather & Boundary Separation
 
-In relational SQL, an $N \times N$ `system_matrix` is represented as sparse or dense tuples: `system_matrix(row_idx INT, col_idx INT, cell_value REAL)`.
+Large graphs can be partitioned into $K$ internal subdomains ($Y_1, Y_2, \dots, Y_K$) interacting strictly through shared Capturing States $X$ ([Tarjan 1981](https://collaborate.princeton.edu/en/publications/a-unified-approach-to-path-problems)).
 
-To maximize developer readability and preserve query execution speed, the core SQL template remains clean and unencumbered by inline defensive conditioning:
+### Precondition: No Backdoor Edges Between Subdomains
+Independent parallel reduction is mathematically exact **if and only if** every edge connecting $Y_i$ and $Y_j$ ($i \neq j$) passes through Capturing States $X$ (formally, $X$ is a *vertex separator* of the graph). Under that condition, $\mathbf{D}$ is block-diagonal:
+
+$$\mathbf{D} = \operatorname{diag}(\mathbf{D}_1, \mathbf{D}_2, \dots, \mathbf{D}_K) \implies \mathbf{S} = \mathbf{A}_X - \sum_{i=1}^K \mathbf{B}_i \mathbf{D}_i^{-1} \mathbf{C}_i$$
+
+* **Scatter Phase:** Each worker $i \in \{1 \dots K\}$ computes its local update $\mathbf{V}_i = \mathbf{B}_i \mathbf{D}_i^{-1} \mathbf{C}_i$ (in SQL for small sparse subdomains, or locally in Go/BLAS for larger subdomains) with zero inter-worker communication.
+* **Gather Phase:** Boundary updates accumulate at $(i, j) \in X \times X$ via a single SQL `GROUP BY row_idx, col_idx` query ([Green et al. 2007](https://web.cs.ucdavis.edu/~green/papers/pods07.pdf)).
+* **Boundary Drift Audit (1-Query Enforcement):** If a single backdoor edge leaks directly between $Y_1$ and $Y_2$ (e.g., a microservice bypassing an API gateway), parallel scatter-gather silently diverges from the global Schur complement (empirically measured at `8.41e-4` error on a single 5-hop leak). Before parallel scatter, run:
 
 ```sql
--- Generic 2x2 Schur Elimination Query Template
-CREATE TABLE system_matrix_step_1 AS
-WITH 
--- 1. Extract 2x2 pivot block elements from source system matrix
-pivot_block_elements AS (
-    SELECT 
-        MAX(CASE WHEN row_idx = :p1 AND col_idx = :p1 THEN cell_value END) AS pivot_00,
-        MAX(CASE WHEN row_idx = :p1 AND col_idx = :p2 THEN cell_value END) AS pivot_01,
-        MAX(CASE WHEN row_idx = :p2 AND col_idx = :p1 THEN cell_value END) AS pivot_10,
-        MAX(CASE WHEN row_idx = :p2 AND col_idx = :p2 THEN cell_value END) AS pivot_11
-    FROM system_matrix_input
-),
--- 2. Compute 2x2 pivot block inverse via deterministic scalar formula
-pivot_block_inverse AS (
-    SELECT 
-        (pivot_11 / (pivot_00 * pivot_11 - pivot_01 * pivot_10)) AS inv_pivot_00,
-        (-pivot_01 / (pivot_00 * pivot_11 - pivot_01 * pivot_10)) AS inv_pivot_01,
-        (-pivot_10 / (pivot_00 * pivot_11 - pivot_01 * pivot_10)) AS inv_pivot_10,
-        (pivot_00 / (pivot_00 * pivot_11 - pivot_01 * pivot_10)) AS inv_pivot_11
-    FROM pivot_block_elements
-),
--- 3. Compute outer product path updates: SchurUpdate = inbound * pivot_inv * outbound
-schur_path_updates AS (
-    SELECT 
+-- Pre-flight Boundary Drift Audit: must return 0 rows for exact parallel scatter-gather
+SELECT e.row_idx, e.col_idx, e.cell_value
+FROM system_matrix e
+JOIN node_subdomains u ON e.row_idx = u.node_id
+JOIN node_subdomains v ON e.col_idx = v.node_id
+WHERE u.subdomain_id != v.subdomain_id
+  AND e.row_idx NOT IN (SELECT node_id FROM dataset_capturing_states WHERE dataset_id = e.dataset_id)
+  AND e.col_idx NOT IN (SELECT node_id FROM dataset_capturing_states WHERE dataset_id = e.dataset_id);
+```
+
+### Hierarchical Tree Reduction (Nested Dissection)
+For balanced-separator hierarchies (bounded treewidth), organizing elimination as a binary tree reduces parallel depth to $O(\log N)$ tree tiers, while each tier's root work scales as $O(M^3)$ in its boundary separator size $M$.
+
+---
+
+## 3. Sparse-Safe Relational SQL Solver Template
+
+Represent `system_matrix` using 64-bit **`DOUBLE PRECISION`** (never PostgreSQL `REAL`, which is 32-bit `float4` and degrades accuracy past $10^{-6}$):
+
+```sql
+CREATE TABLE system_matrix (
+    dataset_id TEXT NOT NULL,
+    row_idx INTEGER NOT NULL,
+    col_idx INTEGER NOT NULL,
+    cell_value DOUBLE PRECISION NOT NULL,
+    PRIMARY KEY (dataset_id, row_idx, col_idx)
+);
+CREATE INDEX idx_system_matrix_col ON system_matrix (dataset_id, col_idx, row_idx);
+```
+
+Two critical SQL rules prevent silent corruption on sparse matrices:
+1. **Use `COALESCE(MAX(...), 0.0)`** when reading pivot entries so absent sparse zeros never poison `det` with `NULL`.
+2. **Use `UNION ALL` + `GROUP BY` (never `LEFT JOIN`)** so newly induced boundary fill-in edges $(i, j)$ are emitted even when no direct $(i, j)$ edge existed in $\mathbf{A}$.
+
+```sql
+-- Sparse-Safe 2x2 Schur Elimination Pass (after app-level kappa_F check & inversion)
+-- Drop previous working table after each pass to keep peak storage O(nnz), not O(N^3).
+INSERT INTO _dgs_work_next (row_idx, col_idx, cell_value)
+WITH combined AS (
+    -- 1. Retained entries in remaining nodes (A)
+    SELECT row_idx, col_idx, cell_value AS delta
+    FROM _dgs_work_curr
+    WHERE row_idx NOT IN (:p1, :p2) AND col_idx NOT IN (:p1, :p2)
+
+    UNION ALL
+
+    -- 2. Negated Schur updates (-B * D^-1 * C), preserving new fill-in edges
+    SELECT
         inbound.row_idx AS row_idx,
         outbound.col_idx AS col_idx,
-        SUM(
-            inbound.cell_value * 
-            CASE 
-                WHEN inbound.col_idx = :p1 AND outbound.row_idx = :p1 THEN pivot_inv.inv_pivot_00
-                WHEN inbound.col_idx = :p1 AND outbound.row_idx = :p2 THEN pivot_inv.inv_pivot_01
-                WHEN inbound.col_idx = :p2 AND outbound.row_idx = :p1 THEN pivot_inv.inv_pivot_10
-                WHEN inbound.col_idx = :p2 AND outbound.row_idx = :p2 THEN pivot_inv.inv_pivot_11
-            END * 
+        -(
+            inbound.cell_value *
+            CASE
+                WHEN inbound.col_idx = :p1 AND outbound.row_idx = :p1 THEN :inv00
+                WHEN inbound.col_idx = :p1 AND outbound.row_idx = :p2 THEN :inv01
+                WHEN inbound.col_idx = :p2 AND outbound.row_idx = :p1 THEN :inv10
+                WHEN inbound.col_idx = :p2 AND outbound.row_idx = :p2 THEN :inv11
+            END *
             outbound.cell_value
-        ) AS update_val
-    FROM system_matrix_input inbound
-    CROSS JOIN pivot_block_inverse pivot_inv
-    JOIN system_matrix_input outbound 
-        ON (inbound.col_idx = :p1 OR inbound.col_idx = :p2) 
-       AND (outbound.row_idx = :p1 OR outbound.row_idx = :p2)
-    WHERE inbound.row_idx NOT IN (:p1, :p2) AND outbound.col_idx NOT IN (:p1, :p2)
-    GROUP BY inbound.row_idx, outbound.col_idx
+        ) AS delta
+    FROM _dgs_work_curr inbound
+    JOIN _dgs_work_curr outbound
+        ON inbound.col_idx IN (:p1, :p2)
+       AND outbound.row_idx IN (:p1, :p2)
+    WHERE inbound.row_idx NOT IN (:p1, :p2)
+      AND outbound.col_idx NOT IN (:p1, :p2)
 )
--- 4. Emit reduced system_matrix: S_{i,j} = target_block_{i,j} - schur_update_{i,j}
-SELECT 
-    target_block.row_idx AS row_idx,
-    target_block.col_idx AS col_idx,
-    (target_block.cell_value - COALESCE(schur_path.update_val, 0.0)) AS cell_value
-FROM system_matrix_input target_block
-LEFT JOIN schur_path_updates schur_path 
-    ON target_block.row_idx = schur_path.row_idx AND target_block.col_idx = schur_path.col_idx
-WHERE target_block.row_idx NOT IN (:p1, :p2) AND target_block.col_idx NOT IN (:p1, :p2);
+SELECT row_idx, col_idx, SUM(delta) AS cell_value
+FROM combined
+GROUP BY row_idx, col_idx
+HAVING SUM(delta) != 0.0;
 ```
+
+For odd internal node counts ($N - M$ odd), the final `1×1` pass uses the identical `UNION ALL` + `GROUP BY` shape with `-(inbound.cell_value * :inv00 * outbound.cell_value)` where `inbound.col_idx = :p1 AND outbound.row_idx = :p1`. Output projection reads rows into an $M \times M$ array strictly in caller-specified `capturing_states` order.
 
 ---
 
-## 4. Distributed MapReduce Cascade Pipeline
+## 4. Distributed MapReduce & Hybrid Gather Pipeline
 
-In distributed MapReduce engines (Hadoop, Spark, Dataflow), matrix reduction executes via 4 distinct stages:
+In batch analytics engines (Spark, Hadoop, Dataflow), local workers compute $\mathbf{V}_i = \mathbf{B}_i \mathbf{D}_i^{-1} \mathbf{C}_i$ per subdomain and emit key-value updates `(row_idx, col_idx) -> -V_i[row, col]` alongside base boundary entries `A[row, col]`, reducing via `SUM` per key.
 
 ```
-+-----------------------------------------------------------------------------------+
-| MAP PHASE                                                                         |
-| Mapper 1 (Base Target): Emits (Key={row_idx, col_idx}, Val={ValBase, A_{i,j}})   |
-| Mapper 2 (Schur Update): Emits (Key={row_idx, col_idx}, Val={ValSchur, V_{i,j}})  |
-+-----------------------------------------------------------------------------------+
-                                        |
-                                        v
-+-----------------------------------------------------------------------------------+
-| SHUFFLE & SORT                                                                    |
-| Key {row_idx, col_idx} -> [ValBase(A_{i,j}), ValSchur(V_{i,j})]                  |
-+-----------------------------------------------------------------------------------+
-                                        |
-                                        v
-+-----------------------------------------------------------------------------------+
-| REDUCE PHASE                                                                      |
-| Reducer: S_{i,j} = BaseTarget - sum(SchurUpdates)                                 |
-+-----------------------------------------------------------------------------------+
+LOCAL WORKERS (Go / BLAS / SQLite for small sparse subdomains)
+  Worker i: computes V_i = B_i * D_i^-1 * C_i  -> emits (row_idx, col_idx) -> -V_i
+  Base:     reads A_X                           -> emits (row_idx, col_idx) -> +A_X
+                                    |
+                                    v
+GATHER / REDUCE (SQL GROUP BY or MapReduce Shuffle)
+  Key (row_idx, col_idx) in X x X  ->  S_{i,j} = A_{i,j} - sum_k (V_k)_{i,j}
 ```
+
+Batch MapReduce frameworks incur seconds-to-minutes shuffle latency and are suited for offline/analytical graph reduction; real-time $10\text{–}100\text{ ms}$ loops should use the hybrid SQL-gather + in-process Go/LAPACK worker pattern.
 
 ---
 
-## 5. Telemetry Stream to Detectors & Calibration Schema
+## 5. Telemetry Streams to Measurement Matrices & Detectors
 
-By coupling relational SQL solvers with streaming metrics ([Shirani 2026](https://spectrum.library.concordia.ca/id/eprint/997573/1/Shirani_MA_F2026.pdf)), dynamic decoders act as continuous **Detectors** monitoring system behavior and generating **Calibration** recommendations.
+Raw telemetry cannot be fed directly into Schur elimination; it must first be constructed into a well-posed `system_matrix`. Crucially, **single-node scalar telemetry** and **directed transition telemetry** require separate schemas and constructors:
 
 ```sql
--- 1. Telemetry Stream Storage
+-- 1a. Continuous Node Telemetry (feeds Ridge Precision Builder -> Family A)
 CREATE TABLE telemetry_stream (
-    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-    stream_id TEXT,
-    node_id INT,
-    metric_val REAL
+    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    stream_id TEXT NOT NULL,
+    event_ts TEXT NOT NULL DEFAULT (datetime('now')),
+    node_id INTEGER NOT NULL,
+    metric_name TEXT NOT NULL,
+    metric_val DOUBLE PRECISION NOT NULL
 );
 
--- 2. Registered Detector Decoders
+-- 1b. Directed Transition / Span Telemetry (feeds Markov Transition Builder -> Family B)
+CREATE TABLE transition_stream (
+    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    stream_id TEXT NOT NULL,
+    event_ts TEXT NOT NULL DEFAULT (datetime('now')),
+    from_node INTEGER NOT NULL,
+    to_node INTEGER NOT NULL,
+    weight DOUBLE PRECISION NOT NULL DEFAULT 1.0
+);
+
+-- 2. Registered Detector Decoders & Calibration Queue
 CREATE TABLE detector_decoders (
     detector_id TEXT PRIMARY KEY,
-    semiring_type TEXT,          -- 'tropical_min_plus', 'probability', 'boolean'
-    system_matrix_ref TEXT
+    operator_kind TEXT NOT NULL, -- 'linear_schur', 'markov_absorbing', 'dag_path', 'tropical_min_plus'
+    dataset_id TEXT
 );
 
--- 3. Calibration Queue for Suggested Optimizations
 CREATE TABLE suggested_optimizations (
     opt_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    detector_id TEXT,
-    target_knob TEXT,
-    suggested_delta REAL,
-    calibration_status TEXT DEFAULT 'PENDING_APPROVAL'
+    detector_id TEXT NOT NULL,
+    target_knob TEXT NOT NULL,
+    suggested_delta DOUBLE PRECISION NOT NULL,
+    calibration_status TEXT NOT NULL DEFAULT 'PENDING_APPROVAL'
 );
 ```
 
----
-
-## 6. Operational Guardrails & Production Guidelines
-
-To deploy relational SQL solvers safely in high-concurrency production environments, systems engineers should implement three application-level guardrails:
-
-### 1. Application-Level Pivot Conditioning Check
-Rather than bloating SQL statements with defensive dynamic branching, application wrappers (in Python, Go, or Rust) check the pivot block determinant before executing the SQL elimination pass:
-
-$$\text{det} = |\text{pivot\_00} \cdot \text{pivot\_11} - \text{pivot\_01} \cdot \text{pivot\_10}| > \epsilon$$
-
-If $\text{det} \le \epsilon$, the application middleware re-orders the candidate pivot queue to select a well-conditioned node pair.
-
-### 2. Telemetry Micro-Batching Windows ($T_{\text{window}}$)
-To prevent database lock contention caused by high-frequency raw packet streams, incoming telemetry metrics are buffered into micro-batching windows ($T_{\text{window}}$). The SQL Schur solver executes at discrete intervals matched to physical controller response times (e.g., $10\text{ ms} - 100\text{ ms}$), shielding the database engine from write lock starvation.
-
-### 3. Sparsity-Preserving Node Ordering
-When system topology permits automated node elimination outside pre-defined Capturing States, application drivers apply sparse re-ordering heuristics (e.g., Reverse Cuthill-McKee or Minimum Degree) to minimize matrix fill-in during recursive SQL `JOIN` steps.
+### Two Verified Measurement Constructors
+1. **Ridge Precision Builder (Continuous Node Metrics → Family A):**
+   Aligns asynchronous `telemetry_stream` readings into complete timestamp buckets, computes sample covariance $\hat{\Sigma}$, adds Ridge shrinkage $\Sigma_{\text{ridge}} = \hat{\Sigma} + \lambda \mathbf{I}$ ($\lambda > 0$, [Ledoit & Wolf 2004](https://doi.org/10.1016/S0047-259X(03)00096-4); [scikit-learn Shrunk Covariance](https://scikit-learn.org/stable/modules/covariance.html#shrunk-covariance)), and inverts to precision matrix $\Theta = \Sigma_{\text{ridge}}^{-1}$. Schur reduction of $\Theta$ onto Capturing States $X$ equals the exact marginal precision $(\Sigma_{\text{ridge}}[X, X])^{-1}$.
+2. **Markov Transition Builder (Directed Spans/Events → Family B):**
+   Aggregates directed `transition_stream` counts $C_{ij}$ over $T_{\text{window}}$ and row-normalizes $P_{ij} = C_{ij} / \sum_k C_{ik}$. Schur reduction of $(\mathbf{I} - \mathbf{P})$ onto Capturing States $X$ yields Meyer's exact censored Markov chain $\mathbf{P}_X$ ([Meyer 1989](https://doi.org/10.1137/1031050)), preserving directed asymmetry ($P_X[i,j] \neq P_X[j,i]$).
 
 ---
 
-## 7. Architectural Glossary
+## 6. Modeling Requirements & Constraints (Practitioner Guide)
 
-* **Capturing States**: Pre-defined boundary/interface nodes designated by system architects to isolate sub-domains, ensure numerical pivot stability, and contain matrix fill-in.
-* **Telemetry Stream**: High-frequency continuous metrics (e.g., bandwidth, packet pacing, latency, thermal loads, power draw, swarm state vectors) emitted by measurable and adjustable systems ([Shirani 2026](https://spectrum.library.concordia.ca/id/eprint/997573/1/Shirani_MA_F2026.pdf)).
-* **Decoder**: Dynamic state-estimation, probabilistic inference, or dynamic programming algorithms (Viterbi, Forward-Backward HMM, Recursive Least Squares, Spatio-Temporal Gaussian Processes) operating over state transition graphs or factor networks ([Goodman 1999](https://aclanthology.org/J99-4004/); [Bartels et al. 2026](https://arxiv.org/abs/2603.17632)).
-* **Detector**: The operational role assumed by a **Decoder** when listening continuously to a collapsed Telemetry Stream to isolate state shifts, phase transitions, bottleneck edges, or path cost anomalies.
-* **Suggested Optimization (Calibration Request)**: An actionable parameter delta or knob re-configuration generated by a Detector upon isolating a state anomaly, queued for programmatic execution or human/machine operator review ([Ariyur & Krstic 2003](https://flyingv.ucsd.edu/krstic/talks/Krstic-Vancouver.pdf)).
-* **Schur Complement Pivot**: The algebraic block elimination step ($\mathbf{S} = \mathbf{A} - \mathbf{B} \mathbf{D}^{-1} \mathbf{C}$) isolating submatrix $\mathbf{D}$, enabling parallel matrix reduction without monolithic linear solvers ([Levitt 2021](https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf)).
-* **Semiring Algebra**: The abstract algebraic structure $(R, \oplus, \otimes, \bar{0}, \bar{1})$ unifying shortest paths (Tropical), reachability (Boolean), marginal probabilities (Probability), and bandwidth bottlenecks (Max-Min) ([Goodman 1999](https://aclanthology.org/J99-4004/)).
-* **Scatter-Gather Elimination Tree (Nested Dissection)**: The hierarchical domain decomposition strategy partitioning internal state nodes across independent workers, reducing elimination depth from $O(N)$ sequential steps to $O(\log N)$ parallel tree depth ([Tarjan 1981](https://collaborate.princeton.edu/en/publications/a-unified-approach-to-path-problems)).
-* **K-Relations / Provenance Semiring**: Relational SQL tables where tuples carry semiring weight annotations, transforming SQL joins ($\otimes$) and aggregations ($\oplus$) into graph optimization passes ([Green et al. 2007](https://web.cs.ucdavis.edu/~green/papers/pods07.pdf)).
+Every mathematical technique in this solver corresponds to a concrete domain-modeling discipline. Practitioners **must** enforce these rules before trusting reduced outputs:
 
----
-
-## 8. Verification Matrix
-
-The table below summarizes numerical verification results across multiple dimensions, establishing that relational SQL Schur elimination achieves exact agreement with standard linear algebra solvers.
-
-| Initial Dimension ($N \times N$) | Final Target Dimension ($M \times M$) | Elimination Steps ($2 \times 2$ Passes) | Max Absolute Floating-Point Error | Verification Verdict |
-| :--- | :--- | :--- | :--- | :--- |
-| **$7 \times 7$** | **$5 \times 5$** | 1 Pass | $8.88 \times 10^{-16}$ | **Verified Exact** |
-| **$10 \times 10$** | **$4 \times 4$** | 3 Passes | $1.77 \times 10^{-15}$ | **Verified Exact** |
-| **$15 \times 15$** | **$5 \times 5$** | 5 Passes | $5.33 \times 10^{-15}$ | **Verified Exact** |
+| Math Technique / Guardrail | Why It Is Needed | How to Enforce in Domain Modeling |
+| :--- | :--- | :--- |
+| **Operator Family Declaration** (`LINEAR_SCHUR` vs. `I - M` shift) | Raw `A - B D^-1 C` crashes on DAGs (`det(D)=0`) and breaks Markov row sums. | Decide upfront what $M_{ij}$ means (precision/admittance vs. transition probability/path weight). For Markov models, verify internal states $Y$ have no closed trapping loops ($\rho(\mathbf{D}) < 1$). |
+| **Capturing States $X$ & Boundary Drift Audit** (No Backdoor Edges) | Parallel scatter-gather diverges silently if subdomains share direct cross-edges bypassing $X$. | Treat $|X| \le 12$ as a **SHOULD** (a modeling smell signaling *"you probably don't understand your domain boundary well enough yet"*). Run the 1-query Boundary Drift Audit on every topology change; route backdoor calls through $X$ or promote an endpoint into $X$. |
+| **Scale-Invariant $\kappa_F$ Conditioning** | Raw $|\det(\mathbf{D})| > \epsilon$ breaks under unit rescaling (rejects $10^{-6}\mathbf{I}_2$, accepts $\kappa > 10^{14}$). | Keep node metrics in consistent physical units or standardize before covariance. Treat $\kappa_F > \kappa_{\max}$ as a signal of redundant/collinear internal states that should be merged in the model. |
+| **Post-Processing Row Division** | Leaky internal states (timeouts, errors, drops) make $\mathbf{P}_X$ row sums $< 1$. | Either add an explicit `ERROR / DROP` Capturing State to $X$ (keeping row sums exact $= 1$), or apply post-processing row division explicitly to condition on survival to $X$. |
+| **Ridge Shrinkage ($\lambda > 0$) & Time-Bucket Alignment** | Short windows ($n_{\text{samples}} \lesssim N$) produce singular $\hat{\Sigma}$; async arrivals yield empty rows. | Size $T_{\text{window}}$ so $n_{\text{samples}} > N$ where possible, bin async timestamps before pivoting, and run pre-flight hygiene diagnostics (`diagnose_telemetry_window`) to select $\lambda > 0$ and the execution engine (`sqlite_in_db` vs. `hybrid_local_lapack`). |
+| **GTH Subtraction-Free Elimination** (Reserve) | Sticky Markov states ($p_{kk} \approx 1$, e.g., fast polling loops) lose relative precision in $1 - p_{kk}$. | Choose sampling cadences that avoid 99.9999% self-loops, or activate Grassmann–Taksar–Heyman elimination ($1 - p_{kk} = \sum_{j \neq k} p_{kj}$, [Grassmann et al. 1985](https://doi.org/10.1287/opre.33.5.1107); [O'Cinneide 1993](https://doi.org/10.1007/BF01385743)). |
 
 ---
 
-## Appendix A: Architectural Design Guideline — The $\le 12$ Capturing State Rule
+## 7. Operational Guardrails & Risks
 
-While the mathematical formulation of Schur complement elimination supports arbitrary boundary dimensions $M$, real-world system modeling yields a fundamental architectural guideline:
+### 1. Scale-Invariant Pivot Conditioning Check
+Instead of scale-dependent $|\det(\mathbf{D})| > \epsilon$ ([Higham 2021](https://nhigham.com/2021/06/22/what-is-the-determinant-of-a-matrix/)), compute the exact $O(1)$ Frobenius condition number of each $2 \times 2$ pivot block ([Higham 2020](https://nhigham.com/2020/03/19/what-is-a-condition-number/)):
 
-> **The $\le 12$ Capturing State Rule**: A well-structured system or subsystem boundary should generally expose no more than a dozen ($\le 12$) capturing states to external callers or parent nodes in the elimination tree.
+$$\kappa_F(\mathbf{D}) = \|\mathbf{D}\|_F \|\mathbf{D}^{-1}\|_F = \frac{p_{00}^2 + p_{01}^2 + p_{10}^2 + p_{11}^2}{|p_{00} p_{11} - p_{01} p_{10}|} < \kappa_{\max}$$
 
-### Rationale & Architectural Significance
+Because $\kappa_F(\alpha \mathbf{D}) = \kappa_F(\mathbf{D})$, this check is completely invariant to unit scaling and catches near-singular cancellation before division.
 
-1. **Domain Encapsulation vs. Distributed Monoliths**: In domain-driven design, microservice API meshes, and multi-agent control swarms, a well-abstracted subsystem should expose a minimal public interface contract. If a subsystem requires 50+ boundary states to interact with the global network, it signals a leak of internal implementation details (a distributed monolith) rather than a clean boundary abstraction.
-2. **Sub-Millisecond Global Boundary Solver Cost**: Restricting capturing states to $M \le 12$ guarantees that the reduced matrix $\mathbf{S}$ requires fewer than 1,800 scalar operations to invert or reduce at the root node. This ensures that the global boundary reduction phase executes in sub-millisecond time inside standard SQL relational engines, regardless of whether the internal sub-domain contained 1,000 or 1,000,000 eliminated internal nodes.
-3. **Hierarchical Tree Decomposition**: When modeling massive system topologies containing dozens or hundreds of critical variables, engineers should not create a single flat boundary matrix. Instead, systems should be decomposed hierarchically using nested elimination trees (nested dissection), where each node in the tree encapsulates its local sub-domain and presents $\le 12$ capturing states to its parent tier.
+### 2. Telemetry Micro-Batching & Engine Selection
+Buffer high-frequency telemetry into discrete windows $T_{\text{window}}$. Use pre-flight hygiene diagnostics to pick the execution path based on matrix density and dimension:
+* **In-SQLite (`sqlite_in_db`):** Sparse $N \le 60$ (`0.9–17.7 ms`) or dense $N \le 20$ (`1.2–4.2 ms`), or offline analytics.
+* **Hybrid Local Worker (`hybrid_local_lapack`):** Dense $N > 20$ or sparse $N > 60$ (`< 0.6 ms` at sparse $N = 100$ including SQLite read).
+
+### 3. Production Risks
+* **Floating-Point Precision (`float32` Risk):** Executing $2 \times 2$ Schur elimination in 32-bit `float32` (PostgreSQL `REAL`) degrades $N = 15$ accuracy from $\sim 10^{-15}$ to $> 10^{-6}$. `DOUBLE PRECISION` (`float64`) is mandatory.
+* **Subtractive Cancellation vs. Underflow:** `log-sum-exp` / `slogdet` protect downstream HMM/Viterbi Detectors against exponent underflow, **not** against subtractive cancellation in $ad - bc$. Pivot conditioning ($\kappa_F$) or subtraction-free GTH elimination is required for elimination stability.
+* **Boundary Drift:** Topology changes in live microservice meshes can introduce backdoor edges silently violating block-diagonal decoupling; automate the Boundary Drift Audit in CI/CD or pre-solve hooks.
+* **Closed-Loop Control Stability:** Applying `suggested_optimizations` back to the live system introduces feedback delays (especially with human-in-the-loop `PENDING_APPROVAL` queues). Closed-loop stability analysis ([Ariyur & Krstic 2003](https://flyingv.ucsd.edu/krstic/talks/Krstic-Vancouver.pdf)) is outside the scope of algebraic state reduction and must be validated separately per controller.
+
+---
+
+## 8. Architectural Glossary
+
+* **Capturing States ($X$):** Expert-defined observable boundary nodes isolating subdomains and forming the target state space ($M \times M$) for downstream Detectors.
+* **State Reduction:** Algebraically marginalizing internal states $Y$ into an equivalent $M \times M$ reduced operator $\mathbf{S}$ over Capturing States $X$.
+* **Schur Complement Pivot:** Block elimination step ($\mathbf{S} = \mathbf{A} - \mathbf{B}\mathbf{D}^{-1}\mathbf{C}$, or $\mathbf{I} - \mathbf{M}$ shifted for Markov/DAGs) isolating internal submatrix $\mathbf{D}$.
+* **Stochastic Complement:** Meyer's censored Markov chain $\mathbf{P}_X = \mathbf{A} + \mathbf{B}(\mathbf{I}-\mathbf{D})^{-1}\mathbf{C}$ preserving exact hitting/routing probabilities on $X$.
+* **Boundary Drift Audit:** Pre-flight SQL query verifying zero backdoor edges exist between parallel subdomains $Y_i$ and $Y_j$ outside Capturing States $X$.
+* **Measurement Constructor:** Transformation turning raw `telemetry_stream` (scalars → Ridge precision $\Theta$) or `transition_stream` (directed spans → stochastic $\mathbf{P}$) into a well-posed `system_matrix`.
+* **Detector:** Dynamic decoder (Viterbi, HMM Forward-Backward, RLS, GP-MPC) operating on the reduced $M \times M$ boundary operator to emit **Suggested Optimizations**.
+
+---
+
+## 9. Empirical Verification & Benchmark Matrix
+
+All results below were measured on file-backed SQLite (WAL mode, 3 repeats, deterministic seed `42`, full I/O and table cleanup included) against LAPACK (`numpy.linalg.solve`) in `DOUBLE PRECISION`:
+
+| Dataset | $N$ | $M$ | Non-Zeros | SQLite Med (ms) | SQLite p95 (ms) | DB-Read + LAPACK (ms) | Pure LAPACK (ms) | SQL / DB+LAP | Max Abs Error |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `sparse_spd_n10_m2` | 10 | 2 | 40 | 0.93 | 1.07 | 0.102 | 0.052 | 9.1× | `4.44e-16` |
+| `sparse_spd_n20_m4` | 20 | 4 | 102 | 1.75 | 1.75 | 0.122 | 0.040 | 14.4× | `1.73e-18` |
+| `sparse_spd_n40_m8` | 40 | 8 | 200 | 6.61 | 6.61 | 0.260 | 0.098 | 25.4× | `4.44e-16` |
+| `sparse_spd_n60_m12` | 60 | 12 | 348 | 17.66 | 17.69 | 0.402 | 0.146 | 43.9× | `4.44e-16` |
+| `sparse_spd_n100_m12` | 100 | 12 | 558 | 87.14 | 89.73 | 0.577 | 0.196 | 151.1× | `4.44e-16` |
+| `dense_spd_n10_m2` | 10 | 2 | 100 | 1.21 | 1.92 | 0.133 | 0.050 | 9.1× | `8.88e-16` |
+| `dense_spd_n20_m4` | 20 | 4 | 400 | 4.18 | 4.26 | 0.353 | 0.065 | 11.9× | `7.11e-15` |
+| `dense_spd_n40_m8` | 40 | 8 | 1600 | 24.04 | 24.34 | 1.242 | 0.136 | 19.4× | `1.60e-14` |
+| `dense_spd_n60_m12` | 60 | 12 | 3600 | 82.19 | 84.79 | 2.650 | 0.169 | 31.0× | `2.13e-14` |
+| `dense_spd_n100_m12` | 100 | 12 | 10000 | 363.04 | 363.19 | 7.608 | 0.239 | 47.7× | `7.11e-14` |
+| `markov_n20_m4` | 20 | 4 | 136 | 2.83 | 2.95 | 0.167 | 0.059 | 16.9× | `2.22e-16` |
+| `markov_n60_m12` | 60 | 12 | 974 | 61.50 | 62.30 | 0.792 | 0.153 | 77.7× | `3.61e-16` |
+
+**End-to-End Measurement Verification:**
+* **Gaussian Marginalization (`RidgePrecisionBuilder`):** 40 correlated samples × 8 nodes → SQLite Schur reduction matched $(\Sigma_{\text{ridge}}[X, X])^{-1}$ within `1e-10`.
+* **Markov Stochastic Complementation (`MarkovTransitionBuilder`):** Directed microservice span counts → SQLite Schur reduction (`MARKOV_ABSORBING`) matched Meyer's exact $\mathbf{P}_X$ within `1e-11`, preserving row sums $= 1$ and directed asymmetry.
+
+---
+
+## Appendix A: Architectural Design Guideline — The $\le 12$ Capturing State Guideline (`SHOULD`)
+
+> **The $\le 12$ Capturing State Guideline:** A well-bounded subsystem **SHOULD** expose no more than roughly a dozen ($\le 12$) Capturing States to parent tiers in the elimination tree.
+
+This is a **domain-modeling smell, not a hard mathematical limit**:
+1. **Domain Encapsulation Signal:** If a subsystem requires 50+ Capturing States to interact with the rest of the network, it usually signals *"you probably don't understand your domain boundary well enough yet"*—an unfactored distributed monolith leaking internal implementation states rather than a clean bounded context.
+2. **Root Gather Cost:** Keeping boundary size $M \le 12$ bounds the final root boundary operator at $\le 144$ entries, ensuring fast gather aggregation and lightweight downstream Detector inference.
+3. **Hierarchical Decomposition:** For genuinely large topologies, decompose hierarchically so each nested tier exposes a clean, minimal boundary to its parent rather than flattening all variables into one global separator.
 
 ---
 
 ## References
 
-1. **Abo Khamis, M., Ngo, H. Q., & Rudra, A.** (2016). *FAQ: Questions Asked Frequently*. ACM PODS / arXiv. Available: [https://arxiv.org/abs/1504.04044](https://arxiv.org/abs/1504.04044)
-2. **Ariyur, K. B., & Krstic, M.** (2003). *Real-Time Optimization by Extremum-Seeking Control*. Wiley-Interscience / UC San Diego. Available: [https://flyingv.ucsd.edu/krstic/talks/Krstic-Vancouver.pdf](https://flyingv.ucsd.edu/krstic/talks/Krstic-Vancouver.pdf)
-3. **Bartels, L., et al.** (2026). *Real-Time Online Learning for Model Predictive Control using Spatio-Temporal GP*. ICRA 2026 / arXiv. Available: [https://arxiv.org/abs/2603.17632](https://arxiv.org/abs/2603.17632)
-4. **Goodman, J.** (1999). *Semiring Parsing*. Computational Linguistics, ACL Anthology. Available: [https://aclanthology.org/J99-4004/](https://aclanthology.org/J99-4004/)
-5. **Green, T. J., Karvounarakis, G., & Tannen, V.** (2007). *Provenance Semirings*. ACM PODS. Available: [https://web.cs.ucdavis.edu/~green/papers/pods07.pdf](https://web.cs.ucdavis.edu/~green/papers/pods07.pdf)
-6. **Levitt, A.** (2021). *The Many Disguises of the Schur Complement*. Université Paris-Saclay. Available: [https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf](https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf)
-7. **Mitsubishi Electric Research Laboratories (MERL)** (2026). *Examples of Extremum Seeking Control in Industry*. IEEE CS Magazine / MERL TR2026-179. Available: [https://merl.com/publications/docs/TR2026-179.pdf](https://merl.com/publications/docs/TR2026-179.pdf)
-8. **Qiu, H., et al.** (2026). *Decentralized Online Convex Optimization with Unknown Feedback Delays*. AAAI 2026. Available: [https://ojs.aaai.org/index.php/AAAI/article/view/39688](https://ojs.aaai.org/index.php/AAAI/article/view/39688)
-9. **Shirani, M.** (2026). *Cross-Layer Bandwidth Estimation and Adaptation for Low-Latency Media using RLS*. Concordia University. Available: [https://spectrum.library.concordia.ca/id/eprint/997573/1/Shirani_MA_F2026.pdf](https://spectrum.library.concordia.ca/id/eprint/997573/1/Shirani_MA_F2026.pdf)
-10. **Tarjan, R. E.** (1981). *A Unified Approach to Path Problems*. Journal of the ACM. Available: [https://collaborate.princeton.edu/en/publications/a-unified-approach-to-path-problems](https://collaborate.princeton.edu/en/publications/a-unified-approach-to-path-problems)
+1. **Abo Khamis, M., Ngo, H. Q., & Rudra, A.** (2016). *FAQ: Questions Asked Frequently*. ACM PODS / arXiv. [https://arxiv.org/abs/1504.04044](https://arxiv.org/abs/1504.04044)
+2. **Ariyur, K. B., & Krstic, M.** (2003). *Real-Time Optimization by Extremum-Seeking Control*. Wiley-Interscience / UC San Diego. [https://flyingv.ucsd.edu/krstic/talks/Krstic-Vancouver.pdf](https://flyingv.ucsd.edu/krstic/talks/Krstic-Vancouver.pdf)
+3. **Dörfler, F., & Bullo, F.** (2013). *Kron Reduction of Graphs with Applications to Electrical Networks*. IEEE Trans. Circuits and Systems I / arXiv. [https://arxiv.org/abs/1102.2950](https://arxiv.org/abs/1102.2950)
+4. **Goodman, J.** (1999). *Semiring Parsing*. Computational Linguistics, ACL Anthology. [https://aclanthology.org/J99-4004/](https://aclanthology.org/J99-4004/)
+5. **Grassmann, W. K., Taksar, M. I., & Heyman, D. P.** (1985). *Regenerative Analysis and Steady State Distributions for Markov Chains*. Operations Research, 33(5), 1107–1116. [https://doi.org/10.1287/opre.33.5.1107](https://doi.org/10.1287/opre.33.5.1107)
+6. **Green, T. J., Karvounarakis, G., & Tannen, V.** (2007). *Provenance Semirings*. ACM PODS. [https://web.cs.ucdavis.edu/~green/papers/pods07.pdf](https://web.cs.ucdavis.edu/~green/papers/pods07.pdf)
+7. **Higham, N. J.** (2020). *What Is a Condition Number?* [https://nhigham.com/2020/03/19/what-is-a-condition-number/](https://nhigham.com/2020/03/19/what-is-a-condition-number/)
+8. **Higham, N. J.** (2021). *What Is the Determinant of a Matrix?* [https://nhigham.com/2021/06/22/what-is-the-determinant-of-a-matrix/](https://nhigham.com/2021/06/22/what-is-the-determinant-of-a-matrix/)
+9. **Ledoit, O., & Wolf, M.** (2004). *A well-conditioned estimator for large-dimensional covariance matrices*. Journal of Multivariate Analysis, 88(2), 365–411. [https://doi.org/10.1016/S0047-259X(03)00096-4](https://doi.org/10.1016/S0047-259X(03)00096-4)
+10. **Levitt, A.** (2021). *The Many Disguises of the Schur Complement*. Université Paris-Saclay. [https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf](https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf)
+11. **Meyer, C. D.** (1989). *Stochastic Complementation, Uncoupling Markov Chains, and the Theory of Nearly Reducible Systems*. SIAM Review, 31(2), 240–272. [https://doi.org/10.1137/1031050](https://doi.org/10.1137/1031050)
+12. **O'Cinneide, C. A.** (1993). *Entrywise perturbation theory and error analysis for Markov chains*. Numerische Mathematik, 65(1), 109–120. [https://doi.org/10.1007/BF01385743](https://doi.org/10.1007/BF01385743)
+13. **scikit-learn Documentation.** *Covariance estimation — Shrunk Covariance*. [https://scikit-learn.org/stable/modules/covariance.html#shrunk-covariance](https://scikit-learn.org/stable/modules/covariance.html#shrunk-covariance)
+14. **Tarjan, R. E.** (1981). *A Unified Approach to Path Problems*. Journal of the ACM. [https://collaborate.princeton.edu/en/publications/a-unified-approach-to-path-problems](https://collaborate.princeton.edu/en/publications/a-unified-approach-to-path-problems)
+15. **Wikipedia.** *Schur complement* (Gaussian marginalization identity). [https://en.wikipedia.org/wiki/Schur_complement](https://en.wikipedia.org/wiki/Schur_complement)
