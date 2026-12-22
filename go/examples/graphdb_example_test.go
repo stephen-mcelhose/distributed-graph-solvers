@@ -47,33 +47,7 @@ func Example_relateDBDependencyReduction() {
 		{"src": "path-to-regexp@0.1.7","dst": "GHSA-37ch-88jc-xwx2", "rel": "AFFECTED_BY"}
 	]`
 
-	var records []relateEdgeRecord
-	if err := json.Unmarshal([]byte(rawExportJSON), &records); err != nil {
-		panic(err)
-	}
-
-	// Thin seam adapter: assign deterministic NodeIDs to keys and emit unit edges.
-	nodeIDByKey := make(map[string]graph.NodeID)
-	nextID := graph.NodeID(1)
-	intern := func(key string) graph.NodeID {
-		if id, ok := nodeIDByKey[key]; ok {
-			return id
-		}
-		id := nextID
-		nextID++
-		nodeIDByKey[key] = id
-		return id
-	}
-
-	edges := make([]graph.Edge, 0, len(records))
-	for _, rec := range records {
-		edges = append(edges, graph.Edge{
-			SourceNode: intern(rec.Src),
-			TargetNode: intern(rec.Dst),
-			Weight:     1.0,
-		})
-	}
-
+	nodeIDByKey, edges := buildDependencyEdges(parseRelateExportJSON(rawExportJSON))
 	appID := nodeIDByKey["app@1.0.0"]
 	advisoryID := nodeIDByKey["GHSA-37ch-88jc-xwx2"]
 	capturing := graph.CapturingStates{appID, advisoryID}
@@ -114,4 +88,36 @@ func Example_relateDBDependencyReduction() {
 		exposurePaths, minHops, exposurePaths > 1)
 	// Output:
 	// app -> GHSA-37ch-88jc-xwx2: distinct_paths=2, min_hops=3 (patching 1 route insufficient=true)
+}
+
+func parseRelateExportJSON(raw string) []relateEdgeRecord {
+	var records []relateEdgeRecord
+	if err := json.Unmarshal([]byte(raw), &records); err != nil {
+		panic(err)
+	}
+	return records
+}
+
+func buildDependencyEdges(records []relateEdgeRecord) (map[string]graph.NodeID, []graph.Edge) {
+	nodeIDByKey := make(map[string]graph.NodeID)
+	nextID := graph.NodeID(1)
+	intern := func(key string) graph.NodeID {
+		if id, ok := nodeIDByKey[key]; ok {
+			return id
+		}
+		id := nextID
+		nextID++
+		nodeIDByKey[key] = id
+		return id
+	}
+
+	edges := make([]graph.Edge, 0, len(records))
+	for _, rec := range records {
+		edges = append(edges, graph.Edge{
+			SourceNode: intern(rec.Src),
+			TargetNode: intern(rec.Dst),
+			Weight:     1.0,
+		})
+	}
+	return nodeIDByKey, edges
 }
