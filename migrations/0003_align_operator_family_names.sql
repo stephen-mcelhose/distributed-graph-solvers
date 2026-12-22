@@ -1,7 +1,7 @@
 -- 0003_align_operator_family_names.sql
 -- Align SQL operator_kind / semiring_type CHECK constraints with canonical
 -- go/graph/types.go OperatorFamily strings:
---   'equilibrium_linear_schur', 'markov_absorbing', 'acyclic_dag_path'.
+--   'equilibrium_linear_schur', 'markov_absorbing', 'dag_path'.
 
 PRAGMA foreign_keys = OFF;
 
@@ -14,7 +14,7 @@ CREATE TABLE matrix_datasets_new (
         operator_kind IN (
             'equilibrium_linear_schur',
             'markov_absorbing',
-            'acyclic_dag_path',
+            'dag_path',
             'tropical_min_plus'
         )
     ),
@@ -32,7 +32,6 @@ SELECT
     storage_mode,
     CASE operator_kind
         WHEN 'linear_schur' THEN 'equilibrium_linear_schur'
-        WHEN 'dag_path' THEN 'acyclic_dag_path'
         ELSE operator_kind
     END,
     seed,
@@ -48,7 +47,7 @@ CREATE TABLE detector_decoders_new (
         semiring_type IN (
             'equilibrium_linear_schur',
             'markov_absorbing',
-            'acyclic_dag_path',
+            'dag_path',
             'tropical_min_plus',
             'probability',
             'boolean'
@@ -62,7 +61,6 @@ SELECT
     detector_id,
     CASE semiring_type
         WHEN 'linear_schur' THEN 'equilibrium_linear_schur'
-        WHEN 'dag_path' THEN 'acyclic_dag_path'
         ELSE semiring_type
     END,
     dataset_id

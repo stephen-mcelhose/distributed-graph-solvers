@@ -106,8 +106,8 @@ func TestTranslateOperatorKind(t *testing.T) {
 			wantFamily:   graph.OperatorFamilyMarkovTransition,
 		},
 		{
-			name:         "acyclic_dag_path maps to acyclic path",
-			operatorKind: "acyclic_dag_path",
+			name:         "dag_path maps to acyclic path",
+			operatorKind: "dag_path",
 			wantFamily:   graph.OperatorFamilyAcyclicPath,
 		},
 		{

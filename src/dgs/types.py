@@ -21,7 +21,7 @@ class StorageMode(StrEnum):
 class OperatorKind(StrEnum):
     LINEAR_SCHUR = "equilibrium_linear_schur"
     MARKOV_ABSORBING = "markov_absorbing"
-    DAG_PATH = "acyclic_dag_path"
+    DAG_PATH = "dag_path"
     TROPICAL_MIN_PLUS = "tropical_min_plus"
 
 
