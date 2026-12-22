@@ -351,6 +351,10 @@ func projectOntoCapturingStates(
 	return projected
 }
 
+func isAbsentEdge(weight float64, family graph.OperatorFamily) bool {
+	return weight == 0.0 && family != graph.OperatorFamilyTropicalMinPlus
+}
+
 func auditSubdomainBoundaries(systemGraph graph.SystemGraph) ([]graph.BackdoorEdge, error) {
 	partition, err := partitionIntoCapturingAndInternalNodes(systemGraph)
 	if err != nil {
@@ -370,7 +374,7 @@ func auditSubdomainBoundaries(systemGraph graph.SystemGraph) ([]graph.BackdoorEd
 
 	var backdoors []graph.BackdoorEdge
 	for _, edge := range systemGraph.Edges {
-		if edge.Weight == 0.0 {
+		if isAbsentEdge(edge.Weight, systemGraph.OperatorFamily) {
 			continue
 		}
 		_, srcIsCap := capturingSet[edge.SourceNode]

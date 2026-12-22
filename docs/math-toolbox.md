@@ -60,11 +60,16 @@ The paper's core bet is **problem-space reduction before inference**:
 
 ---
 
-### Trick T-04 — Semiring $2 \times 2$ Kleene-Star Closure (`C-07`)
+### Trick T-04 — Semiring $2 \times 2$ Kleene-Star Closure (`C-07`, Experimental)
+- **Status:** Implemented (**Experimental**) in Go (`go/reducer/tropical.go`) and Python (`reference_tropical_min_plus` in `src/dgs/solvers/operators.py`), verified via `make integration-check` and `rapid` Floyd–Warshall parity properties.
 - **Naive baseline:** Real-field subtraction `-` and division `/`.
 - **Why it may fail:** Tropical min-plus ($\oplus = \min, \otimes = +$), Boolean, and Max-Min semirings have no additive or multiplicative inverses.
-- **Reserve formula:** Replace $2 \times 2$ scalar inverse with $2 \times 2$ Kleene star $\mathbf{D}^*$ (closed-form scalar min/cycle rules for $2 \times 2$, plus negative-cycle check for tropical) while keeping the identical 2-way relational `JOIN` + `GROUP BY` skeleton.
-- **Activation trigger:** Needed only when implementing Viterbi / shortest-path or reachability detectors on top of the SQL engine.
+- **Formula:** Replace $2 \times 2$ scalar inverse with $2 \times 2$ Kleene star $\mathbf{D}^*$ (closed-form $\mathbf{D}^* = \begin{pmatrix} 0 & p_{01} \\ p_{10} & 0 \end{pmatrix}$ when $p_{00} \ge 0$, $p_{11} \ge 0$, and $p_{01} + p_{10} \ge 0$, rejecting negative cycles with `*NegativeCycleError`). Missing edges are $+\infty$; `0.0` is a real zero-cost edge. Subdomains gather via element-wise $\mathbf{S} = \min(\mathbf{A}, \mathbf{V}_1, \dots, \mathbf{V}_K)$.
+- **Losslessness boundary:** Exact (lossless) for minimum path cost on $X \times X$ over all $Y$-internal paths; lossy on internal argmax path reconstruction (requires backpointers).
+- **Primary references:**
+  - Lehmann, D. J. (1977). *Algebraic structures for transitive closure*. Theoretical Computer Science, 4(1), 59–76. https://doi.org/10.1016/0304-3975(77)90056-1
+  - Tarjan, R. E. (1981). *A unified approach to path problems*. Journal of the ACM, 28(3), 577–593. https://doi.org/10.1145/322261.322272
+  - Mohri, M. (2002). *Semiring frameworks and algorithms for shortest-distance problems*. Journal of Automata, Languages and Combinatorics, 7(3), 321–350.
 
 ---
 

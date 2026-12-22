@@ -111,9 +111,9 @@ func TestTranslateOperatorKind(t *testing.T) {
 			wantFamily:   graph.OperatorFamilyAcyclicPath,
 		},
 		{
-			name:         "tropical_min_plus is rejected as non-field semiring",
+			name:         "tropical_min_plus maps to experimental tropical min-plus",
 			operatorKind: "tropical_min_plus",
-			wantErr:      true,
+			wantFamily:   graph.OperatorFamilyTropicalMinPlus,
 		},
 		{
 			name:         "unknown operator kind returns error",
@@ -375,7 +375,7 @@ func TestRepository_LoadSystemGraph(t *testing.T) {
 			wantErr:   true,
 		},
 		{
-			name: "MUST error when operator kind is unsupported",
+			name: "MUST load experimental tropical_min_plus dataset",
 			setup: func(t *testing.T, database *sql.DB) {
 				seedDataset(
 					t, database,
@@ -385,7 +385,12 @@ func TestRepository_LoadSystemGraph(t *testing.T) {
 				)
 			},
 			datasetID: "tropical_1",
-			wantErr:   true,
+			wantGraph: graph.SystemGraph{
+				DatasetID:       "tropical_1",
+				OperatorFamily:  graph.OperatorFamilyTropicalMinPlus,
+				CapturingStates: graph.CapturingStates{1},
+				Edges:           []graph.Edge{{SourceNode: 1, TargetNode: 1, Weight: 1.0}},
+			},
 		},
 		{
 			name: "MUST error when dataset has no capturing states",

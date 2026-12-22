@@ -171,6 +171,37 @@ def generate_markov_chain_dataset(
     )
 
 
+def generate_tropical_dataset(
+    dataset_id: DatasetID,
+    num_nodes: int,
+    capturing_states: tuple[NodeID, ...],
+    seed: int = 42,
+) -> SystemMatrixSpec:
+    """Generate a non-negative sparse shortest-path graph (including a 0.0-cost edge)."""
+    rng = np.random.default_rng(seed)
+    all_nodes = tuple(range(1, num_nodes + 1))
+    entries: list[EdgeEntry] = []
+
+    for i in range(num_nodes):
+        # Forward chain guarantees multi-hop reachability across internal nodes
+        if i + 1 < num_nodes:
+            weight = 0.0 if i == num_nodes // 2 else float(rng.uniform(0.5, 5.0))
+            entries.append(EdgeEntry(all_nodes[i], all_nodes[i + 1], weight))
+        for j in range(num_nodes):
+            if i != j and j != i + 1 and rng.random() < 0.2:
+                entries.append(EdgeEntry(all_nodes[i], all_nodes[j], float(rng.uniform(0.5, 10.0))))
+
+    return SystemMatrixSpec(
+        dataset_id=dataset_id,
+        all_nodes=all_nodes,
+        capturing_states=capturing_states,
+        entries=tuple(entries),
+        storage_mode=StorageMode.SPARSE,
+        operator_kind=OperatorKind.TROPICAL_MIN_PLUS,
+        seed=seed,
+    )
+
+
 def generate_telemetry_events(
     stream_id: str,
     num_nodes: int,

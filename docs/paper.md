@@ -243,6 +243,26 @@ Every mathematical technique in this solver corresponds to a concrete domain-mod
 | **Ridge Shrinkage ($\lambda > 0$) & Time-Bucket Alignment** | Short windows ($n_{\text{samples}} \lesssim N$) produce singular $\hat{\Sigma}$; async arrivals yield empty rows. | Size $T_{\text{window}}$ so $n_{\text{samples}} > N$ where possible, bin async timestamps before pivoting, and run pre-flight hygiene diagnostics (`diagnose_telemetry_window`) to select $\lambda > 0$ and the execution engine (`sqlite_in_db` vs. `hybrid_local_lapack`). |
 | **GTH Subtraction-Free Elimination** (Reserve, $1\times 1$ scalar) | Sticky Markov states ($p_{kk} \approx 1$, e.g., fast polling loops) lose relative precision in $1 - p_{kk}$. | Choose sampling cadences that avoid 99.9999% self-loops, or activate $1\times 1$ Grassmann–Taksar–Heyman elimination ($1 - p_{kk} = \sum_{j \neq k} p_{kj}$, [Grassmann et al. 1985](https://doi.org/10.1287/opre.33.5.1107); [O'Cinneide 1993](https://doi.org/10.1007/BF01385743)). Requires strictly row-stochastic $\mathbf{P}$ (add an explicit absorbing `DROP` state if chains are leaky, otherwise $1 - p_{kk} = \sum_{j \neq k} p_{kj} + \ell_k$). |
 
+### 6.1 Choosing the Right Operator Family & Sojourn Model
+
+State reduction is **lossless on the Capturing-State boundary $X \times X$** for the declared algebra, and **intentionally lossy on internal node trajectories inside $Y$**. Put a node in $X$ if you ever need to name it in an alert, audit log, or root-cause report; put a node in $Y$ only when you care about its net effect between milestones.
+
+| If Your Downstream Decision Needs... | Choose | Losslessness & Caveats |
+| :--- | :--- | :--- |
+| **Conditional dependence / equilibrium coupling** across continuous sensors | `equilibrium_linear_schur` | Lossless marginal precision $\Theta_X$ on $X \times X$ (requires SPD precision $\Theta$, not raw covariance $\Sigma$). |
+| **Total probability across all paths** (including suboptimal retries/fallbacks) | `markov_absorbing` | Lossless first-return probability $\mathbf{P}_X$ on $X \times X$ ([Meyer 1989](https://doi.org/10.1137/1031050)); lossy on internal path sequence inside $Y$. |
+| **Sum of weighted paths** on an acyclic workflow | `dag_path` | Lossless path-weight sum on $X \times X$; every pivot of $\mathbf{I} - \mathbf{D}$ has $\det = 1$ for any choice of $X$. |
+| **Cheapest / fastest / best single-path cost** (SLA budgets, coarse Viterbi over $X$) | `tropical_min_plus` *(Experimental)* | Lossless minimum cost on $X \times X$ over $Y$-internal paths ([Lehmann 1977](https://doi.org/10.1016/0304-3975(77)90056-1); [Tarjan 1981](https://doi.org/10.1145/322261.322272)), provided $Y$ has no negative-weight cycles; **lossy on which internal nodes in $Y$ achieved the minimum** (no backpointers). `0.0` is a real zero-cost edge; missing edges are $+\infty$. |
+| **Exact internal step-by-step path** (*which* internal node in $Y$ won) | **Do not eliminate those nodes** (or two-stage drill-down) | Run continuous reduction on $X \times X$, then run local shortest-path with backpointers only inside the single subdomain $Y_k$ whose boundary cost spikes. |
+
+When your system cares about **sojourn / dwell times**, match the duration question to the right solver rather than forcing everything into one family:
+
+| Sojourn Question | Right Model |
+| :--- | :--- |
+| **Average (expected) dwell time** across random retries/loops ($\mathbb{E}[\text{time}]$) | **`markov_absorbing`** (+ companion reward vector reduction) |
+| **Best-case (minimum) or worst-case (critical-path) duration** | **`tropical_min_plus`** *(Experimental)* — edge weights are durations directly (or `(max, +)` on DAGs) |
+| **Full duration distribution** (*"normal is `60 ± 10 min`, so `240 min` is a 99.8% stall"*) | **Upstream semi-Markov / HSMM** (or unroll duration buckets into states) — static reduction captures a single summary number (mean or min/max), not variance or tail shape. |
+
 ---
 
 ## 7. Operational Guardrails & Risks

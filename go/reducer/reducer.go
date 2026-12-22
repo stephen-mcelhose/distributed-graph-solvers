@@ -76,6 +76,9 @@ func (r *StateReducer) ReduceToCapturingStates(
 	if err := validateFiniteEdges(systemGraph.Edges); err != nil {
 		return graph.BoundaryOperator{}, err
 	}
+	if systemGraph.OperatorFamily == graph.OperatorFamilyTropicalMinPlus {
+		return reduceTropicalToCapturingStates(ctx, systemGraph)
+	}
 
 	partition, err := partitionIntoCapturingAndInternalNodes(systemGraph)
 	if err != nil {
@@ -132,6 +135,9 @@ func (r *StateReducer) ReduceAcrossSubdomains(
 	}
 	if len(backdoorEdges) > 0 {
 		return graph.BoundaryOperator{}, &BackdoorEdgesError{Edges: backdoorEdges}
+	}
+	if systemGraph.OperatorFamily == graph.OperatorFamilyTropicalMinPlus {
+		return reduceTropicalAcrossSubdomains(ctx, systemGraph)
 	}
 
 	useFundamentalForm := isMarkovOrDirectedAcyclicGraph(systemGraph.OperatorFamily)
