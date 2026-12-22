@@ -2,8 +2,10 @@ package sqliteadapter
 
 import (
 	"database/sql"
+	"io/fs"
 	"math"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -22,11 +24,22 @@ func openMigratedMemoryDB(t *testing.T) *sql.DB {
 		_ = database.Close()
 	})
 
-	schemaSQL, err := os.ReadFile("../../../migrations/0001_system_matrix.sql")
+	migrationsFS := os.DirFS("../../../migrations")
+	entries, err := fs.ReadDir(migrationsFS, ".")
 	require.NoError(t, err)
 
-	_, err = database.ExecContext(t.Context(), string(schemaSQL))
-	require.NoError(t, err)
+	applied := 0
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".sql") {
+			continue
+		}
+		schemaSQL, readErr := fs.ReadFile(migrationsFS, entry.Name())
+		require.NoError(t, readErr)
+		_, execErr := database.ExecContext(t.Context(), string(schemaSQL))
+		require.NoError(t, execErr)
+		applied++
+	}
+	require.Positive(t, applied)
 	return database
 }
 
@@ -83,8 +96,8 @@ func TestTranslateOperatorKind(t *testing.T) {
 
 	testCases := []testCase{
 		{
-			name:         "linear_schur maps to equilibrium",
-			operatorKind: "linear_schur",
+			name:         "equilibrium_linear_schur maps to equilibrium",
+			operatorKind: "equilibrium_linear_schur",
 			wantFamily:   graph.OperatorFamilyEquilibrium,
 		},
 		{
@@ -93,8 +106,8 @@ func TestTranslateOperatorKind(t *testing.T) {
 			wantFamily:   graph.OperatorFamilyMarkovTransition,
 		},
 		{
-			name:         "dag_path maps to acyclic path",
-			operatorKind: "dag_path",
+			name:         "acyclic_dag_path maps to acyclic path",
+			operatorKind: "acyclic_dag_path",
 			wantFamily:   graph.OperatorFamilyAcyclicPath,
 		},
 		{
@@ -379,7 +392,7 @@ func TestRepository_LoadSystemGraph(t *testing.T) {
 			setup: func(t *testing.T, database *sql.DB) {
 				seedDataset(
 					t, database,
-					"no_cap", "missing cap", 2, "sparse", "linear_schur",
+					"no_cap", "missing cap", 2, "sparse", "equilibrium_linear_schur",
 					nil,
 					[]graph.Edge{{SourceNode: 1, TargetNode: 1, Weight: 2.0}},
 				)
@@ -392,7 +405,7 @@ func TestRepository_LoadSystemGraph(t *testing.T) {
 			setup: func(t *testing.T, database *sql.DB) {
 				seedDataset(
 					t, database,
-					"inf_cell", "non-finite", 2, "sparse", "linear_schur",
+					"inf_cell", "non-finite", 2, "sparse", "equilibrium_linear_schur",
 					[]graph.NodeID{1},
 					nil,
 				)
@@ -411,7 +424,7 @@ func TestRepository_LoadSystemGraph(t *testing.T) {
 			setup: func(t *testing.T, database *sql.DB) {
 				seedDataset(
 					t, database,
-					"reordered_cap", "reordered", 5, "sparse", "linear_schur",
+					"reordered_cap", "reordered", 5, "sparse", "equilibrium_linear_schur",
 					[]graph.NodeID{5, 1, 3},
 					[]graph.Edge{
 						{SourceNode: 3, TargetNode: 5, Weight: -0.5},
@@ -469,13 +482,13 @@ func TestRepository_ListDatasets(t *testing.T) {
 		database := openMigratedMemoryDB(t)
 		seedDataset(
 			t, database,
-			"sparse_n20", "sparse 20", 20, "sparse", "linear_schur",
+			"sparse_n20", "sparse 20", 20, "sparse", "equilibrium_linear_schur",
 			[]graph.NodeID{1, 2, 3, 4},
 			[]graph.Edge{{SourceNode: 1, TargetNode: 1, Weight: 2.0}},
 		)
 		seedDataset(
 			t, database,
-			"dense_n10", "dense 10", 10, "dense", "linear_schur",
+			"dense_n10", "dense 10", 10, "dense", "equilibrium_linear_schur",
 			[]graph.NodeID{1, 2},
 			[]graph.Edge{
 				{SourceNode: 1, TargetNode: 1, Weight: 2.0},
@@ -530,7 +543,7 @@ func TestRepository_RecordReductionRun(t *testing.T) {
 	database := openMigratedMemoryDB(t)
 	seedDataset(
 		t, database,
-		"ds_run", "run test", 4, "sparse", "linear_schur",
+		"ds_run", "run test", 4, "sparse", "equilibrium_linear_schur",
 		[]graph.NodeID{1, 2},
 		[]graph.Edge{{SourceNode: 1, TargetNode: 1, Weight: 4.0}},
 	)
@@ -578,7 +591,7 @@ func TestRepository_EndToEndWithStateReducer(t *testing.T) {
 	//   S = A - B * D^-1 * C = [[3.5, -0.5], [-0.5, 3.5]]
 	seedDataset(
 		t, database,
-		"sparse_fillin_4", "sparse fill-in", 4, "sparse", "linear_schur",
+		"sparse_fillin_4", "sparse fill-in", 4, "sparse", "equilibrium_linear_schur",
 		[]graph.NodeID{2, 1},
 		[]graph.Edge{
 			{SourceNode: 1, TargetNode: 1, Weight: 4.0},
