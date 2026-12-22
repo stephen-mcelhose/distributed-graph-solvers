@@ -341,6 +341,10 @@ func projectOntoCapturingStates(
 
 func edgeCarriesNoCoupling(edge graph.Edge, family graph.OperatorFamily) bool {
 	switch family {
+	case graph.OperatorFamilyEquilibrium,
+		graph.OperatorFamilyMarkovTransition,
+		graph.OperatorFamilyAcyclicPath:
+		return edge.Weight == 0.0
 	case graph.OperatorFamilyTropicalMinPlus:
 		return math.IsInf(edge.Weight, 1)
 	default:
