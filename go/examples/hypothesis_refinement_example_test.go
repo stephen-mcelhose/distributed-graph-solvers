@@ -10,153 +10,148 @@ import (
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
 )
 
-// arborHypothesisEvent mirrors a node record from an Arbor hypothesis-tree
-// refinement run (events.jsonl, BrowseComp case study, https://ruc-nlpir.github.io/Arbor/):
-// forward refinement from parent + backpropagated score/evidence/verdict to ancestors.
-type arborHypothesisEvent struct {
-	NodeID   string  `json:"node_id"`
-	ParentID string  `json:"parent_id"`
-	Branch   string  `json:"branch"`
-	Score    float64 `json:"score"`
-	Status   string  `json:"status"` // "explored", "pruned", "merged"
-	Insight  string  `json:"insight"`
+// arborTransitionLog mirrors empirical search-trajectory transitions recorded in
+// an Arbor hypothesis-tree refinement run (events.jsonl, BrowseComp case study,
+// https://ruc-nlpir.github.io/Arbor/): forward child selections, revisions back
+// to sibling/parent ideas after feedback, and terminal MERGED / PRUNED verdicts.
+type arborTransitionLog struct {
+	Branch string  `json:"branch"`
+	From   string  `json:"from"`
+	To     string  `json:"to"`
+	Visits float64 `json:"visits"`
 }
 
 // Example_arborHypothesisBackpropReduction demonstrates the seam from Arbor
-// hypothesis-tree refinement logs (with evidence backpropagation from successful
-// leaves back to anchor hypotheses) into equilibrium_linear_schur +
+// hypothesis-tree search & backpropagation trajectories into markov_absorbing +
 // StateReducer.ReduceAcrossSubdomains.
 //
-// Why this is NOT a tree:
-//   - Forward refinement expands ROOT -> branch nodes -> leaf experiments, while
-//     successful leaves ("merged" / positive-gain "explored") backpropagate
-//     evidence upward to the shared frontier, forming bidirectional couplings.
+// Why X vs Y (parallel research branches):
+//   - Capturing States X = {branch_rebuttal, branch_judge, MERGED, PRUNED}:
+//     the branch roots we allocate compute budget to, plus terminal outcomes.
+//   - Internal Subdomains Y_1 = branch_rebuttal, Y_2 = branch_judge: intermediate
+//     experiments & revision loops collapsed in parallel with zero cross-branch edges.
 //
-// Why X vs Y (parallel subdomains):
-//   - Capturing States X = {ROOT, MERGED_FRONTIER}: the baseline and winning
-//     merged frontier that all research branches attach to.
-//   - Internal Subdomains Y_1 = branch_rebuttal, Y_2 = branch_judge: independent
-//     parallel research branches with zero cross-branch backdoor edges.
-//
-// OperatorFamily = equilibrium_linear_schur (SPD screened Laplacian L + eps*I):
-//   - ReduceAcrossSubdomains eliminates both branches in parallel and returns
-//     the exact effective coupling (-S[ROOT, MERGED_FRONTIER]) summarizing how
-//     strongly backpropagated branch evidence supports moving from ROOT to frontier.
+// Actionable research decision:
+//   - Exact absorption probabilities P(MERGED | branch_k) directly compare each
+//     research branch's empirical yield so the coordinator allocates the next
+//     exploration budget to the higher-yield branch.
 func Example_arborHypothesisBackpropReduction() {
-	// Adapted from Arbor's BrowseComp case study (baseline ROOT = 50.0%):
-	const rawEventsJSONL = `
-{"node_id":"2",  "parent_id":"ROOT","branch":"branch_rebuttal","score":52.5,"status":"explored","insight":"devil's-advocate rebuttal improves precision"}
-{"node_id":"1",  "parent_id":"ROOT","branch":"branch_rebuttal","score":42.5,"status":"pruned",  "insight":"constraint table hurts recall"}
-{"node_id":"5",  "parent_id":"ROOT","branch":"branch_judge",   "score":55.0,"status":"explored","insight":"4 trajectories + selecting judge beats baseline"}
-{"node_id":"5.1","parent_id":"5",   "branch":"branch_judge",   "score":47.5,"status":"pruned",  "insight":"persona styling adds noise"}
-{"node_id":"5.2","parent_id":"5",   "branch":"branch_judge",   "score":57.5,"status":"explored","insight":"8-call judge search budget lifts accuracy"}
-{"node_id":"5.4","parent_id":"5",   "branch":"branch_judge",   "score":62.5,"status":"merged",  "insight":"20-step judge search beyond candidate set wins"}
+	// Empirical trajectory counts from two parallel Arbor research branches
+	// (including revise/backpropagate transitions from explored children back to
+	// parent hypotheses when insights suggest a deeper follow-up experiment):
+	const rawTrajectoryJSONL = `
+{"branch":"branch_rebuttal","from":"branch_rebuttal","to":"1_table",       "visits":2}
+{"branch":"branch_rebuttal","from":"branch_rebuttal","to":"2_rebuttal",    "visits":2}
+{"branch":"branch_rebuttal","from":"1_table",        "to":"PRUNED",        "visits":2}
+{"branch":"branch_rebuttal","from":"2_rebuttal",     "to":"MERGED",        "visits":1}
+{"branch":"branch_rebuttal","from":"2_rebuttal",     "to":"PRUNED",        "visits":1}
+{"branch":"branch_judge",   "from":"branch_judge",   "to":"5_four_traj",   "visits":4}
+{"branch":"branch_judge",   "from":"5_four_traj",    "to":"5.1_persona",   "visits":1}
+{"branch":"branch_judge",   "from":"5_four_traj",    "to":"5.2_judge_8",   "visits":1}
+{"branch":"branch_judge",   "from":"5_four_traj",    "to":"5.4_judge_20",  "visits":2}
+{"branch":"branch_judge",   "from":"5.1_persona",    "to":"PRUNED",        "visits":1}
+{"branch":"branch_judge",   "from":"5.2_judge_8",    "to":"5_four_traj",   "visits":1}
+{"branch":"branch_judge",   "from":"5.4_judge_20",   "to":"MERGED",        "visits":2}
 `
 
-	events := parseArborEventsJSONL(rawEventsJSONL)
-	systemGraph, rootID, frontierID := buildBackpropEquilibriumGraph(events)
+	systemGraph, ids := buildArborMarkovGraph(parseArborTrajectoryJSONL(rawTrajectoryJSONL))
 
 	stateReducer, err := reducer.NewStateReducer(reducer.DefaultConditioningPolicy())
 	if err != nil {
 		panic(err)
 	}
 
-	// Parallel subdomain scatter-gather across branch_rebuttal and branch_judge.
+	// Parallel subdomain elimination across branch_rebuttal and branch_judge.
 	boundary, err := stateReducer.ReduceAcrossSubdomains(context.Background(), systemGraph)
 	if err != nil {
 		panic(err)
 	}
 
-	// Off-diagonal of a reduced Laplacian Schur complement is negative; its
-	// negation is the effective conductance coupling ROOT <-> MERGED_FRONTIER.
-	offDiag, _ := boundary.At(rootID, frontierID)
-	effectiveCoupling := -offDiag
+	pRebuttalMerge, _ := boundary.At(ids["branch_rebuttal"], ids["MERGED"])
+	pJudgeMerge, _ := boundary.At(ids["branch_judge"], ids["MERGED"])
 
-	fmt.Printf("ROOT <-> MERGED_FRONTIER effective backprop coupling = %.4f (parallel_passes=%d)\n",
-		effectiveCoupling, boundary.EliminationPasses)
+	winner := "branch_rebuttal"
+	if pJudgeMerge > pRebuttalMerge {
+		winner = "branch_judge"
+	}
+	fmt.Printf("P(MERGED|branch_rebuttal)=%.2f P(MERGED|branch_judge)=%.2f -> allocate_next_budget=%s\n",
+		pRebuttalMerge, pJudgeMerge, winner)
 	// Output:
-	// ROOT <-> MERGED_FRONTIER effective backprop coupling = 0.5118 (parallel_passes=3)
+	// P(MERGED|branch_rebuttal)=0.25 P(MERGED|branch_judge)=0.67 -> allocate_next_budget=branch_judge
 }
 
-func parseArborEventsJSONL(raw string) []arborHypothesisEvent {
-	var events []arborHypothesisEvent
+func parseArborTrajectoryJSONL(raw string) []arborTransitionLog {
+	var logs []arborTransitionLog
 	for line := range strings.SplitSeq(strings.TrimSpace(raw), "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
-		var ev arborHypothesisEvent
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
+		var entry arborTransitionLog
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
 			panic(err)
 		}
-		events = append(events, ev)
+		logs = append(logs, entry)
 	}
-	return events
+	return logs
 }
 
-// buildBackpropEquilibriumGraph maps Arbor forward-refinement and upward-evidence
-// backpropagation records into an SPD screened Laplacian (L + eps*I) with
-// vertex-separated branch subdomains.
-func buildBackpropEquilibriumGraph(
-	events []arborHypothesisEvent,
-) (graph.SystemGraph, graph.NodeID, graph.NodeID) {
-	const (
-		rootID     graph.NodeID = 1
-		frontierID graph.NodeID = 2
-		ridgeEps                = 0.05
-	)
-
-	nodeIDByName := map[string]graph.NodeID{
-		"ROOT":            rootID,
-		"MERGED_FRONTIER": frontierID,
+func buildArborMarkovGraph(logs []arborTransitionLog) (graph.SystemGraph, map[string]graph.NodeID) {
+	ids := map[string]graph.NodeID{
+		"branch_rebuttal": 1,
+		"branch_judge":    2,
+		"MERGED":          3,
+		"PRUNED":          4,
 	}
-	subdomains := make(map[graph.NodeID]graph.SubdomainID, len(events))
-	for i, ev := range events {
-		id := graph.NodeID(10 + i)
-		nodeIDByName[ev.NodeID] = id
-		subdomains[id] = graph.SubdomainID(ev.Branch)
+	capturing := graph.CapturingStates{1, 2, 3, 4}
+	capturingSet := map[string]bool{
+		"branch_rebuttal": true,
+		"branch_judge":    true,
+		"MERGED":          true,
+		"PRUNED":          true,
 	}
 
-	// Accumulate symmetric conductances w_ij > 0 into screened Laplacian L + eps*I.
-	diag := map[graph.NodeID]float64{
-		rootID:     ridgeEps,
-		frontierID: ridgeEps,
-	}
-	var edges []graph.Edge
-	addCoupling := func(u, v graph.NodeID, weight float64) {
-		edges = append(edges,
-			graph.Edge{SourceNode: u, TargetNode: v, Weight: -weight},
-			graph.Edge{SourceNode: v, TargetNode: u, Weight: -weight},
-		)
-		diag[u] += weight
-		diag[v] += weight
-	}
-
-	for _, ev := range events {
-		childID := nodeIDByName[ev.NodeID]
-		parentID := nodeIDByName[ev.ParentID]
-		diag[childID] += ridgeEps
-
-		// Bidirectional refinement coupling between parent and child hypothesis.
-		conductance := max(0.05, ev.Score/100.0)
-		addCoupling(parentID, childID, conductance)
-
-		// Winning / positive-gain leaves backpropagate evidence to MERGED_FRONTIER.
-		if ev.Status == "merged" || (ev.Status == "explored" && ev.Score > 50.0) {
-			gainWeight := (ev.Score - 50.0) / 10.0
-			addCoupling(childID, frontierID, gainWeight)
+	nextID := graph.NodeID(10)
+	subdomains := make(map[graph.NodeID]graph.SubdomainID)
+	intern := func(name, branch string) graph.NodeID {
+		if id, ok := ids[name]; ok {
+			return id
 		}
+		id := nextID
+		nextID++
+		ids[name] = id
+		if !capturingSet[name] {
+			subdomains[id] = graph.SubdomainID(branch)
+		}
+		return id
 	}
 
-	for nodeID, d := range diag {
-		edges = append(edges, graph.Edge{SourceNode: nodeID, TargetNode: nodeID, Weight: d})
+	rowTotals := make(map[graph.NodeID]float64)
+	type weightedEdge struct {
+		src, dst graph.NodeID
+		visits   float64
+	}
+	rawEdges := make([]weightedEdge, 0, len(logs))
+	for _, entry := range logs {
+		srcID := intern(entry.From, entry.Branch)
+		dstID := intern(entry.To, entry.Branch)
+		rowTotals[srcID] += entry.Visits
+		rawEdges = append(rawEdges, weightedEdge{src: srcID, dst: dstID, visits: entry.Visits})
 	}
 
-	systemGraph := graph.SystemGraph{
-		DatasetID:       "arbor_browsecomp_backprop",
-		OperatorFamily:  graph.OperatorFamilyEquilibrium,
-		CapturingStates: graph.CapturingStates{rootID, frontierID},
+	edges := make([]graph.Edge, 0, len(rawEdges))
+	for _, edge := range rawEdges {
+		edges = append(edges, graph.Edge{
+			SourceNode: edge.src,
+			TargetNode: edge.dst,
+			Weight:     edge.visits / rowTotals[edge.src],
+		})
+	}
+
+	return graph.SystemGraph{
+		DatasetID:       "arbor_browsecomp_markov",
+		OperatorFamily:  graph.OperatorFamilyMarkovTransition,
+		CapturingStates: capturing,
 		Subdomains:      subdomains,
 		Edges:           edges,
-	}
-	return systemGraph, rootID, frontierID
+	}, ids
 }
