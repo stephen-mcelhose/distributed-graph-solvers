@@ -143,13 +143,11 @@ func readDatasetHeader(
 }
 
 func translateOperatorKind(operatorKind string) (graph.OperatorFamily, error) {
-	switch operatorKind {
-	case "linear_schur":
-		return graph.OperatorFamilyEquilibrium, nil
-	case "markov_absorbing":
-		return graph.OperatorFamilyMarkovTransition, nil
-	case "dag_path":
-		return graph.OperatorFamilyAcyclicPath, nil
+	switch graph.OperatorFamily(operatorKind) {
+	case graph.OperatorFamilyEquilibrium,
+		graph.OperatorFamilyMarkovTransition,
+		graph.OperatorFamilyAcyclicPath:
+		return graph.OperatorFamily(operatorKind), nil
 	case "tropical_min_plus":
 		return "", errors.New("operator kind \"tropical_min_plus\" requires Kleene-star closure, not field-division Schur reduction")
 	default:

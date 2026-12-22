@@ -23,7 +23,7 @@ const (
 
 	// OperatorFamilyAcyclicPath applies to directed acyclic graph path weights
 	// via the (I - M) shift.
-	OperatorFamilyAcyclicPath OperatorFamily = "acyclic_dag_path"
+	OperatorFamilyAcyclicPath OperatorFamily = "dag_path"
 )
 
 // IsValid reports whether f is one of the declared algebraic operator families.

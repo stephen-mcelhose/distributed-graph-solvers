@@ -199,7 +199,7 @@ CREATE TABLE transition_stream (
 -- 2. Registered Detector Decoders & Calibration Queue
 CREATE TABLE detector_decoders (
     detector_id TEXT PRIMARY KEY,
-    operator_kind TEXT NOT NULL, -- 'linear_schur', 'markov_absorbing', 'dag_path', 'tropical_min_plus'
+    operator_kind TEXT NOT NULL, -- 'equilibrium_linear_schur', 'markov_absorbing', 'dag_path', 'tropical_min_plus'
     dataset_id TEXT
 );
 

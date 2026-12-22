@@ -3,7 +3,7 @@
 UV ?= uv
 DB_PATH ?= data/dgs.db
 
-.PHONY: help sync test test-unit test-claims lint fmt fmt-check prose-check check \
+.PHONY: help sync test test-unit test-claims lint fmt fmt-check prose-check integration-check check \
 	go-fmt go-fmt-check go-fix go-vet go-lint go-test go-doc go-check go-bench \
 	migrate db-reset seed bench clean
 
@@ -34,7 +34,14 @@ fmt-check: ## Check Python formatting without modifying files
 prose-check: ## Verify clickable Domain Prose Read-Aloud file#L<line> anchors
 	$(UV) run python scripts/check_read_alouds.py
 
-check: lint fmt-check prose-check test go-check ## Run Python + prose + Go lint, format check, and tests
+integration-check: ## Run Python -> SQLite -> Go cross-language parity test across all 3 OperatorFamilies
+	@tmpdir=$$(mktemp -d); \
+	trap 'rm -rf "$$tmpdir"' EXIT; \
+	$(UV) run python scripts/seed_parity_fixture.py "$$tmpdir/parity.db" "$$tmpdir/parity.ref.json" && \
+	cd go && DGS_PARITY_DB="$$tmpdir/parity.db" DGS_PARITY_REF="$$tmpdir/parity.ref.json" \
+		go test -v -race -run TestCrossLanguageParity_PythonSeededSQLiteMatchesGoReducer ./internal/sqliteadapter
+
+check: lint fmt-check prose-check test go-check integration-check ## Run Python + prose + Go + cross-language parity checks
 
 go-fmt: ## Format Go files with gofmt -s
 	cd go && gofmt -w -s .
