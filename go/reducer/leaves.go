@@ -132,13 +132,6 @@ func indexSystemGraphByNodeID(
 	}
 }
 
-func validateOperatorFamily(family graph.OperatorFamily) error {
-	if !family.IsValid() {
-		return fmt.Errorf("unsupported operator family %q", family)
-	}
-	return nil
-}
-
 func validateFiniteEdges(edges []graph.Edge) error {
 	for _, edge := range edges {
 		if math.IsNaN(edge.Weight) || math.IsInf(edge.Weight, 0) {
@@ -149,11 +142,6 @@ func validateFiniteEdges(edges []graph.Edge) error {
 		}
 	}
 	return nil
-}
-
-func isMarkovOrDirectedAcyclicGraph(family graph.OperatorFamily) bool {
-	return family == graph.OperatorFamilyMarkovTransition ||
-		family == graph.OperatorFamilyAcyclicPath
 }
 
 // shiftToFundamentalForm converts a transition/path matrix M into Fundamental Form (I - M)
@@ -351,6 +339,19 @@ func projectOntoCapturingStates(
 	return projected
 }
 
+func edgeCarriesNoCoupling(edge graph.Edge, family graph.OperatorFamily) bool {
+	switch family {
+	case graph.OperatorFamilyEquilibrium,
+		graph.OperatorFamilyMarkovTransition,
+		graph.OperatorFamilyAcyclicPath:
+		return edge.Weight == 0.0
+	case graph.OperatorFamilyTropicalMinPlus:
+		return math.IsInf(edge.Weight, 1)
+	default:
+		return edge.Weight == 0.0
+	}
+}
+
 func auditSubdomainBoundaries(systemGraph graph.SystemGraph) ([]graph.BackdoorEdge, error) {
 	partition, err := partitionIntoCapturingAndInternalNodes(systemGraph)
 	if err != nil {
@@ -370,7 +371,7 @@ func auditSubdomainBoundaries(systemGraph graph.SystemGraph) ([]graph.BackdoorEd
 
 	var backdoors []graph.BackdoorEdge
 	for _, edge := range systemGraph.Edges {
-		if edge.Weight == 0.0 {
+		if edgeCarriesNoCoupling(edge, systemGraph.OperatorFamily) {
 			continue
 		}
 		_, srcIsCap := capturingSet[edge.SourceNode]

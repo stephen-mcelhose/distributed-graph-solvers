@@ -146,10 +146,9 @@ func translateOperatorKind(operatorKind string) (graph.OperatorFamily, error) {
 	switch graph.OperatorFamily(operatorKind) {
 	case graph.OperatorFamilyEquilibrium,
 		graph.OperatorFamilyMarkovTransition,
-		graph.OperatorFamilyAcyclicPath:
+		graph.OperatorFamilyAcyclicPath,
+		graph.OperatorFamilyTropicalMinPlus:
 		return graph.OperatorFamily(operatorKind), nil
-	case "tropical_min_plus":
-		return "", errors.New("operator kind \"tropical_min_plus\" requires Kleene-star closure, not field-division Schur reduction")
 	default:
 		return "", fmt.Errorf("unsupported SQL operator_kind %q", operatorKind)
 	}

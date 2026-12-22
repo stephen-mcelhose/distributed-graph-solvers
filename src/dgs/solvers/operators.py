@@ -81,6 +81,24 @@ def reference_absorbing_reduction(
     return np.asarray(a + b @ np.linalg.solve(eye - d, c), dtype=np.float64)
 
 
+def reference_tropical_min_plus(
+    cost_matrix: FloatMatrix,
+    boundary_indices: tuple[int, ...],
+    internal_indices: tuple[int, ...],
+) -> FloatMatrix:
+    """Experimental (min, +) Kleene-star reduction via Floyd-Warshall over internal nodes.
+
+    Missing edges in cost_matrix must be +inf; 0.0 represents a zero-cost edge.
+    Computes S = A min (B + D* + C) over all paths whose intermediate nodes lie in Y.
+    """
+    dist = np.asarray(cost_matrix, dtype=np.float64).copy()
+    for k in internal_indices:
+        if dist[k, k] < 0.0:
+            raise ValueError(f"negative cycle detected at internal node index {k}: {dist[k, k]}")
+        dist = np.minimum(dist, dist[:, k : k + 1] + dist[k : k + 1, :])
+    return np.asarray(dist[np.ix_(boundary_indices, boundary_indices)], dtype=np.float64)
+
+
 def post_process_row_division(reduced_matrix: FloatMatrix) -> FloatMatrix:
     """Post-processing division step normalizing non-zero boundary rows to sum to 1."""
     out = np.asarray(reduced_matrix, dtype=np.float64).copy()

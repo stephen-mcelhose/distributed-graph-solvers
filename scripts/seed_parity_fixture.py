@@ -1,18 +1,22 @@
-"""Seed a cross-language SQLite parity fixture and LAPACK reference JSON.
+"""Seed a cross-language SQLite parity fixture and reference JSON.
 
 Creates a freshly migrated SQLite database (applying all migrations/000*.sql)
-with deterministic datasets for all three canonical OperatorFamily values:
+with deterministic datasets for all four SQL OperatorFamily values:
   - equilibrium_linear_schur
   - markov_absorbing
   - dag_path
+  - tropical_min_plus (Experimental)
 
-Writes a companion JSON file containing the exact Python/LAPACK reduced boundary
-matrices so Go's sqliteadapter + StateReducer can assert cell-by-cell parity.
+Writes a companion JSON file containing the exact Python reference reduced
+boundary matrices (LAPACK for field operators, Floyd-Warshall for tropical;
++Inf encoded as null) so Go's sqliteadapter + StateReducer can assert
+cell-by-cell parity.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import sys
 from pathlib import Path
@@ -25,9 +29,29 @@ from dgs.fixtures.generators import (
     generate_dag_dataset,
     generate_markov_chain_dataset,
     generate_sparse_fill_in_dataset,
+    generate_tropical_dataset,
 )
-from dgs.solvers.operators import reference_absorbing_reduction, reference_linear_schur
-from dgs.types import OperatorKind
+from dgs.solvers.operators import (
+    reference_absorbing_reduction,
+    reference_linear_schur,
+    reference_tropical_min_plus,
+)
+from dgs.types import OperatorKind, SystemMatrixSpec
+
+
+def _build_tropical_cost_matrix(spec: SystemMatrixSpec) -> np.ndarray:
+    n = len(spec.all_nodes)
+    idx_by_node = {node: idx for idx, node in enumerate(spec.all_nodes)}
+    mat = np.full((n, n), np.inf, dtype=np.float64)
+    for entry in spec.entries:
+        r = idx_by_node[entry.row_idx]
+        c = idx_by_node[entry.col_idx]
+        mat[r, c] = min(mat[r, c], entry.cell_value)
+    return mat
+
+
+def _encode_matrix(mat: np.ndarray) -> list[list[float | None]]:
+    return [[None if math.isinf(val) else float(val) for val in row] for row in mat.tolist()]
 
 
 def main() -> None:
@@ -65,6 +89,12 @@ def main() -> None:
             capturing_states=(1, 2, 3),
             seed=42,
         ),
+        generate_tropical_dataset(
+            "parity_tropical_n12_m4",
+            num_nodes=12,
+            capturing_states=(1, 2, 3, 4),
+            seed=42,
+        ),
     ]
 
     references = []
@@ -72,15 +102,19 @@ def main() -> None:
         repo.save_dataset(spec)
         ordered_nodes = spec.all_nodes
         cap_states = spec.capturing_states
-        full_mat = repo.load_matrix(spec.dataset_id, ordered_nodes)
         idx_by_node = {node: idx for idx, node in enumerate(ordered_nodes)}
         b_idx = tuple(idx_by_node[node] for node in cap_states)
         b_set = set(b_idx)
         i_idx = tuple(idx for idx in range(len(ordered_nodes)) if idx not in b_set)
 
         if spec.operator_kind == OperatorKind.LINEAR_SCHUR:
+            full_mat = repo.load_matrix(spec.dataset_id, ordered_nodes)
             ref_mat = reference_linear_schur(full_mat, b_idx, i_idx)
+        elif spec.operator_kind == OperatorKind.TROPICAL_MIN_PLUS:
+            cost_mat = _build_tropical_cost_matrix(spec)
+            ref_mat = reference_tropical_min_plus(cost_mat, b_idx, i_idx)
         else:
+            full_mat = repo.load_matrix(spec.dataset_id, ordered_nodes)
             ref_mat = reference_absorbing_reduction(full_mat, b_idx, i_idx)
 
         references.append(
@@ -88,7 +122,7 @@ def main() -> None:
                 "dataset_id": spec.dataset_id,
                 "operator_family": str(spec.operator_kind),
                 "capturing_states": list(cap_states),
-                "values": np.asarray(ref_mat, dtype=np.float64).tolist(),
+                "values": _encode_matrix(np.asarray(ref_mat, dtype=np.float64)),
             }
         )
 

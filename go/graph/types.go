@@ -24,6 +24,14 @@ const (
 	// OperatorFamilyAcyclicPath applies to directed acyclic graph path weights
 	// via the (I - M) shift.
 	OperatorFamilyAcyclicPath OperatorFamily = "dag_path"
+
+	// OperatorFamilyTropicalMinPlus (EXPERIMENTAL) applies to shortest-path and
+	// minimum-cost graphs in the (min, +) semiring via Kleene-star closure
+	// (S = A min (B + D* + C)). Lossless for minimum cost between Capturing States
+	// over Y-internal paths (assuming no negative cycles in Y); lossy for internal
+	// argmax path reconstruction. Edge weight 0.0 is a zero-cost edge; missing edges
+	// are +Inf.
+	OperatorFamilyTropicalMinPlus OperatorFamily = "tropical_min_plus"
 )
 
 // IsValid reports whether f is one of the declared algebraic operator families.
@@ -31,7 +39,8 @@ func (f OperatorFamily) IsValid() bool {
 	switch f {
 	case OperatorFamilyEquilibrium,
 		OperatorFamilyMarkovTransition,
-		OperatorFamilyAcyclicPath:
+		OperatorFamilyAcyclicPath,
+		OperatorFamilyTropicalMinPlus:
 		return true
 	default:
 		return false
