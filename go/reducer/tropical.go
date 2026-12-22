@@ -52,10 +52,18 @@ func reduceTropicalToCapturingStates(
 	}, nil
 }
 
-func reduceTropicalAcrossSubdomains(
+func reduceTropicalAcrossSubdomainsWithAudit(
 	ctx context.Context,
 	systemGraph graph.SystemGraph,
 ) (graph.BoundaryOperator, error) {
+	backdoorEdges, err := auditSubdomainBoundaries(systemGraph)
+	if err != nil {
+		return graph.BoundaryOperator{}, err
+	}
+	if len(backdoorEdges) > 0 {
+		return graph.BoundaryOperator{}, &BackdoorEdgesError{Edges: backdoorEdges}
+	}
+
 	subdomainJobs, err := splitIntoIndependentTropicalSubdomains(systemGraph)
 	if err != nil {
 		return graph.BoundaryOperator{}, err

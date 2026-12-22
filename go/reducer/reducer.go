@@ -70,24 +70,34 @@ func (r *StateReducer) ReduceToCapturingStates(
 	ctx context.Context,
 	systemGraph graph.SystemGraph,
 ) (graph.BoundaryOperator, error) {
-	if err := validateOperatorFamily(systemGraph.OperatorFamily); err != nil {
-		return graph.BoundaryOperator{}, err
-	}
 	if err := validateFiniteEdges(systemGraph.Edges); err != nil {
 		return graph.BoundaryOperator{}, err
 	}
-	if systemGraph.OperatorFamily == graph.OperatorFamilyTropicalMinPlus {
-		return reduceTropicalToCapturingStates(ctx, systemGraph)
-	}
 
+	switch systemGraph.OperatorFamily {
+	case graph.OperatorFamilyEquilibrium:
+		return r.reduceFieldToCapturingStates(ctx, systemGraph, false)
+	case graph.OperatorFamilyMarkovTransition, graph.OperatorFamilyAcyclicPath:
+		return r.reduceFieldToCapturingStates(ctx, systemGraph, true)
+	case graph.OperatorFamilyTropicalMinPlus:
+		return reduceTropicalToCapturingStates(ctx, systemGraph)
+	default:
+		return graph.BoundaryOperator{}, fmt.Errorf("unsupported operator family %q", systemGraph.OperatorFamily)
+	}
+}
+
+func (r *StateReducer) reduceFieldToCapturingStates(
+	ctx context.Context,
+	systemGraph graph.SystemGraph,
+	useFundamentalForm bool,
+) (graph.BoundaryOperator, error) {
 	partition, err := partitionIntoCapturingAndInternalNodes(systemGraph)
 	if err != nil {
 		return graph.BoundaryOperator{}, err
 	}
 
 	workingMatrix := indexSystemGraphByNodeID(systemGraph, partition)
-
-	if isMarkovOrDirectedAcyclicGraph(systemGraph.OperatorFamily) {
+	if useFundamentalForm {
 		workingMatrix = shiftToFundamentalForm(workingMatrix)
 	}
 
@@ -102,7 +112,7 @@ func (r *StateReducer) ReduceToCapturingStates(
 	}
 
 	boundaryValues := projectOntoCapturingStates(outcome.matrix, partition.capturingStates)
-	if isMarkovOrDirectedAcyclicGraph(systemGraph.OperatorFamily) {
+	if useFundamentalForm {
 		boundaryValues = recoverFromFundamentalForm(boundaryValues)
 	}
 
@@ -122,13 +132,27 @@ func (r *StateReducer) ReduceAcrossSubdomains(
 	ctx context.Context,
 	systemGraph graph.SystemGraph,
 ) (graph.BoundaryOperator, error) {
-	if err := validateOperatorFamily(systemGraph.OperatorFamily); err != nil {
-		return graph.BoundaryOperator{}, err
-	}
 	if err := validateFiniteEdges(systemGraph.Edges); err != nil {
 		return graph.BoundaryOperator{}, err
 	}
 
+	switch systemGraph.OperatorFamily {
+	case graph.OperatorFamilyEquilibrium:
+		return r.reduceFieldAcrossSubdomains(ctx, systemGraph, false)
+	case graph.OperatorFamilyMarkovTransition, graph.OperatorFamilyAcyclicPath:
+		return r.reduceFieldAcrossSubdomains(ctx, systemGraph, true)
+	case graph.OperatorFamilyTropicalMinPlus:
+		return reduceTropicalAcrossSubdomainsWithAudit(ctx, systemGraph)
+	default:
+		return graph.BoundaryOperator{}, fmt.Errorf("unsupported operator family %q", systemGraph.OperatorFamily)
+	}
+}
+
+func (r *StateReducer) reduceFieldAcrossSubdomains(
+	ctx context.Context,
+	systemGraph graph.SystemGraph,
+	useFundamentalForm bool,
+) (graph.BoundaryOperator, error) {
 	backdoorEdges, err := auditSubdomainBoundaries(systemGraph)
 	if err != nil {
 		return graph.BoundaryOperator{}, err
@@ -136,11 +160,6 @@ func (r *StateReducer) ReduceAcrossSubdomains(
 	if len(backdoorEdges) > 0 {
 		return graph.BoundaryOperator{}, &BackdoorEdgesError{Edges: backdoorEdges}
 	}
-	if systemGraph.OperatorFamily == graph.OperatorFamilyTropicalMinPlus {
-		return reduceTropicalAcrossSubdomains(ctx, systemGraph)
-	}
-
-	useFundamentalForm := isMarkovOrDirectedAcyclicGraph(systemGraph.OperatorFamily)
 
 	subdomainJobs, err := splitIntoIndependentSubdomains(systemGraph, useFundamentalForm)
 	if err != nil {
