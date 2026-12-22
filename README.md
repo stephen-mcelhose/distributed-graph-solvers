@@ -8,6 +8,7 @@ Algebraic **state reduction** over operational graphs (microservice meshes, agen
 - **[Falsifiable Claims Matrix](docs/falsifiable-claims.md)** — Executable claim tests (`C-01`–`C-11`) verifying/falsifying every critique.
 - **[Math Toolbox](docs/math-toolbox.md)** — Reserve numerical & algebraic techniques (`T-01`–`T-08`) with primary literature links.
 - **[Experiment Log](docs/experiment-log.md)** — Persistent record of Layers 1–5 empirical findings and measured benchmarks.
+- **[Worked Seam Examples](go/examples/README.md)** — Runnable Go examples bridging RelateDB exports, LangGraph JSONL traces, and CI artifact-gate logs into `StateReducer`.
 
 ## Quickstart
 
