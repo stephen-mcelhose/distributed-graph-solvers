@@ -6,7 +6,7 @@ Thin domain adapter over [`go/reducer`](../../reducer) and [`go/semiring`](../..
 
 ### MAP Path Likelihood Reduction ([`ReduceMAPLikelihoods`](viterbi.go#L86))
 1. Validate every [`Transition`](viterbi.go#L16) probability in [`Trellis`](viterbi.go#L24) lies in `[0, 1]` ([`validateProbabilities`](viterbi.go#L123)).
-2. Translate transitions into a [`SemiringGraph`](../../reducer/semiring_scatter.go#L26) ([`buildTrellisSemiringGraph`](viterbi.go#L141)), dispatch reduction ([`reduceTrellis`](viterbi.go#L157)) under [`MaxProduct`](../../semiring/maxproduct.go#L11) with [`MaxProductGuard`](../../reducer/guards.go#L45), and return [`LikelihoodTable`](viterbi.go#L32) supporting [`LikelihoodTable.At`](viterbi.go#L39) and [`LikelihoodTable.StepMAP`](viterbi.go#L61).
+2. Translate transitions into a [`SemiringGraph`](../../reducer/semiring_scatter.go#L26) ([`buildTrellisSemiringGraph`](viterbi.go#L141)), dispatch reduction ([`reduceTrellis`](viterbi.go#L157)) under [`MaxProduct`](../../semiring/maxproduct.go#L11) with [`MaxProductGuard`](../../reducer/guards.go#L46), and return [`LikelihoodTable`](viterbi.go#L32) supporting [`LikelihoodTable.At`](viterbi.go#L39) and [`LikelihoodTable.StepMAP`](viterbi.go#L61).
 
 ### Log-Space Forward Marginalization ([`ReduceLogMarginals`](viterbi.go#L107))
 1. Validate every [`Transition`](viterbi.go#L16) weight is a finite non-positive log-probability ([`validateLogProbabilities`](viterbi.go#L132)).

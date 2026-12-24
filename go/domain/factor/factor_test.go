@@ -7,6 +7,7 @@ import (
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/factor"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 )
@@ -21,6 +22,22 @@ func TestMarginalizeInterior_Properties(t *testing.T) {
 			_, err := factor.MarginalizeInterior(context.Background(), fg)
 			require.ErrorContains(t, err, "finite and non-negative")
 		}
+	})
+
+	t.Run("MUST reject divergent interior cycles with CycleHazardError", func(t *testing.T) {
+		fg := factor.FactorGraph{
+			SeparatorStates: graph.CapturingStates{0, 1},
+			Potentials: []factor.Potential{
+				{From: 0, To: 10, Value: 0.5},
+				{From: 10, To: 11, Value: 1.0},
+				{From: 11, To: 10, Value: 1.0}, // 2-cycle weight = 1.0 (divergent)
+				{From: 11, To: 1, Value: 0.5},
+			},
+		}
+		var hazErr *reducer.CycleHazardError
+		_, err := factor.MarginalizeInterior(context.Background(), fg)
+		require.ErrorAs(t, err, &hazErr)
+		require.Equal(t, "sum_product", hazErr.Domain)
 	})
 
 	t.Run("MUST match brute-force marginalization over a 3-layer binary chain A -> B -> C -> D", func(t *testing.T) {

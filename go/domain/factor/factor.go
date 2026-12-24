@@ -102,8 +102,9 @@ func reduceFactorGraph(
 	ctx context.Context,
 	sg reducer.SemiringGraph[float64],
 ) (reducer.SemiringReductionResult[float64], error) {
+	guard := reducer.SumProductGuard()
 	if len(sg.Subdomains) > 0 {
-		return reducer.ReduceSemiringAcrossSubdomains(ctx, semiring.SumProduct{}, sg, reducer.SemiringGuard[float64]{})
+		return reducer.ReduceSemiringAcrossSubdomains(ctx, semiring.SumProduct{}, sg, guard)
 	}
-	return reducer.ReduceSemiringToCapturingStates(ctx, semiring.SumProduct{}, sg, reducer.SemiringGuard[float64]{})
+	return reducer.ReduceSemiringToCapturingStates(ctx, semiring.SumProduct{}, sg, guard)
 }

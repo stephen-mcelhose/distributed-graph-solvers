@@ -109,7 +109,7 @@ func ReduceLogMarginals(ctx context.Context, trellis Trellis) (LikelihoodTable, 
 		return LikelihoodTable{}, err
 	}
 	sg := buildTrellisSemiringGraph(trellis)
-	res, err := reduceTrellis(ctx, semiring.Log{}, sg, reducer.SemiringGuard[float64]{})
+	res, err := reduceTrellis(ctx, semiring.Log{}, sg, reducer.LogGuard())
 	if err != nil {
 		return LikelihoodTable{}, err
 	}

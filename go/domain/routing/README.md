@@ -6,7 +6,7 @@ Thin domain adapter over [`go/reducer`](../../reducer) and [`go/semiring`](../..
 
 ### Shortest-Path Latency ([`ReduceShortestPaths`](routing.go#L91))
 1. Validate every [`Link`](routing.go#L15) weight is finite ([`validateFiniteLinks`](routing.go#L151)).
-2. Translate the [`Topology`](routing.go#L23) into a [`SemiringGraph`](../../reducer/semiring_scatter.go#L26) ([`buildFloatSemiringGraph`](routing.go#L169)) and dispatch single-domain or zoned parallel reduction ([`reduceWithOptionalZones`](routing.go#L201)) under [`TropicalMinPlus`](../../semiring/tropical.go#L10) with [`TropicalMinPlusGuard`](../../reducer/guards.go#L29).
+2. Translate the [`Topology`](routing.go#L23) into a [`SemiringGraph`](../../reducer/semiring_scatter.go#L26) ([`buildFloatSemiringGraph`](routing.go#L169)) and dispatch single-domain or zoned parallel reduction ([`reduceWithOptionalZones`](routing.go#L201)) under [`TropicalMinPlus`](../../semiring/tropical.go#L10) with [`TropicalMinPlusGuard`](../../reducer/guards.go#L30).
 3. Return the reduced [`RouteTable`](routing.go#L31) with safe router lookup via [`RouteTable.At`](routing.go#L38).
 
 ### Widest-Path Capacity ([`ReduceWidestPaths`](routing.go#L114))
