@@ -18,6 +18,7 @@ from typing import Protocol
 
 import numpy as np
 
+from dgs.solvers.sql_semiring import SQL_SEMIRING_KINDS, SqliteSemiringReducer
 from dgs.types import (
     DatasetID,
     FloatMatrix,
@@ -55,8 +56,10 @@ class SqliteSchurReducer:
     ) -> ReductionResult:
         if not capturing_states:
             raise ValueError("capturing_states cannot be empty")
-        if operator_kind is OperatorKind.TROPICAL_MIN_PLUS:
-            raise NotImplementedError("tropical_min_plus requires Kleene-star closure (Trick T-04)")
+        if operator_kind in SQL_SEMIRING_KINDS:
+            return SqliteSemiringReducer(self._connection).reduce_to_capturing_states(
+                dataset_id, capturing_states, operator_kind
+            )
 
         use_i_minus_m_shift = operator_kind in (
             OperatorKind.DAG_PATH,
