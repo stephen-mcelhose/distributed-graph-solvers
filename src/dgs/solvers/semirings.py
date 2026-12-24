@@ -267,7 +267,12 @@ class MaxProduct:
 
 @dataclass(frozen=True, slots=True)
 class LogSemiring:
-    """Log-domain sum-product semiring (logaddexp, +, -inf, 0.0) using log1p/expm1 (Trick T-09)."""
+    """Log-domain sum-product semiring (logaddexp, +, -inf, 0.0) via log1p/expm1 (Trick T-09).
+
+    References:
+      - Blanchard, Higham, & Higham (2021): https://doi.org/10.1093/imanum/draa038
+      - Mächler (2012): https://cran.r-project.org/web/packages/Rmpfr/vignettes/log1mexp-note.pdf
+    """
 
     zero: float = -math.inf
     one: float = 0.0

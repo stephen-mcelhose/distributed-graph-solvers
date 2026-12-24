@@ -148,7 +148,7 @@ func FoldTargetSojourn(
 }
 
 // ExpectedInteriorSojourn computes the expected total holding time spent in
-// eliminated interior states Y before hitting CapturingStates X:
+// eliminated interior states Y before hitting CapturingStates X (Trick T-10):
 //
 //	(I - P_YY) * t_Y = s_Y   <=>   t_Y = (I - P_YY)^-1 * s_Y
 //
@@ -157,6 +157,8 @@ func FoldTargetSojourn(
 // times (sojournMS[y], defaulting to 0 for absent entries). Returns an empty
 // map when Y is empty, or an error if P is not sub-stochastic or (I - P_YY) is
 // singular (an interior trapping class that cannot reach X).
+//
+// Reference: https://en.wikipedia.org/wiki/Absorbing_Markov_chain#Expected_number_of_steps
 func ExpectedInteriorSojourn(
 	markovGraph graph.SystemGraph,
 	sojournMS map[graph.NodeID]float64,
