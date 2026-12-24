@@ -92,7 +92,11 @@ func MeanNodeMetric(
 		if !(0.0 <= ev.Value && ev.Value < math.Inf(1)) {
 			return nil, fmt.Errorf("metric %q for node %d must be finite and non-negative, got %v", metricName, ev.Node, ev.Value)
 		}
-		sums[ev.Node] += ev.Value
+		nextSum := sums[ev.Node] + ev.Value
+		if !(nextSum < math.Inf(1)) {
+			return nil, fmt.Errorf("metric %q sum for node %d overflows float64", metricName, ev.Node)
+		}
+		sums[ev.Node] = nextSum
 		counts[ev.Node]++
 	}
 
@@ -106,16 +110,18 @@ func MeanNodeMetric(
 // FoldTargetSojourn returns a cloned SemiringGraph[float64] whose edge weights
 // include target-node dwell time: w'(u -> v) = w(u -> v) + sojournMS[v].
 //
-// This additive projection lets TropicalMinPlus shortest-path reduction account
-// for both transport latency and node holding/sojourn time.
+// This additive projection is intended for pure transport/transit edge weights
+// (not inclusive child span durations, which already include target self time)
+// so TropicalMinPlus shortest-path reduction accounts for node dwell time.
 func FoldTargetSojourn(
 	sg reducer.SemiringGraph[float64],
 	sojournMS map[graph.NodeID]float64,
 ) (reducer.SemiringGraph[float64], error) {
-	for node, s := range sojournMS {
-		if !(0.0 <= s && s < math.Inf(1)) {
-			return reducer.SemiringGraph[float64]{}, fmt.Errorf("sojourn for node %d must be finite and non-negative, got %v", node, s)
-		}
+	if err := validateCapturingStatesUnique(sg.CapturingStates); err != nil {
+		return reducer.SemiringGraph[float64]{}, err
+	}
+	if err := validateSojournMap(sojournMS); err != nil {
+		return reducer.SemiringGraph[float64]{}, err
 	}
 
 	edges := make([]reducer.SemiringEdge[float64], len(sg.Edges))
@@ -123,10 +129,14 @@ func FoldTargetSojourn(
 		if !(0.0 <= e.Weight && e.Weight < math.Inf(1)) {
 			return reducer.SemiringGraph[float64]{}, fmt.Errorf("edge (%d -> %d) weight must be finite and non-negative, got %v", e.SourceNode, e.TargetNode, e.Weight)
 		}
+		folded := e.Weight + sojournMS[e.TargetNode]
+		if !(folded < math.Inf(1)) {
+			return reducer.SemiringGraph[float64]{}, fmt.Errorf("folded weight for edge (%d -> %d) overflows float64", e.SourceNode, e.TargetNode)
+		}
 		edges[i] = reducer.SemiringEdge[float64]{
 			SourceNode: e.SourceNode,
 			TargetNode: e.TargetNode,
-			Weight:     e.Weight + sojournMS[e.TargetNode],
+			Weight:     folded,
 		}
 	}
 
@@ -142,16 +152,20 @@ func FoldTargetSojourn(
 //
 //	(I - P_YY) * t_Y = s_Y   <=>   t_Y = (I - P_YY)^-1 * s_Y
 //
-// where P_YY is the sub-stochastic transition block among interior nodes Y and
-// s_Y is the vector of per-node mean sojourn times (sojournMS[y], defaulting to
-// 0 for absent entries). Returns an empty map when Y is empty, or an error if
-// (I - P_YY) is singular (an interior trapping class that cannot reach X).
+// where P_YY is the sub-stochastic transition block among interior nodes Y
+// (every interior row sum <= 1) and s_Y is the vector of per-node mean sojourn
+// times (sojournMS[y], defaulting to 0 for absent entries). Returns an empty
+// map when Y is empty, or an error if P is not sub-stochastic or (I - P_YY) is
+// singular (an interior trapping class that cannot reach X).
 func ExpectedInteriorSojourn(
 	markovGraph graph.SystemGraph,
 	sojournMS map[graph.NodeID]float64,
 ) (map[graph.NodeID]float64, error) {
 	if markovGraph.OperatorFamily != graph.OperatorFamilyMarkovTransition {
 		return nil, fmt.Errorf("expected markov_transition graph, got %q", markovGraph.OperatorFamily)
+	}
+	if err := validateCapturingStatesUnique(markovGraph.CapturingStates); err != nil {
+		return nil, err
 	}
 	if err := validateSojournMap(sojournMS); err != nil {
 		return nil, err
@@ -178,6 +192,20 @@ func ExpectedInteriorSojourn(
 	return result, nil
 }
 
+func validateCapturingStatesUnique(states graph.CapturingStates) error {
+	if len(states) == 0 {
+		return errors.New("capturing states cannot be empty")
+	}
+	seen := make(map[graph.NodeID]struct{}, len(states))
+	for _, id := range states {
+		if _, dup := seen[id]; dup {
+			return fmt.Errorf("duplicate capturing state %d", id)
+		}
+		seen[id] = struct{}{}
+	}
+	return nil
+}
+
 func validateSojournMap(sojournMS map[graph.NodeID]float64) error {
 	for node, s := range sojournMS {
 		if !(0.0 <= s && s < math.Inf(1)) {
@@ -196,6 +224,7 @@ func assembleInteriorSojournSystem(
 	idx := make(map[graph.NodeID]int, n)
 	mat := make([][]float64, n)
 	rhs := make([]float64, n)
+	rowSums := make([]float64, n)
 	for i, id := range interiorNodes {
 		idx[id] = i
 		row := make([]float64, n)
@@ -209,8 +238,13 @@ func assembleInteriorSojournSystem(
 			return nil, nil, fmt.Errorf("markov edge (%d -> %d) probability must be in [0, 1], got %v", e.SourceNode, e.TargetNode, e.Weight)
 		}
 		r, rOK := idx[e.SourceNode]
-		c, cOK := idx[e.TargetNode]
-		if rOK && cOK {
+		if rOK {
+			rowSums[r] += e.Weight
+			if !(rowSums[r] <= 1.0+1e-12) {
+				return nil, nil, fmt.Errorf("interior node %d outgoing probability sum %v exceeds 1.0", e.SourceNode, rowSums[r])
+			}
+		}
+		if c, cOK := idx[e.TargetNode]; rOK && cOK {
 			mat[r][c] -= e.Weight
 		}
 	}
@@ -229,7 +263,11 @@ func collectEdgeStats(events []TransitionEvent) (map[nodePair]edgeStats, error) 
 			stats[pair] = edgeStats{sum: ev.Weight, min: ev.Weight, max: ev.Weight, count: 1}
 			continue
 		}
-		cur.sum += ev.Weight
+		nextSum := cur.sum + ev.Weight
+		if !(nextSum < math.Inf(1)) {
+			return nil, fmt.Errorf("transition weight sum for (%d -> %d) overflows float64", ev.SourceNode, ev.TargetNode)
+		}
+		cur.sum = nextSum
 		cur.min = min(cur.min, ev.Weight)
 		cur.max = max(cur.max, ev.Weight)
 		cur.count++

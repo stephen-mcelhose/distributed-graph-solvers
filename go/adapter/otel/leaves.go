@@ -3,6 +3,7 @@ package otel
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"time"
@@ -55,9 +56,15 @@ type otlpAnyValue struct {
 	DoubleValue *float64 `json:"doubleValue"`
 }
 
+type spanKey struct {
+	traceID string
+	spanID  string
+}
+
 type parsedSpan struct {
-	spanID          string
-	parentSpanID    string
+	key             spanKey
+	parentKey       spanKey
+	hasParent       bool
 	nodeName        string
 	nodeID          graph.NodeID
 	startNano       int64
@@ -96,16 +103,12 @@ func parseSingleSpan(raw otlpSpan, serviceName string) (parsedSpan, error) {
 	if raw.SpanID == "" {
 		return parsedSpan{}, fmt.Errorf("span %q has empty spanId", raw.Name)
 	}
-	startNano, err := parseUnixNano(raw.StartTimeUnixNano, "startTimeUnixNano", raw.SpanID)
+	if raw.ParentSpanID != "" && raw.ParentSpanID == raw.SpanID {
+		return parsedSpan{}, fmt.Errorf("span %q cannot be its own parent", raw.SpanID)
+	}
+	startNano, endNano, err := parseSpanTimestamps(raw)
 	if err != nil {
 		return parsedSpan{}, err
-	}
-	endNano, err := parseUnixNano(raw.EndTimeUnixNano, "endTimeUnixNano", raw.SpanID)
-	if err != nil {
-		return parsedSpan{}, err
-	}
-	if endNano < startNano {
-		return parsedSpan{}, fmt.Errorf("span %q has endTimeUnixNano (%d) < startTimeUnixNano (%d)", raw.SpanID, endNano, startNano)
 	}
 
 	nodeName := resolveSpanNodeName(raw, serviceName)
@@ -113,12 +116,22 @@ func parseSingleSpan(raw otlpSpan, serviceName string) (parsedSpan, error) {
 		return parsedSpan{}, fmt.Errorf("span %q has no langgraph_node, service.name, or span name", raw.SpanID)
 	}
 
-	inTok, hasIn := findNumericAttr(raw.Attributes, "gen_ai.usage.input_tokens")
-	outTok, hasOut := findNumericAttr(raw.Attributes, "gen_ai.usage.output_tokens")
+	inTok, hasIn, err := findNonNegativeAttr(raw.Attributes, "gen_ai.usage.input_tokens", raw.SpanID)
+	if err != nil {
+		return parsedSpan{}, err
+	}
+	outTok, hasOut, err := findNonNegativeAttr(raw.Attributes, "gen_ai.usage.output_tokens", raw.SpanID)
+	if err != nil {
+		return parsedSpan{}, err
+	}
+	if !(inTok+outTok < math.Inf(1)) {
+		return parsedSpan{}, fmt.Errorf("span %q token total overflows float64", raw.SpanID)
+	}
 
 	return parsedSpan{
-		spanID:          raw.SpanID,
-		parentSpanID:    raw.ParentSpanID,
+		key:             spanKey{traceID: raw.TraceID, spanID: raw.SpanID},
+		parentKey:       spanKey{traceID: raw.TraceID, spanID: raw.ParentSpanID},
+		hasParent:       raw.ParentSpanID != "",
 		nodeName:        nodeName,
 		startNano:       startNano,
 		endNano:         endNano,
@@ -129,6 +142,21 @@ func parseSingleSpan(raw otlpSpan, serviceName string) (parsedSpan, error) {
 		hasOutputTokens: hasOut,
 		isError:         raw.Status.Code == 2,
 	}, nil
+}
+
+func parseSpanTimestamps(raw otlpSpan) (int64, int64, error) {
+	startNano, err := parseUnixNano(raw.StartTimeUnixNano, "startTimeUnixNano", raw.SpanID)
+	if err != nil {
+		return 0, 0, err
+	}
+	endNano, err := parseUnixNano(raw.EndTimeUnixNano, "endTimeUnixNano", raw.SpanID)
+	if err != nil {
+		return 0, 0, err
+	}
+	if startNano < 0 || endNano < startNano {
+		return 0, 0, fmt.Errorf("span %q has invalid timestamps [%d, %d]", raw.SpanID, startNano, endNano)
+	}
+	return startNano, endNano, nil
 }
 
 // resolveSpanNodeName prioritizes LangGraph/agent node labels over service.name
@@ -149,20 +177,29 @@ func resolveSpanNodeName(raw otlpSpan, serviceName string) string {
 func indexSpansAndResolveNodes(
 	spans []parsedSpan,
 	registry *adapter.NodeRegistry,
-) (map[string]parsedSpan, map[string][]timeInterval, error) {
-	byID := make(map[string]parsedSpan, len(spans))
-	childrenByParent := make(map[string][]timeInterval, len(spans))
-
-	for i := range spans {
-		nodeID, err := registry.Resolve(spans[i].nodeName)
+) (map[spanKey]parsedSpan, map[spanKey][]timeInterval, error) {
+	// Resolve unique node names in sorted order for strict arrival-order invariance.
+	uniqueNames := collectSortedUniqueNodeNames(spans)
+	nameToID := make(map[string]graph.NodeID, len(uniqueNames))
+	for _, name := range uniqueNames {
+		id, err := registry.Resolve(name)
 		if err != nil {
 			return nil, nil, err
 		}
-		spans[i].nodeID = nodeID
-		byID[spans[i].spanID] = spans[i]
-		if spans[i].parentSpanID != "" {
-			childrenByParent[spans[i].parentSpanID] = append(
-				childrenByParent[spans[i].parentSpanID],
+		nameToID[name] = id
+	}
+
+	byID := make(map[spanKey]parsedSpan, len(spans))
+	childrenByParent := make(map[spanKey][]timeInterval, len(spans))
+	for i := range spans {
+		if _, dup := byID[spans[i].key]; dup {
+			return nil, nil, fmt.Errorf("duplicate spanId %q in trace %q", spans[i].key.spanID, spans[i].key.traceID)
+		}
+		spans[i].nodeID = nameToID[spans[i].nodeName]
+		byID[spans[i].key] = spans[i]
+		if spans[i].hasParent {
+			childrenByParent[spans[i].parentKey] = append(
+				childrenByParent[spans[i].parentKey],
 				timeInterval{start: spans[i].startNano, end: spans[i].endNano},
 			)
 		}
@@ -170,15 +207,28 @@ func indexSpansAndResolveNodes(
 	return byID, childrenByParent, nil
 }
 
+func collectSortedUniqueNodeNames(spans []parsedSpan) []string {
+	seen := make(map[string]struct{}, len(spans))
+	names := make([]string, 0, len(spans))
+	for _, sp := range spans {
+		if _, ok := seen[sp.nodeName]; !ok {
+			seen[sp.nodeName] = struct{}{}
+			names = append(names, sp.nodeName)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
 func emitSpanNodeMetrics(
 	spans []parsedSpan,
-	childrenByParent map[string][]timeInterval,
+	childrenByParent map[spanKey][]timeInterval,
 	streamID string,
 ) []measurement.NodeMetricEvent {
 	metrics := make([]measurement.NodeMetricEvent, 0, len(spans)*2)
 	for _, sp := range spans {
 		observedAt := time.Unix(0, sp.endNano).UTC()
-		sojournMS := computeClampedSelfTimeMS(sp.startNano, sp.endNano, childrenByParent[sp.spanID])
+		sojournMS := computeClampedSelfTimeMS(sp.startNano, sp.endNano, childrenByParent[sp.key])
 
 		metrics = append(metrics,
 			measurement.NodeMetricEvent{
@@ -267,18 +317,18 @@ func computeClampedSelfTimeMS(
 
 func emitSpanTransitions(
 	spans []parsedSpan,
-	byID map[string]parsedSpan,
+	byID map[spanKey]parsedSpan,
 	streamID string,
 	objective adapter.Objective,
 ) []measurement.TransitionEvent {
 	transitions := make([]measurement.TransitionEvent, 0, len(spans))
 	for _, sp := range spans {
-		if sp.parentSpanID == "" {
+		if !sp.hasParent {
 			continue
 		}
-		parent, ok := byID[sp.parentSpanID]
+		parent, ok := byID[sp.parentKey]
 		if !ok {
-			continue // Orphan span: parent outside window; omit edge.
+			continue
 		}
 		transitions = append(transitions, measurement.TransitionEvent{
 			StreamID:   streamID,
@@ -327,20 +377,25 @@ func findStringAttr(attrs []otlpKeyValue, key string) string {
 	return ""
 }
 
-func findNumericAttr(attrs []otlpKeyValue, key string) (float64, bool) {
+func findNonNegativeAttr(attrs []otlpKeyValue, key, spanID string) (float64, bool, error) {
 	for _, kv := range attrs {
 		if kv.Key != key {
 			continue
 		}
 		if kv.Value.DoubleValue != nil {
-			return *kv.Value.DoubleValue, true
+			v := *kv.Value.DoubleValue
+			if !(0.0 <= v && v < math.Inf(1)) {
+				return 0, false, fmt.Errorf("span %q attribute %q must be finite and non-negative, got %v", spanID, key, v)
+			}
+			return v, true, nil
 		}
 		if kv.Value.IntValue != nil {
-			v, err := strconv.ParseFloat(*kv.Value.IntValue, 64)
-			if err == nil {
-				return v, true
+			iv, err := strconv.ParseInt(*kv.Value.IntValue, 10, 64)
+			if err != nil || iv < 0 {
+				return 0, false, fmt.Errorf("span %q attribute %q must be a non-negative integer, got %q", spanID, key, *kv.Value.IntValue)
 			}
+			return float64(iv), true, nil
 		}
 	}
-	return 0, false
+	return 0, false, nil
 }

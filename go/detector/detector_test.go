@@ -30,13 +30,17 @@ func openMigratedTestDB(t *testing.T) *sql.DB {
 	if _, err := db.Exec(`PRAGMA foreign_keys = ON;`); err != nil {
 		t.Fatalf("PRAGMA foreign_keys: %v", err)
 	}
-	for _, name := range []string{"0001_system_matrix.sql", "0002_telemetry_schema.sql"} {
-		sqlBytes, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
+	matches, err := filepath.Glob(filepath.Join("..", "..", "migrations", "000*.sql"))
+	if err != nil || len(matches) == 0 {
+		t.Fatalf("glob migrations: %v (found %d)", err, len(matches))
+	}
+	for _, path := range matches {
+		sqlBytes, err := os.ReadFile(path)
 		if err != nil {
-			t.Fatalf("read migration %s: %v", name, err)
+			t.Fatalf("read migration %s: %v", path, err)
 		}
 		if _, err := db.Exec(string(sqlBytes)); err != nil {
-			t.Fatalf("apply migration %s: %v", name, err)
+			t.Fatalf("apply migration %s: %v", path, err)
 		}
 	}
 	return db
@@ -117,6 +121,48 @@ func TestPathShiftDetector_Properties(t *testing.T) {
 		}
 		if len(props) != 0 {
 			t.Fatalf("expected hygiene gate to suppress proposals on ragged window, got %+v", props)
+		}
+
+		// Empty NodeMetrics with RequireCleanWindow=true MUST also be suppressed.
+		emptyMetrics := raggedRegressed
+		emptyMetrics.NodeMetrics = nil
+		if props, err := d.Evaluate(context.Background(), emptyMetrics); err != nil || len(props) != 0 {
+			t.Fatalf("expected empty NodeMetrics to be suppressed, got (%+v, %v)", props, err)
+		}
+	})
+
+	t.Run("MUST emit a CalibrationProposal when a finite baseline route becomes unreachable (+Inf)", func(t *testing.T) {
+		d, err := detector.NewPathShiftDetector(detector.PathShiftConfig{
+			DetectorID:          "det_outage",
+			Aggregation:         measurement.AggregateMean,
+			RegressionThreshold: 10.0,
+			Hygiene:             detector.HygienePolicy{RequireCleanWindow: false},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		reg, _ := adapter.NewNodeRegistry(map[string]graph.NodeID{"gw": 1, "svc": 2, "db": 3})
+		win := measurement.WindowSpec{WindowID: "w1", StreamID: "s1", CapturingStates: graph.CapturingStates{1, 3}}
+
+		w1 := adapter.NormalizedBatch{
+			Window:   win,
+			Registry: reg,
+			Transitions: []measurement.TransitionEvent{
+				{SourceNode: 1, TargetNode: 2, Weight: 5},
+				{SourceNode: 2, TargetNode: 3, Weight: 5},
+			},
+		}
+		_, _ = d.Evaluate(context.Background(), w1)
+
+		// Link 2->3 severed: 1->3 becomes +Inf.
+		w2 := adapter.NormalizedBatch{
+			Window:      measurement.WindowSpec{WindowID: "w2", StreamID: "s1", CapturingStates: graph.CapturingStates{1, 3}},
+			Registry:    reg,
+			Transitions: []measurement.TransitionEvent{{SourceNode: 1, TargetNode: 2, Weight: 5}},
+		}
+		props, err := d.Evaluate(context.Background(), w2)
+		if err != nil || len(props) != 1 || props[0].TargetKnob != "route:gw->db" {
+			t.Fatalf("expected outage proposal for route:gw->db, got (%+v, %v)", props, err)
 		}
 	})
 
@@ -233,6 +279,71 @@ func TestRegimeShiftDetector_Properties(t *testing.T) {
 			t.Fatalf("got proposals %+v, want single proposal targeting regime:healthy->degraded", props2)
 		}
 	})
+
+	t.Run("MUST reset state cleanly without false shift when CapturingStates change or likelihood collapses", func(t *testing.T) {
+		d, err := detector.NewRegimeShiftDetector(detector.RegimeShiftConfig{
+			DetectorID: "det_regime_reset",
+			Hygiene:    detector.HygienePolicy{RequireCleanWindow: false},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w1 := adapter.NormalizedBatch{
+			Window: measurement.WindowSpec{WindowID: "w1", StreamID: "s1", CapturingStates: graph.CapturingStates{1, 2}},
+			Transitions: []measurement.TransitionEvent{
+				{SourceNode: 1, TargetNode: 1, Weight: 9},
+				{SourceNode: 2, TargetNode: 1, Weight: 9},
+			},
+		}
+		_, _ = d.Evaluate(context.Background(), w1)
+
+		// Reordered CapturingStates MUST reset baseline instead of comparing mismatched indices.
+		wReordered := adapter.NormalizedBatch{
+			Window: measurement.WindowSpec{WindowID: "w2", StreamID: "s1", CapturingStates: graph.CapturingStates{2, 1}},
+			Transitions: []measurement.TransitionEvent{
+				{SourceNode: 2, TargetNode: 2, Weight: 9},
+				{SourceNode: 1, TargetNode: 2, Weight: 9},
+			},
+		}
+		if props, err := d.Evaluate(context.Background(), wReordered); err != nil || len(props) != 0 {
+			t.Fatalf("expected zero proposals on CapturingStates reorder, got (%+v, %v)", props, err)
+		}
+	})
+}
+
+func TestRegimeShiftDetector_Invariants(t *testing.T) {
+	t.Run("MUST emit zero proposals across repeated stationary windows favoring the same CapturingState", func(t *testing.T) {
+		rapid.Check(t, func(t *rapid.T) {
+			stay := rapid.Float64Range(6.0, 20.0).Draw(t, "stay")
+			leave := rapid.Float64Range(0.5, 2.0).Draw(t, "leave")
+
+			d, err := detector.NewRegimeShiftDetector(detector.RegimeShiftConfig{
+				DetectorID: "det_stationary",
+				Hygiene:    detector.HygienePolicy{RequireCleanWindow: false},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			batch := adapter.NormalizedBatch{
+				Window: measurement.WindowSpec{WindowID: "w", StreamID: "s", CapturingStates: graph.CapturingStates{1, 2}},
+				Transitions: []measurement.TransitionEvent{
+					{SourceNode: 1, TargetNode: 1, Weight: stay},
+					{SourceNode: 1, TargetNode: 2, Weight: leave},
+					{SourceNode: 2, TargetNode: 1, Weight: stay},
+					{SourceNode: 2, TargetNode: 2, Weight: leave},
+				},
+			}
+			for step := range 3 {
+				props, err := d.Evaluate(context.Background(), batch)
+				if err != nil {
+					t.Fatalf("step %d: %v", step, err)
+				}
+				if len(props) != 0 {
+					t.Fatalf("stationary window step %d emitted unexpected shift: %+v", step, props)
+				}
+			}
+		})
+	})
 }
 
 func TestSQLiteCalibrationStore_Properties(t *testing.T) {
@@ -272,6 +383,9 @@ func TestSQLiteCalibrationStore_Properties(t *testing.T) {
 
 		if err := store.RegisterDetector(ctx, "det_path", detector.SemiringTropicalMinPlus, nil); err != nil {
 			t.Fatalf("RegisterDetector: %v", err)
+		}
+		if err := store.RegisterDetector(ctx, "det_eq", detector.SemiringEquilibriumLinearSchur, nil); err != nil {
+			t.Fatalf("RegisterDetector(equilibrium_linear_schur): %v", err)
 		}
 		optID, err := store.RecordProposal(ctx, detector.CalibrationProposal{
 			DetectorID:     "det_path",

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"maps"
+	"sync"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/measurement"
@@ -55,14 +56,15 @@ type TelemetryAdapter interface {
 	Normalize(raw []byte, window measurement.WindowSpec) (NormalizedBatch, error)
 }
 
-// NodeRegistry maintains a deterministic, bidirectional mapping between string
-// telemetry node names (e.g., OTel service.name or langgraph_node) and integer
-// [graph.NodeID] values.
+// NodeRegistry maintains a thread-safe, deterministic, bidirectional mapping
+// between string telemetry node names (e.g., OTel service.name or
+// langgraph_node) and integer [graph.NodeID] values.
 //
 // Pre-registered names retain their exact assigned NodeIDs. Dynamically seen
-// names are assigned a deterministic positive FNV-1a derived NodeID so
-// out-of-order span arrivals produce identical NodeIDs across runs and windows.
+// names are assigned a deterministic positive FNV-1a derived NodeID with
+// collision probing so out-of-order span arrivals resolve consistently.
 type NodeRegistry struct {
+	mu       sync.RWMutex
 	nameToID map[string]graph.NodeID
 	idToName map[graph.NodeID]string
 }
@@ -93,10 +95,24 @@ func NewNodeRegistry(preRegistered map[string]graph.NodeID) (*NodeRegistry, erro
 
 // Resolve returns the deterministic NodeID for name, registering it on first
 // observation using a positive FNV-1a hash (with collision probing if needed).
+// Returns an error if r is nil or name is empty.
 func (r *NodeRegistry) Resolve(name string) (graph.NodeID, error) {
+	if r == nil {
+		return 0, errors.New("node registry cannot be nil")
+	}
 	if name == "" {
 		return 0, errors.New("node name cannot be empty")
 	}
+
+	r.mu.RLock()
+	if id, ok := r.nameToID[name]; ok {
+		r.mu.RUnlock()
+		return id, nil
+	}
+	r.mu.RUnlock()
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if id, ok := r.nameToID[name]; ok {
 		return id, nil
 	}
@@ -114,6 +130,11 @@ func (r *NodeRegistry) Resolve(name string) (graph.NodeID, error) {
 
 // Name looks up the canonical string node name for id.
 func (r *NodeRegistry) Name(id graph.NodeID) (string, bool) {
+	if r == nil {
+		return "", false
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 	name, ok := r.idToName[id]
 	return name, ok
 }
@@ -126,6 +147,8 @@ func (r *NodeRegistry) Clone() *NodeRegistry {
 			idToName: make(map[graph.NodeID]string),
 		}
 	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 	return &NodeRegistry{
 		nameToID: maps.Clone(r.nameToID),
 		idToName: maps.Clone(r.idToName),
@@ -135,7 +158,6 @@ func (r *NodeRegistry) Clone() *NodeRegistry {
 func hashNameToNodeID(name string) graph.NodeID {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(name))
-	// Mask to positive 63-bit signed integer; shift 0 to 1 so NodeID > 0.
 	raw := int64(h.Sum64() & 0x7fffffffffffffff)
 	if raw == 0 {
 		raw = 1

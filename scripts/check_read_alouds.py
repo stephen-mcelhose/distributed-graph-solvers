@@ -9,6 +9,8 @@ from pathlib import Path
 _LINK_RE = re.compile(r"\[`([^`]+)`\]\(([^)#]+)#L(\d+)\)")
 _README_FILES = (
     Path("README.md"),
+    Path("go/adapter/README.md"),
+    Path("go/detector/README.md"),
     Path("go/internal/sqliteadapter/README.md"),
 )
 
