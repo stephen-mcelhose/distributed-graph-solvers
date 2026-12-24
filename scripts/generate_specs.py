@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Generate RFC 2119 runnable specifications from Go test output.
 
 Runs `go test -json` for one or more specable Go packages, keeps ONLY tests
