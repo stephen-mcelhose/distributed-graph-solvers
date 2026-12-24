@@ -131,3 +131,47 @@ func tagSubsystemNodes(
 		}
 	}
 }
+
+// MustSemiringReductionResultToEdges is like SemiringReductionResultToEdges but
+// panics if an error occurs. Intended for tests, benchmarks, and statically
+// verified solver chains.
+func MustSemiringReductionResultToEdges[T comparable](
+	s semiring.Semiring[T],
+	res SemiringReductionResult[T],
+) []SemiringEdge[T] {
+	edges, err := SemiringReductionResultToEdges(s, res)
+	if err != nil {
+		panic(err)
+	}
+	return edges
+}
+
+// MustSemiringReductionResultToSemiringGraph is like
+// SemiringReductionResultToSemiringGraph but panics if an error occurs.
+func MustSemiringReductionResultToSemiringGraph[T comparable](
+	s semiring.Semiring[T],
+	res SemiringReductionResult[T],
+	subdomains map[graph.NodeID]graph.SubdomainID,
+) SemiringGraph[T] {
+	g, err := SemiringReductionResultToSemiringGraph(s, res, subdomains)
+	if err != nil {
+		panic(err)
+	}
+	return g
+}
+
+// MustMergeSemiringReductions is like MergeSemiringReductions but panics if an
+// error occurs.
+func MustMergeSemiringReductions[T comparable](
+	s semiring.Semiring[T],
+	topCapturingStates graph.CapturingStates,
+	subsystemResults []SemiringReductionResult[T],
+	directEdges []SemiringEdge[T],
+	regionSubdomains []graph.SubdomainID,
+) SemiringGraph[T] {
+	g, err := MergeSemiringReductions(s, topCapturingStates, subsystemResults, directEdges, regionSubdomains)
+	if err != nil {
+		panic(err)
+	}
+	return g
+}

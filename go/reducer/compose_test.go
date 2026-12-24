@@ -91,3 +91,36 @@ func TestMergeSemiringReductions_Properties(t *testing.T) {
 		require.Len(t, merged.Edges, 4) // 1 direct + 2 from r0 + 1 from r1
 	})
 }
+
+func TestMustComposeHelpers_Properties(t *testing.T) {
+	t.Run("MUST return values on valid inputs and panic on invalid inputs", func(t *testing.T) {
+		res := reducer.SemiringReductionResult[bool]{
+			CapturingStates: graph.CapturingStates{10},
+			Values:          [][]bool{{true}},
+		}
+		edges := reducer.MustSemiringReductionResultToEdges(semiring.Boolean{}, res)
+		require.Len(t, edges, 1)
+
+		sg := reducer.MustSemiringReductionResultToSemiringGraph(semiring.Boolean{}, res, nil)
+		require.Len(t, sg.Edges, 1)
+
+		merged := reducer.MustMergeSemiringReductions(
+			semiring.Boolean{},
+			graph.CapturingStates{0},
+			[]reducer.SemiringReductionResult[bool]{res},
+			nil,
+			[]graph.SubdomainID{"r0"},
+		)
+		require.Len(t, merged.Edges, 1)
+
+		require.Panics(t, func() {
+			reducer.MustSemiringReductionResultToEdges[bool](nil, res)
+		})
+		require.Panics(t, func() {
+			reducer.MustSemiringReductionResultToSemiringGraph[bool](nil, res, nil)
+		})
+		require.Panics(t, func() {
+			reducer.MustMergeSemiringReductions[bool](nil, graph.CapturingStates{0}, nil, nil, nil)
+		})
+	})
+}
