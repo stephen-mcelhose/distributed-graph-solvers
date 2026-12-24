@@ -231,43 +231,65 @@ func splitSemiringSubdomains[T comparable](
 	for _, subID := range subIDs {
 		subNodes := grouped[subID]
 		slices.Sort(subNodes)
-		subNodeSet := nodeSetFromSlice(subNodes)
-
-		totalNodes := len(partition.capturingStates) + len(subNodes)
-		jobNodes := make([]graph.NodeID, 0, totalNodes)
-		jobNodes = append(jobNodes, partition.capturingStates...)
-		jobNodes = append(jobNodes, subNodes...)
-
-		indexByNode := make(map[graph.NodeID]int, totalNodes)
-		for i, nodeID := range jobNodes {
-			indexByNode[nodeID] = i
-		}
-
-		mat := newWorkingMatrix(jobNodes, zero)
-		for _, edge := range g.Edges {
-			if edge.Weight == zero {
-				continue
-			}
-			_, srcCap := capturingSet[edge.SourceNode]
-			_, dstCap := capturingSet[edge.TargetNode]
-			if srcCap && dstCap {
-				continue
-			}
-			_, srcSub := subNodeSet[edge.SourceNode]
-			_, dstSub := subNodeSet[edge.TargetNode]
-			if (srcSub || srcCap) && (dstSub || dstCap) {
-				mat.Accumulate(indexByNode[edge.SourceNode], indexByNode[edge.TargetNode], edge.Weight, s)
-			}
-		}
-
-		jobs = append(jobs, semiringSubdomainJob[T]{
-			subdomainID:     subID,
-			capturingStates: partition.capturingStates,
-			internalNodes:   subNodes,
-			matrix:          mat,
-		})
+		jobs = append(jobs, buildSemiringSubdomainJob(
+			subID, s, partition.capturingStates, capturingSet, subNodes, g.Edges, zero,
+		))
 	}
 	return jobs
+}
+
+func buildSemiringSubdomainJob[T comparable](
+	subID graph.SubdomainID,
+	s semiring.Semiring[T],
+	capturingStates graph.CapturingStates,
+	capturingSet map[graph.NodeID]struct{},
+	subNodes []graph.NodeID,
+	edges []SemiringEdge[T],
+	zero T,
+) semiringSubdomainJob[T] {
+	subNodeSet := nodeSetFromSlice(subNodes)
+	totalNodes := len(capturingStates) + len(subNodes)
+	jobNodes := make([]graph.NodeID, 0, totalNodes)
+	jobNodes = append(jobNodes, capturingStates...)
+	jobNodes = append(jobNodes, subNodes...)
+
+	indexByNode := make(map[graph.NodeID]int, totalNodes)
+	for i, nodeID := range jobNodes {
+		indexByNode[nodeID] = i
+	}
+
+	mat := newWorkingMatrix(jobNodes, zero)
+	for _, edge := range edges {
+		if edgeBelongsToSemiringSubdomain(edge, capturingSet, subNodeSet, zero) {
+			mat.Accumulate(indexByNode[edge.SourceNode], indexByNode[edge.TargetNode], edge.Weight, s)
+		}
+	}
+
+	return semiringSubdomainJob[T]{
+		subdomainID:     subID,
+		capturingStates: capturingStates,
+		internalNodes:   subNodes,
+		matrix:          mat,
+	}
+}
+
+func edgeBelongsToSemiringSubdomain[T comparable](
+	edge SemiringEdge[T],
+	capturingSet map[graph.NodeID]struct{},
+	subNodeSet map[graph.NodeID]struct{},
+	zero T,
+) bool {
+	if edge.Weight == zero {
+		return false
+	}
+	_, srcCap := capturingSet[edge.SourceNode]
+	_, dstCap := capturingSet[edge.TargetNode]
+	if srcCap && dstCap {
+		return false
+	}
+	_, srcSub := subNodeSet[edge.SourceNode]
+	_, dstSub := subNodeSet[edge.TargetNode]
+	return (srcSub || srcCap) && (dstSub || dstCap)
 }
 
 func scatterSemiringEliminations[T comparable](
@@ -355,6 +377,22 @@ func gatherSemiringUpdates[T comparable](
 	updates []semiringSubdomainUpdate[T],
 	zero T,
 ) SemiringReductionResult[T] {
+	values := initializeSemiringBoundaryBlock(s, capturingStates, g.Edges, zero)
+	totalPasses := accumulateSemiringDeltas(s, values, updates)
+
+	return SemiringReductionResult[T]{
+		CapturingStates:   slices.Clone(capturingStates),
+		Values:            values,
+		EliminationPasses: totalPasses,
+	}
+}
+
+func initializeSemiringBoundaryBlock[T comparable](
+	s semiring.Semiring[T],
+	capturingStates graph.CapturingStates,
+	edges []SemiringEdge[T],
+	zero T,
+) [][]T {
 	m := len(capturingStates)
 	idxByNode := make(map[graph.NodeID]int, m)
 	for i, nodeID := range capturingStates {
@@ -369,7 +407,7 @@ func gatherSemiringUpdates[T comparable](
 		}
 	}
 
-	for _, edge := range g.Edges {
+	for _, edge := range edges {
 		if edge.Weight == zero {
 			continue
 		}
@@ -379,7 +417,15 @@ func gatherSemiringUpdates[T comparable](
 			values[r][c] = s.Plus(values[r][c], edge.Weight)
 		}
 	}
+	return values
+}
 
+func accumulateSemiringDeltas[T any](
+	s semiring.Semiring[T],
+	values [][]T,
+	updates []semiringSubdomainUpdate[T],
+) int {
+	m := len(values)
 	totalPasses := 0
 	for _, update := range updates {
 		totalPasses += update.passes
@@ -389,10 +435,5 @@ func gatherSemiringUpdates[T comparable](
 			}
 		}
 	}
-
-	return SemiringReductionResult[T]{
-		CapturingStates:   slices.Clone(capturingStates),
-		Values:            values,
-		EliminationPasses: totalPasses,
-	}
+	return totalPasses
 }

@@ -75,20 +75,20 @@ func checkMaxProductPivotPair(
 	p0ID, p1ID graph.NodeID,
 	p00, p01, p10, p11 float64,
 ) error {
-	if !(p00 <= 1.0) {
+	if !(0.0 <= p00 && p00 <= 1.0) {
 		return &CycleHazardError{Domain: "max_product", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
 	}
-	if !(p11 <= 1.0) {
+	if !(0.0 <= p11 && p11 <= 1.0) {
 		return &CycleHazardError{Domain: "max_product", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
 	}
-	if cycleWeight := p01 * p10; !(cycleWeight <= 1.0) {
+	if cycleWeight := p01 * p10; !(0.0 <= p01 && 0.0 <= p10 && cycleWeight <= 1.0) {
 		return &CycleHazardError{Domain: "max_product", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: cycleWeight}
 	}
 	return nil
 }
 
 func checkMaxProductScalarPivot(p0ID graph.NodeID, p00 float64) error {
-	if !(p00 <= 1.0) {
+	if !(0.0 <= p00 && p00 <= 1.0) {
 		return &CycleHazardError{Domain: "max_product", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
 	}
 	return nil

@@ -1,6 +1,7 @@
 package reducer
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
@@ -57,5 +58,24 @@ func TestPivotGuards_rejectHazards(t *testing.T) {
 		require.Equal(t, []graph.NodeID{32}, hazErr.PivotNodes)
 
 		require.NoError(t, checkMaxProductPivotPair(30, 31, 0.9, 1.0, 1.0, 0.8))
+
+		// Reject negative probabilities (both diagonal and paired off-diagonal)
+		require.ErrorAs(t, checkMaxProductScalarPivot(32, -0.1), &hazErr)
+		require.ErrorAs(t, checkMaxProductPivotPair(30, 31, 0.5, -0.5, -0.5, 0.5), &hazErr)
+	})
+
+	t.Run("rejectsNaNInAllGuards", func(t *testing.T) {
+		nan := math.NaN()
+		var negErr *NegativeCycleError
+		require.ErrorAs(t, checkTropicalMinPlusScalarPivot(1, nan), &negErr)
+		require.ErrorAs(t, checkTropicalMinPlusPivotPair(1, 2, nan, 1.0, 1.0, 0.0), &negErr)
+		require.ErrorAs(t, checkTropicalMinPlusPivotPair(1, 2, 0.0, nan, 1.0, 0.0), &negErr)
+
+		var hazErr *CycleHazardError
+		require.ErrorAs(t, checkTropicalMaxPlusScalarPivot(1, nan), &hazErr)
+		require.ErrorAs(t, checkTropicalMaxPlusPivotPair(1, 2, 0.0, nan, -1.0, 0.0), &hazErr)
+
+		require.ErrorAs(t, checkMaxProductScalarPivot(1, nan), &hazErr)
+		require.ErrorAs(t, checkMaxProductPivotPair(1, 2, 0.5, nan, 0.5, 0.5), &hazErr)
 	})
 }
