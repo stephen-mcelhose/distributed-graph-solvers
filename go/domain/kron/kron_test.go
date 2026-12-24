@@ -35,6 +35,41 @@ func TestReduceGrid_Properties(t *testing.T) {
 		}
 	})
 
+	t.Run("MUST sum parallel lines and emit zero rows/columns for isolated boundary buses", func(t *testing.T) {
+		g := kron.Grid{
+			BoundaryBuses: graph.CapturingStates{1, 2, 99}, // bus 99 is isolated
+			Lines: []kron.Line{
+				{From: 1, To: 2, Admittance: 1.5},
+				{From: 1, To: 2, Admittance: 2.5}, // parallel line -> total 4.0 S
+			},
+		}
+		got, err := kron.ReduceGrid(context.Background(), g, policy)
+		require.NoError(t, err)
+
+		eff12, ok := got.EffectiveAdmittance(1, 2)
+		require.True(t, ok)
+		require.InDelta(t, 4.0, eff12, 1e-12)
+
+		for _, b := range []graph.NodeID{1, 2, 99} {
+			v1, _ := got.At(99, b)
+			v2, _ := got.At(b, 99)
+			require.InDelta(t, 0.0, v1, 1e-12)
+			require.InDelta(t, 0.0, v2, 1e-12)
+		}
+	})
+
+	t.Run("MUST reject disconnected floating interior islands with singular L_bb", func(t *testing.T) {
+		g := kron.Grid{
+			BoundaryBuses: graph.CapturingStates{1, 2},
+			Lines: []kron.Line{
+				{From: 1, To: 2, Admittance: 1.0},
+				{From: 10, To: 11, Admittance: 2.0}, // floating interior island disconnected from {1, 2}
+			},
+		}
+		_, err := kron.ReduceGrid(context.Background(), g, policy)
+		require.Error(t, err)
+	})
+
 	t.Run("MUST preserve Laplacian symmetry, zero row sums, and non-negative off-diagonal effective admittances", func(t *testing.T) {
 		rapid.Check(t, func(rt *rapid.T) {
 			// Connected 5-bus grid: boundary {1, 2}, interior {3, 4, 5}.
