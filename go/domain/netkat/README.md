@@ -10,7 +10,7 @@ Thin domain adapter over [`go/reducer`](../../reducer) and [`go/semiring`](../..
 
 ### Symbolic Path Synthesis ([`SynthesizePathExpressions`](netkat.go#L85))
 1. Reject any [`Rule`](netkat.go#L15) using the reserved empty-language sentinel `"∅"` ([`validateRuleLabels`](netkat.go#L101)).
-2. Encode rule labels into a [`SemiringGraph`](../../reducer/semiring_scatter.go#L26) ([`buildRegexpPolicyGraph`](netkat.go#L127)), dispatch reduction ([`reducePolicyGraph`](netkat.go#L143)) under [`Regexp`](../../semiring/regexp.go#L19), and return [`PathExpressionTable`](netkat.go#L46) with lookup via [`PathExpressionTable.PathExpression`](netkat.go#L54).
+2. Encode rule labels into a [`SemiringGraph`](../../reducer/semiring_scatter.go#L26) ([`buildRegexpPolicyGraph`](netkat.go#L127)), dispatch reduction ([`reducePolicyGraph`](netkat.go#L143)) under [`Regexp`](../../semiring/regexp.go#L11), and return [`PathExpressionTable`](netkat.go#L46) with lookup via [`PathExpressionTable.PathExpression`](netkat.go#L54).
 
 ## Worked Source Example
 See [`Example_andersonNetKATFirewall`](example_test.go#L19), modeled after Carolyn Jane Anderson et al., *NetKAT: Semantic Foundations for Networks* (POPL 2014). Eliminating interior switches verifies HTTP reaches the trusted egress port via `http.fw.allow` while dropped SSH traffic is isolated (`false` / `∅`).

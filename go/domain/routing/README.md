@@ -16,7 +16,7 @@ Thin domain adapter over [`go/reducer`](../../reducer) and [`go/semiring`](../..
 
 ### Multi-Objective Cost & Hop Tie-Breaking ([`ReduceLowestCostFewestHops`](routing.go#L135))
 1. Validate every [`Link`](routing.go#L15) weight is finite and non-negative ([`validateNonNegativeLinks`](routing.go#L160)).
-2. Encode each link as `(cost, 1.0)` ([`buildCostHopSemiringGraph`](routing.go#L185)), dispatch reduction ([`reduceWithOptionalZones`](routing.go#L201)) under [`Lexicographic`](../../semiring/lexicographic.go#L16) over `(TropicalMinPlus, TropicalMinPlus)`, and interpret into [`CostHopRouteTable`](routing.go#L61) ([`interpretCostHopTable`](routing.go#L213)).
+2. Encode each link as `(cost, 1.0)` ([`buildCostHopSemiringGraph`](routing.go#L185)), dispatch reduction ([`reduceWithOptionalZones`](routing.go#L201)) under [`Lexicographic`](../../semiring/lexicographic.go#L10) over `(TropicalMinPlus, TropicalMinPlus)`, and interpret into [`CostHopRouteTable`](routing.go#L61) ([`interpretCostHopTable`](routing.go#L213)).
 
 ## Worked Source Example
 See [`Example_kuroseRossNetwork`](example_test.go#L20), reproducing the 6-router network ($u, v, w, x, y, z$) from James F. Kurose & Keith W. Ross, *Computer Networking: A Top-Down Approach* (Chapter 5, Link-State Routing). Eliminating all four interior transit routers $\{v, w, x, y\}$ onto border routers $\{u, z\}$:

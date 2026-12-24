@@ -3,14 +3,11 @@ package semiring
 import "math"
 
 // Log implements the Log-Semiring (ℝ ∪ {-∞}, logaddexp, +, -∞, 0.0).
-//
-// Metadata & Domain Classification:
-//   - Value Domain: ℝ ∪ {-∞} (Log-space probabilities and potentials)
-//   - Target Domain: Numerically stable Forward-Backward marginalization, Baum-Welch / EM, and partition function calculation.
-//   - Special Properties:
-//   - Idempotent Addition: No (Approaches max(a, b) as temperature -> 0, bridging Sum-Product and Max-Plus).
-//   - Additive Inverses: No.
-//   - Star Behavior: a* = -ln(1 - exp(a)) for a < 0.0; +∞ for a >= 0.0.
+// Used for numerically stable forward-backward marginalization and partition functions.
+//   - Addition (⊕): ln(exp(a) + exp(b)) via shifted log1p
+//   - Multiplication (⊗): a + b
+//   - Additive Identity (0): -∞ (zero probability)
+//   - Multiplicative Identity (1): 0.0 (probability 1.0)
 type Log struct{}
 
 // Plus combines log-space probabilities via logaddexp: ln(exp(a) + exp(b)).

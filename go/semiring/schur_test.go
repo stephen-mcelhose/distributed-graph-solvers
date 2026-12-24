@@ -202,27 +202,6 @@ func assertStar2x2FixedPoint[T any](
 	}
 }
 
-func TestStar2x2_matchesTropicalMinPlusHelper(t *testing.T) {
-	s := semiring.TropicalMinPlus{}
-	rapid.Check(t, func(rt *rapid.T) {
-		draw := func(label string) float64 {
-			if rapid.IntRange(0, 4).Draw(rt, label+"_inf") == 0 {
-				return s.Zero()
-			}
-			return rapid.Float64Range(0.0, 50.0).Draw(rt, label)
-		}
-		d00, d01, d10, d11 := draw("d00"), draw("d01"), draw("d10"), draw("d11")
-		s00, s01, s10, s11 := semiring.Star2x2(s, d00, d01, d10, d11)
-
-		e00, e01, e10, e11, ok := s.Star2x2(d00, d01, d10, d11)
-		require.True(rt, ok)
-		assertFloatEqual(rt, e00, s00, 1e-12)
-		assertFloatEqual(rt, e01, s01, 1e-12)
-		assertFloatEqual(rt, e10, s10, 1e-12)
-		assertFloatEqual(rt, e11, s11, 1e-12)
-	})
-}
-
 func TestStar2x2_matchesSequentialBlockElimination(t *testing.T) {
 	s := semiring.SumProduct{}
 	rapid.Check(t, func(rt *rapid.T) {

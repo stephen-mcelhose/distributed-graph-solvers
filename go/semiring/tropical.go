@@ -44,30 +44,6 @@ func (s TropicalMinPlus) Star(a float64) float64 {
 	return 0.0 // Identity element 1
 }
 
-// Star2x2 computes the exact closed-form 2x2 Kleene closure matrix D* over Min-Plus.
-func (s TropicalMinPlus) Star2x2(d00, d01, d10, d11 float64) (s00, s01, s10, s11 float64, ok bool) {
-	// 1. Pivot closures for diagonal entries
-	star11 := s.Star(d11)
-	if math.IsInf(star11, -1) {
-		return 0, 0, 0, 0, false // Negative cycle detected
-	}
-
-	// s00 = (d00 ⊕ (d01 ⊗ star11 ⊗ d10))*
-	loop00 := s.Plus(d00, s.Times(d01, s.Times(star11, d10)))
-	s00 = s.Star(loop00)
-	if math.IsInf(s00, -1) {
-		return 0, 0, 0, 0, false // Negative cycle detected
-	}
-
-	// 2. Off-diagonal paths and exact s11 closure (matches semiring.Star2x2)
-	d01Star11 := s.Times(d01, star11)
-	s01 = s.Times(s00, d01Star11)
-	s10 = s.Times(star11, s.Times(d10, s00))
-	s11 = s.Plus(star11, s.Times(s10, d01Star11))
-
-	return s00, s01, s10, s11, true
-}
-
 // TropicalMaxPlus implements the Max-Plus semiring (ℝ ∪ {-∞}, max, +, -∞, 0).
 // Used for morphological signal/image processing (dilations/erosions), job scheduling, and critical path analysis.
 //   - Addition (⊕): max(a, b)
