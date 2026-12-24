@@ -12,21 +12,27 @@ import (
 )
 
 // SemiringType matches the CHECK constraint on detector_decoders.semiring_type
-// in migrations/0002_telemetry_schema.sql.
+// in migrations/0003_align_operator_family_names.sql.
 type SemiringType string
 
 const (
-	SemiringLinearSchur     SemiringType = "linear_schur"
-	SemiringMarkovAbsorbing SemiringType = "markov_absorbing"
-	SemiringTropicalMinPlus SemiringType = "tropical_min_plus"
-	SemiringProbability     SemiringType = "probability"
-	SemiringBoolean         SemiringType = "boolean"
+	SemiringEquilibriumLinearSchur SemiringType = "equilibrium_linear_schur"
+	SemiringMarkovAbsorbing        SemiringType = "markov_absorbing"
+	SemiringDAGPath                SemiringType = "dag_path"
+	SemiringTropicalMinPlus        SemiringType = "tropical_min_plus"
+	SemiringProbability            SemiringType = "probability"
+	SemiringBoolean                SemiringType = "boolean"
 )
 
 // IsValid reports whether s is a schema-valid detector semiring_type.
 func (s SemiringType) IsValid() bool {
 	switch s {
-	case SemiringLinearSchur, SemiringMarkovAbsorbing, SemiringTropicalMinPlus, SemiringProbability, SemiringBoolean:
+	case SemiringEquilibriumLinearSchur,
+		SemiringMarkovAbsorbing,
+		SemiringDAGPath,
+		SemiringTropicalMinPlus,
+		SemiringProbability,
+		SemiringBoolean:
 		return true
 	default:
 		return false
@@ -55,8 +61,8 @@ type Detector interface {
 // HygienePolicy controls how detectors gate proposals on
 // [measurement.DiagnoseMetricWindow] before emitting calibrations.
 type HygienePolicy struct {
-	// RequireCleanWindow suppresses proposals when NodeMetrics fail
-	// CompletenessRatio >= MinCompleteness (when NodeMetrics are present).
+	// RequireCleanWindow suppresses proposals when NodeMetrics are empty or
+	// fail CompletenessRatio >= MinCompleteness.
 	RequireCleanWindow bool
 	MinCompleteness    float64
 	StorageMode        graph.StorageMode
@@ -72,12 +78,28 @@ func DefaultHygienePolicy() HygienePolicy {
 	}
 }
 
+func validateHygienePolicy(policy HygienePolicy) error {
+	if !policy.RequireCleanWindow {
+		return nil
+	}
+	if !(0.0 < policy.MinCompleteness && policy.MinCompleteness <= 1.0) {
+		return fmt.Errorf("MinCompleteness must be in (0, 1] when RequireCleanWindow is true, got %v", policy.MinCompleteness)
+	}
+	if policy.StorageMode != "" && !policy.StorageMode.IsValid() {
+		return fmt.Errorf("unsupported storage mode %q", policy.StorageMode)
+	}
+	return nil
+}
+
 func checkWindowHygiene(
 	batch adapter.NormalizedBatch,
 	policy HygienePolicy,
 ) (bool, measurement.HygieneReport, error) {
-	if !policy.RequireCleanWindow || len(batch.NodeMetrics) == 0 {
+	if !policy.RequireCleanWindow {
 		return true, measurement.HygieneReport{CompletenessRatio: 1.0}, nil
+	}
+	if len(batch.NodeMetrics) == 0 {
+		return false, measurement.HygieneReport{CompletenessRatio: 0.0}, nil
 	}
 	mode := policy.StorageMode
 	if mode == "" {
@@ -87,11 +109,7 @@ func checkWindowHygiene(
 	if err != nil {
 		return false, measurement.HygieneReport{}, err
 	}
-	minComp := policy.MinCompleteness
-	if !(0.0 <= minComp && minComp <= 1.0) {
-		return false, measurement.HygieneReport{}, fmt.Errorf("MinCompleteness must be in [0, 1], got %v", minComp)
-	}
-	if report.CompletenessRatio < minComp {
+	if report.CompletenessRatio < policy.MinCompleteness {
 		return false, report, nil
 	}
 	return true, report, nil
@@ -104,7 +122,7 @@ func validateProposal(p CalibrationProposal) error {
 	if p.TargetKnob == "" {
 		return errors.New("proposal target knob cannot be empty")
 	}
-	if math.IsNaN(p.SuggestedDelta) || math.IsInf(p.SuggestedDelta, 0) {
+	if !(math.Abs(p.SuggestedDelta) < math.Inf(1)) {
 		return fmt.Errorf("proposal suggested delta must be finite, got %v", p.SuggestedDelta)
 	}
 	if !(0.0 <= p.Confidence && p.Confidence <= 1.0) {

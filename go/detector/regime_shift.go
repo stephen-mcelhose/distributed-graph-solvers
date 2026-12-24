@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/adapter"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/viterbi"
@@ -21,16 +22,20 @@ type RegimeShiftConfig struct {
 // telemetry windows using viterbi.ReduceMAPLikelihoods and StepMAP, emitting a
 // CalibrationProposal whenever the dominant CapturingState shifts.
 type RegimeShiftDetector struct {
-	cfg            RegimeShiftConfig
-	belief         []float64
-	lastDominant   graph.NodeID
-	hasInitialized bool
+	cfg                 RegimeShiftConfig
+	belief              []float64
+	lastCapturingStates graph.CapturingStates
+	lastDominant        graph.NodeID
+	hasInitialized      bool
 }
 
 // NewRegimeShiftDetector validates cfg and constructs a RegimeShiftDetector.
 func NewRegimeShiftDetector(cfg RegimeShiftConfig) (*RegimeShiftDetector, error) {
 	if cfg.DetectorID == "" {
 		return nil, errors.New("detector ID cannot be empty")
+	}
+	if err := validateHygienePolicy(cfg.Hygiene); err != nil {
+		return nil, err
 	}
 	return &RegimeShiftDetector{cfg: cfg}, nil
 }
@@ -44,7 +49,8 @@ func (d *RegimeShiftDetector) Semiring() SemiringType { return SemiringProbabili
 // Evaluate aggregates batch into a row-stochastic Markov graph, reduces hidden
 // interior states via viterbi.ReduceMAPLikelihoods, and advances the boundary
 // belief via StepMAP. When the dominant CapturingState changes from the prior
-// clean window, it emits a CalibrationProposal naming the regime transition.
+// clean window over the same CapturingStates, it emits a CalibrationProposal
+// naming the regime transition.
 func (d *RegimeShiftDetector) Evaluate(
 	ctx context.Context,
 	batch adapter.NormalizedBatch,
@@ -63,16 +69,24 @@ func (d *RegimeShiftDetector) Evaluate(
 	}
 
 	m := len(table.CheckpointStates)
-	if !d.hasInitialized || len(d.belief) != m {
+	stateSpaceChanged := !d.hasInitialized || !slices.Equal(d.lastCapturingStates, table.CheckpointStates)
+	if stateSpaceChanged {
 		d.belief = uniformBelief(m)
+		d.lastCapturingStates = slices.Clone(table.CheckpointStates)
+		d.hasInitialized = false
 	}
 
 	nextBelief, err := table.StepMAP(d.belief)
 	if err != nil {
 		return nil, err
 	}
-	normalized := normalizeBelief(nextBelief)
-	domIdx, domProb := argmaxBelief(normalized)
+	normalized, survived := normalizeBelief(nextBelief)
+	if !survived {
+		d.belief = uniformBelief(m)
+		return nil, nil
+	}
+
+	domIdx, domScore := argmaxBelief(normalized, table.CheckpointStates, d.lastDominant, d.hasInitialized)
 	domNode := table.CheckpointStates[domIdx]
 
 	var proposals []CalibrationProposal
@@ -85,12 +99,12 @@ func (d *RegimeShiftDetector) Evaluate(
 			DetectorID:     d.cfg.DetectorID,
 			WindowID:       batch.Window.WindowID,
 			TargetKnob:     knob,
-			SuggestedDelta: domProb,
+			SuggestedDelta: domScore,
 			Confidence:     report.CompletenessRatio,
-			Evidence: fmt.Sprintf("MAP regime shifted from %s to %s (posterior=%.3f)",
+			Evidence: fmt.Sprintf("MAP regime shifted from %s to %s (MAP score=%.3f)",
 				formatNodeLabel(batch.Registry, d.lastDominant),
 				formatNodeLabel(batch.Registry, domNode),
-				domProb,
+				domScore,
 			),
 		})
 	}
@@ -129,27 +143,36 @@ func uniformBelief(m int) []float64 {
 	return b
 }
 
-func normalizeBelief(raw []float64) []float64 {
+func normalizeBelief(raw []float64) ([]float64, bool) {
 	sum := 0.0
 	for _, v := range raw {
 		sum += v
 	}
 	if !(sum > 0.0) {
-		return uniformBelief(len(raw))
+		return nil, false
 	}
 	out := make([]float64, len(raw))
 	for i, v := range raw {
 		out[i] = v / sum
 	}
-	return out
+	return out, true
 }
 
-func argmaxBelief(belief []float64) (int, float64) {
+// argmaxBelief selects the index of the maximum MAP score, preserving
+// lastDominant on exact ties to avoid spurious shift proposals.
+func argmaxBelief(
+	belief []float64,
+	states graph.CapturingStates,
+	lastDominant graph.NodeID,
+	hasLast bool,
+) (int, float64) {
 	bestIdx := 0
 	bestVal := belief[0]
 	for i := 1; i < len(belief); i++ {
 		if belief[i] > bestVal {
 			bestVal = belief[i]
+			bestIdx = i
+		} else if hasLast && belief[i] == bestVal && states[i] == lastDominant {
 			bestIdx = i
 		}
 	}

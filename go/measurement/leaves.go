@@ -28,6 +28,13 @@ func validateWindowSpec(window WindowSpec) error {
 	if len(window.CapturingStates) == 0 {
 		return errors.New("capturing states cannot be empty")
 	}
+	seen := make(map[graph.NodeID]struct{}, len(window.CapturingStates))
+	for _, id := range window.CapturingStates {
+		if _, dup := seen[id]; dup {
+			return fmt.Errorf("duplicate capturing state %d", id)
+		}
+		seen[id] = struct{}{}
+	}
 	return nil
 }
 
