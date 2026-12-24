@@ -4,80 +4,77 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 )
 
-func TestOperatorFamily_IsValid(t *testing.T) {
-	type testCase struct {
-		name   string
-		family OperatorFamily
-		want   bool
-	}
-
-	testCases := []testCase{
-		{name: "equilibrium is valid", family: OperatorFamilyEquilibrium, want: true},
-		{name: "markov transition is valid", family: OperatorFamilyMarkovTransition, want: true},
-		{name: "acyclic path is valid", family: OperatorFamilyAcyclicPath, want: true},
-		{name: "empty family is invalid", family: "", want: false},
-		{name: "unknown family is invalid", family: "tropical", want: false},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.want, tc.family.IsValid())
-		})
-	}
+func TestOperatorFamily_Properties(t *testing.T) {
+	t.Run("MUST accept every declared OperatorFamily and reject unknown or empty values", func(t *testing.T) {
+		for _, valid := range []OperatorFamily{
+			OperatorFamilyEquilibrium,
+			OperatorFamilyMarkovTransition,
+			OperatorFamilyAcyclicPath,
+			OperatorFamilyTropicalMinPlus,
+		} {
+			require.True(t, valid.IsValid(), "expected %q to be valid", valid)
+		}
+		for _, invalid := range []OperatorFamily{"", "tropical", "unknown"} {
+			require.False(t, invalid.IsValid(), "expected %q to be invalid", invalid)
+		}
+	})
 }
 
-func TestStorageMode_IsValid(t *testing.T) {
-	type testCase struct {
-		name string
-		mode StorageMode
-		want bool
-	}
-
-	testCases := []testCase{
-		{name: "sparse is valid", mode: StorageModeSparse, want: true},
-		{name: "dense is valid", mode: StorageModeDense, want: true},
-		{name: "empty mode is invalid", mode: "", want: false},
-		{name: "unknown mode is invalid", mode: "csr", want: false},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.want, tc.mode.IsValid())
-		})
-	}
+func TestStorageMode_Properties(t *testing.T) {
+	t.Run("MUST accept sparse and dense StorageMode and reject unknown or empty values", func(t *testing.T) {
+		require.True(t, StorageModeSparse.IsValid())
+		require.True(t, StorageModeDense.IsValid())
+		require.False(t, StorageMode("").IsValid())
+		require.False(t, StorageMode("csr").IsValid())
+	})
 }
 
-func TestBoundaryOperator_At(t *testing.T) {
-	operator := BoundaryOperator{
-		CapturingStates: CapturingStates{5, 1},
-		Values: [][]float64{
-			{3.5, -0.5},
-			{-0.5, 4.0},
-		},
-	}
+func TestBoundaryOperator_Properties(t *testing.T) {
+	t.Run("MUST return the exact matrix entry for any CapturingStates pair and (0, false) for unknown nodes", func(t *testing.T) {
+		rapid.Check(t, func(rt *rapid.T) {
+			m := rapid.IntRange(1, 6).Draw(rt, "m")
+			caps := make(CapturingStates, m)
+			for i := range m {
+				caps[i] = NodeID(500 - i*13) // arbitrary unsorted IDs
+			}
+			vals := make([][]float64, m)
+			for r := range m {
+				vals[r] = make([]float64, m)
+				for c := range m {
+					vals[r][c] = rapid.Float64Range(-100.0, 100.0).Draw(rt, "v")
+				}
+			}
+			op := BoundaryOperator{CapturingStates: caps, Values: vals}
 
-	type testCase struct {
-		name       string
-		sourceNode NodeID
-		targetNode NodeID
-		wantValue  float64
-		wantFound  bool
-	}
+			for r := range m {
+				for c := range m {
+					got, ok := op.At(caps[r], caps[c])
+					require.True(rt, ok)
+					require.Equal(rt, vals[r][c], got)
+				}
+			}
 
-	testCases := []testCase{
-		{name: "returns exact value for (5, 1)", sourceNode: 5, targetNode: 1, wantValue: -0.5, wantFound: true},
-		{name: "returns exact diagonal for (1, 1)", sourceNode: 1, targetNode: 1, wantValue: 4.0, wantFound: true},
-		{name: "returns miss for unknown source node", sourceNode: 99, targetNode: 1, wantFound: false},
-		{name: "returns miss for unknown target node", sourceNode: 5, targetNode: 99, wantFound: false},
-	}
+			got, ok := op.At(99999, caps[0])
+			require.False(rt, ok)
+			require.Equal(rt, 0.0, got)
 
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			got, ok := operator.At(tc.sourceNode, tc.targetNode)
-			require.Equal(t, tc.wantFound, ok)
-			require.Equal(t, tc.wantValue, got)
+			got, ok = op.At(caps[0], 99999)
+			require.False(rt, ok)
+			require.Equal(rt, 0.0, got)
 		})
-	}
+	})
+
+	t.Run("MUST return (0, false) on truncated or jagged Values slices", func(t *testing.T) {
+		op := BoundaryOperator{
+			CapturingStates: CapturingStates{1, 2},
+			Values:          [][]float64{{1.0}}, // row 0 short, row 1 missing
+		}
+		_, ok := op.At(1, 2)
+		require.False(t, ok)
+		_, ok = op.At(2, 1)
+		require.False(t, ok)
+	})
 }

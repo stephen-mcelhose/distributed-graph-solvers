@@ -1,6 +1,7 @@
 package reducer_test
 
 import (
+	"context"
 	"math"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 )
 
 func TestSemiringReductionResultToEdges_Properties(t *testing.T) {
@@ -123,4 +125,136 @@ func TestMustComposeHelpers_Properties(t *testing.T) {
 			reducer.MustMergeSemiringReductions[bool](nil, graph.CapturingStates{0}, nil, nil, nil)
 		})
 	})
+}
+
+func TestCompose_Invariants(t *testing.T) {
+	t.Run("MUST round-trip arbitrary M x M matrices losslessly without emitting s.Zero() edges for TropicalMinPlus", func(t *testing.T) {
+		s := semiring.TropicalMinPlus{}
+		rapid.Check(t, func(rt *rapid.T) {
+			draw := func(label string) float64 {
+				switch rapid.IntRange(0, 4).Draw(rt, label+"_kind") {
+				case 0:
+					return s.Zero() // +Inf
+				case 1:
+					return 0.0 // real zero-cost edge
+				default:
+					return rapid.Float64Range(0.1, 50.0).Draw(rt, label)
+				}
+			}
+			assertComposeRoundTrip(rt, s, draw, func(a, b float64) {
+				if math.IsInf(a, 1) {
+					require.True(rt, math.IsInf(b, 1))
+				} else {
+					require.InDelta(rt, a, b, 1e-12)
+				}
+			})
+		})
+	})
+
+	t.Run("MUST round-trip arbitrary M x M matrices losslessly without emitting s.Zero() edges for SumProduct", func(t *testing.T) {
+		s := semiring.SumProduct{}
+		rapid.Check(t, func(rt *rapid.T) {
+			draw := func(label string) float64 {
+				if rapid.IntRange(0, 3).Draw(rt, label+"_zero") == 0 {
+					return s.Zero()
+				}
+				return rapid.Float64Range(0.01, 1.0).Draw(rt, label)
+			}
+			assertComposeRoundTrip(rt, s, draw, func(a, b float64) {
+				require.InDelta(rt, a, b, 1e-12)
+			})
+		})
+	})
+
+	t.Run("MUST round-trip arbitrary M x M matrices losslessly without emitting s.Zero() edges for Boolean", func(t *testing.T) {
+		s := semiring.Boolean{}
+		rapid.Check(t, func(rt *rapid.T) {
+			draw := func(label string) bool { return rapid.Bool().Draw(rt, label) }
+			assertComposeRoundTrip(rt, s, draw, func(a, b bool) {
+				require.Equal(rt, a, b)
+			})
+		})
+	})
+
+	t.Run("MUST round-trip arbitrary M x M matrices losslessly without emitting s.Zero() edges for Regexp", func(t *testing.T) {
+		s := semiring.Regexp{}
+		tokens := []string{"∅", "", "a", "b", "c"}
+		rapid.Check(t, func(rt *rapid.T) {
+			draw := func(label string) string { return rapid.SampledFrom(tokens).Draw(rt, label) }
+			assertComposeRoundTrip(rt, s, draw, func(a, b string) {
+				require.Equal(rt, a, b)
+			})
+		})
+	})
+
+	t.Run("MUST clone CapturingStates defensively and MUST NOT tag topCapturingStates in MergeSemiringReductions", func(t *testing.T) {
+		s := semiring.Boolean{}
+		rapid.Check(t, func(rt *rapid.T) {
+			top := graph.CapturingStates{1, 2}
+			sub0 := reducer.SemiringReductionResult[bool]{
+				CapturingStates: graph.CapturingStates{1, 10, 11}, // overlaps top node 1
+				Values: [][]bool{
+					{true, false, true},
+					{false, true, false},
+					{true, false, false},
+				},
+			}
+			merged, err := reducer.MergeSemiringReductions(
+				s, top,
+				[]reducer.SemiringReductionResult[bool]{sub0},
+				nil,
+				[]graph.SubdomainID{"r0"},
+			)
+			require.NoError(rt, err)
+
+			// Top node 1 MUST NOT appear in Subdomains even though it was in sub0.CapturingStates.
+			_, topTagged := merged.Subdomains[1]
+			require.False(rt, topTagged)
+			require.Equal(rt, graph.SubdomainID("r0"), merged.Subdomains[10])
+			require.Equal(rt, graph.SubdomainID("r0"), merged.Subdomains[11])
+
+			// Defensive clone check.
+			merged.CapturingStates[0] = 999
+			require.Equal(rt, graph.NodeID(1), top[0])
+		})
+	})
+}
+
+func assertComposeRoundTrip[T comparable](
+	rt *rapid.T,
+	s semiring.Semiring[T],
+	draw func(string) T,
+	assertEq func(expected, actual T),
+) {
+	m := rapid.IntRange(1, 5).Draw(rt, "m")
+	caps := make(graph.CapturingStates, m)
+	for i := range m {
+		caps[i] = graph.NodeID(100 - i*7) // arbitrary unsorted IDs
+	}
+	vals := make([][]T, m)
+	for r := range m {
+		vals[r] = make([]T, m)
+		for c := range m {
+			vals[r][c] = draw("cell")
+		}
+	}
+
+	res := reducer.SemiringReductionResult[T]{CapturingStates: caps, Values: vals}
+	sg, err := reducer.SemiringReductionResultToSemiringGraph(s, res, nil)
+	require.NoError(rt, err)
+
+	zero := s.Zero()
+	for _, e := range sg.Edges {
+		require.NotEqual(rt, zero, e.Weight, "lifted edges must never include s.Zero()")
+	}
+
+	// Re-reducing a 0-internal-node graph MUST reconstruct the exact M x M matrix.
+	rebuilt, err := reducer.ReduceSemiringToCapturingStates(context.Background(), s, sg, reducer.SemiringGuard[T]{})
+	require.NoError(rt, err)
+	require.Equal(rt, caps, rebuilt.CapturingStates)
+	for r := range m {
+		for c := range m {
+			assertEq(vals[r][c], rebuilt.Values[r][c])
+		}
+	}
 }
