@@ -1,7 +1,14 @@
 # Repository Process & Agent Guide
 
 ## Core Goal
-Implement and empirically validate **Schur-complement state reduction** (`docs/paper.md`) from the ground up—first in Python (`src/dgs/`), then in Go (`go/`)—using **Hybrid Ground-Up TDD + Falsifiable Claims** (`docs/falsifiable-claims.md`).
+Unify discrete algebraic graph elimination and continuous telemetry optimization via localized **2×2 Schur-complement / Kleene-star block eliminations** ($\mathbf{S} = \mathbf{A} \oplus (\mathbf{B} \otimes \mathbf{D}^* \otimes \mathbf{C})$) over generic star-semirings (`Semiring[T]`).
+
+- **Reference & empirical baseline:** Validate claims from the ground up—Python (`src/dgs/`, SQLite `JOIN` ⊗ / `GROUP BY` ⊕) and Go (`go/semiring/`, `go/reducer/`)—using **Hybrid Ground-Up TDD + Falsifiable Claims** (`docs/falsifiable-claims.md`).
+- **Architectural pillars:**
+  1. **Generic elimination engine (`Star2x2` + `workingMatrix[T]`):** One in-place solver engine across domain semirings (`TropicalMinPlus`, `TropicalMaxPlus`, `Bottleneck`, `LinearField`, `SumProduct`, `MaxProduct`, `Log`, `Boolean`, `Regexp`, `Provenance`, `Product`, `Lexicographic`).
+  2. **Capturing States ($X$):** Pre-designated boundary nodes (target $\le 12$) that separate subdomains, contain fill-in, and define the shared boundary-reduction interface. Solvers that do not naturally fit boundary elimination may define their own interfaces.
+  3. **Parallel scatter-gather:** Eliminate disjoint internal subdomains ($Y_1, \dots, Y_K$) with zero inter-worker communication during scatter, then gather boundary updates onto $X$.
+  4. **Telemetry-to-detector loops:** Dynamic decoders (e.g., Viterbi/HMM, RLS) operate over streaming telemetry to drive calibration updates.
 
 ## Repo Layout & Frozen Baselines
 - `docs/paper.md` — research baseline; update only when empirical results justify revising claims.
@@ -44,5 +51,6 @@ Implement and empirically validate **Schur-complement state reduction** (`docs/p
 - **Keep inner math leaves pure algebra:** zero SQL, zero I/O, and zero enum/nil/formatting clutter inside elimination and transform kernels (`shiftToFundamentalForm`, `eliminatePivotPairInPlace`, `eliminateScalarPivotInPlace`, `recoverFromFundamentalForm`).
 
 ## Quality Gates & Git Hygiene
+- **Test naming:** Reserve RFC 2119 keywords (`MUST`, `MUST NOT`, `SHOULD`) strictly for specable contract behaviors and general invariants (e.g., algebraic laws in property tests). Use plain descriptive names with no RFC 2119 keyword for concrete examples, regression checks, and internal helper cross-checks.
 - Run `make check` (`ruff check`, `ruff format --check`, `pytest`) before every commit.
 - Never commit directly on `main` for new feature/layer work — create an isolated branch/worktree (`feat/<layer>` or `exp/<slug>` for unproven hypotheses) and merge via PR/review.

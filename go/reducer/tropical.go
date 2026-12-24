@@ -10,6 +10,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
 )
 
 // NegativeCycleError is returned when Experimental tropical_min_plus elimination
@@ -80,7 +81,7 @@ func reduceTropicalAcrossSubdomainsWithAudit(
 func indexTropicalSystemGraph(
 	systemGraph graph.SystemGraph,
 	partition partitionedNodes,
-) flatWorkingMatrix {
+) workingMatrix[float64] {
 	totalNodes := len(partition.capturingStates) + len(partition.internalNodes)
 	allNodes := make([]graph.NodeID, 0, totalNodes)
 	allNodes = append(allNodes, partition.capturingStates...)
@@ -91,29 +92,19 @@ func indexTropicalSystemGraph(
 		indexByNode[nodeID] = i
 	}
 
-	values := make([]float64, totalNodes*totalNodes)
-	for i := range values {
-		values[i] = math.Inf(1)
-	}
+	mat := newWorkingMatrix(allNodes, math.Inf(1))
 	// Under (min, +), parallel edges combine via min, and 0.0 is a real zero-cost edge.
 	for _, edge := range systemGraph.Edges {
 		rowIdx := indexByNode[edge.SourceNode]
 		colIdx := indexByNode[edge.TargetNode]
-		idx := rowIdx*totalNodes + colIdx
-		values[idx] = min(values[idx], edge.Weight)
+		mat.Accumulate(rowIdx, colIdx, edge.Weight, semiring.TropicalMinPlus{})
 	}
-
-	return flatWorkingMatrix{
-		nodes:       allNodes,
-		stride:      totalNodes,
-		activeCount: totalNodes,
-		values:      values,
-	}
+	return mat
 }
 
 func eliminateTropicalInternalNodes(
 	ctx context.Context,
-	workingMatrix flatWorkingMatrix,
+	matrix workingMatrix[float64],
 	internalNodes []graph.NodeID,
 ) (eliminationOutcome, error) {
 	remaining := len(internalNodes)
@@ -123,7 +114,7 @@ func eliminateTropicalInternalNodes(
 		if err := ctx.Err(); err != nil {
 			return eliminationOutcome{}, err
 		}
-		if err := eliminateTropicalPivotPairInPlace(&workingMatrix); err != nil {
+		if err := eliminateTropicalPivotPairInPlace(&matrix); err != nil {
 			return eliminationOutcome{}, err
 		}
 		remaining -= 2
@@ -134,22 +125,21 @@ func eliminateTropicalInternalNodes(
 		if err := ctx.Err(); err != nil {
 			return eliminationOutcome{}, err
 		}
-		if err := eliminateTropicalScalarPivotInPlace(&workingMatrix); err != nil {
+		if err := eliminateTropicalScalarPivotInPlace(&matrix); err != nil {
 			return eliminationOutcome{}, err
 		}
 		passes++
 	}
 
 	return eliminationOutcome{
-		matrix: workingMatrix,
+		matrix: matrix,
 		passes: passes,
 	}, nil
 }
 
-// eliminateTropicalPivotPairInPlace eliminates the trailing 2x2 internal block
-// (p0, p1) via closed-form tropical Kleene-star closure D* (block Floyd-Warshall).
-// When no negative self-loop or 2-cycle exists, D* = [[0, p01], [p10, 0]].
-func eliminateTropicalPivotPairInPlace(matrix *flatWorkingMatrix) error {
+// eliminateTropicalPivotPairInPlace checks for negative self-loops and 2-cycles on
+// the trailing 2×2 internal block (p0, p1), then delegates to the generic Star2x2 reducer.
+func eliminateTropicalPivotPairInPlace(matrix *workingMatrix[float64]) error {
 	p0 := matrix.activeCount - 2
 	p1 := matrix.activeCount - 1
 	stride := matrix.stride
@@ -160,79 +150,33 @@ func eliminateTropicalPivotPairInPlace(matrix *flatWorkingMatrix) error {
 	p10 := vals[p1*stride+p0]
 	p11 := vals[p1*stride+p1]
 
-	if p00 < 0.0 {
-		return &NegativeCycleError{
-			PivotNodes:  []graph.NodeID{matrix.nodes[p0]},
-			CycleWeight: p00,
-		}
-	}
-	if p11 < 0.0 {
-		return &NegativeCycleError{
-			PivotNodes:  []graph.NodeID{matrix.nodes[p1]},
-			CycleWeight: p11,
-		}
-	}
-	if cycleWeight := p01 + p10; cycleWeight < 0.0 {
-		return &NegativeCycleError{
-			PivotNodes:  []graph.NodeID{matrix.nodes[p0], matrix.nodes[p1]},
-			CycleWeight: cycleWeight,
-		}
+	if err := checkTropicalMinPlusPivotPair(
+		matrix.nodes[p0],
+		matrix.nodes[p1],
+		p00, p01, p10, p11,
+	); err != nil {
+		return err
 	}
 
-	nextActive := p0
-	rowP0 := vals[p0*stride : p0*stride+nextActive]
-	rowP1 := vals[p1*stride : p1*stride+nextActive]
-
-	for row := range nextActive {
-		rowOffset := row * stride
-		b0 := vals[rowOffset+p0]
-		b1 := vals[rowOffset+p1]
-		if math.IsInf(b0, 1) && math.IsInf(b1, 1) {
-			continue
-		}
-		via0 := min(b0, b1+p10)
-		via1 := min(b1, b0+p01)
-		destRow := vals[rowOffset : rowOffset+nextActive]
-		for col := range nextActive {
-			candidate := min(via0+rowP0[col], via1+rowP1[col])
-			destRow[col] = min(destRow[col], candidate)
-		}
-	}
-
-	matrix.activeCount = nextActive
+	eliminateSemiringPivotPairInPlace(matrix, semiring.TropicalMinPlus{}, isTropicalZero)
 	return nil
 }
 
-// eliminateTropicalScalarPivotInPlace eliminates the trailing 1x1 internal pivot
-// p0 via a single Floyd-Warshall relaxation step.
-func eliminateTropicalScalarPivotInPlace(matrix *flatWorkingMatrix) error {
+// eliminateTropicalScalarPivotInPlace checks for a negative self-loop on the trailing
+// 1×1 internal pivot p0, then delegates to the generic scalar Kleene reducer.
+func eliminateTropicalScalarPivotInPlace(matrix *workingMatrix[float64]) error {
 	p0 := matrix.activeCount - 1
-	stride := matrix.stride
-	vals := matrix.values
-
-	p00 := vals[p0*stride+p0]
-	if p00 < 0.0 {
-		return &NegativeCycleError{
-			PivotNodes:  []graph.NodeID{matrix.nodes[p0]},
-			CycleWeight: p00,
-		}
+	p00 := matrix.values[p0*matrix.stride+p0]
+	if err := checkTropicalMinPlusScalarPivot(matrix.nodes[p0], p00); err != nil {
+		return err
 	}
 
-	rowP0 := vals[p0*stride : p0*stride+p0]
-	for row := range p0 {
-		rowOffset := row * stride
-		b0 := vals[rowOffset+p0]
-		if math.IsInf(b0, 1) {
-			continue
-		}
-		destRow := vals[rowOffset : rowOffset+p0]
-		for col := range p0 {
-			destRow[col] = min(destRow[col], b0+rowP0[col])
-		}
-	}
-
-	matrix.activeCount = p0
+	eliminateSemiringScalarPivotInPlace(matrix, semiring.TropicalMinPlus{}, isTropicalZero)
 	return nil
+}
+
+func isTropicalZero(v float64) bool {
+	return math.IsInf(v, 1)
 }
 
 func filterTropicalSubdomainEdges(

@@ -14,19 +14,8 @@ import (
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 )
 
-// flatWorkingMatrix stores the active system matrix in a single contiguous row-major
-// []float64 laid out as [CapturingStates[0..M-1], InternalNodes[0..N-M-1]].
-// Internal nodes are eliminated in-place from the tail so CapturingStates stay
-// pinned at indices 0..M-1 without per-pass allocations.
-type flatWorkingMatrix struct {
-	nodes       []graph.NodeID
-	stride      int
-	activeCount int
-	values      []float64
-}
-
 type eliminationOutcome struct {
-	matrix flatWorkingMatrix
+	matrix workingMatrix[float64]
 	passes int
 }
 
@@ -36,7 +25,7 @@ type subdomainJob struct {
 	subdomainID     graph.SubdomainID
 	capturingStates graph.CapturingStates
 	internalNodes   []graph.NodeID
-	workingMatrix   flatWorkingMatrix
+	workingMatrix   workingMatrix[float64]
 }
 
 // subdomainUpdate carries the local Schur update V_i = B_i * D_i^-1 * C_i on X x X.
@@ -46,7 +35,7 @@ type subdomainUpdate struct {
 	passes      int
 }
 
-func (m flatWorkingMatrix) frobeniusNorm() float64 {
+func frobeniusNorm(m workingMatrix[float64]) float64 {
 	var sumSq float64
 	for row := range m.activeCount {
 		rowSlice := m.values[row*m.stride : row*m.stride+m.activeCount]
@@ -104,7 +93,7 @@ func partitionIntoCapturingAndInternalNodes(
 func indexSystemGraphByNodeID(
 	systemGraph graph.SystemGraph,
 	partition partitionedNodes,
-) flatWorkingMatrix {
+) workingMatrix[float64] {
 	totalNodes := len(partition.capturingStates) + len(partition.internalNodes)
 	allNodes := make([]graph.NodeID, 0, totalNodes)
 	allNodes = append(allNodes, partition.capturingStates...)
@@ -124,7 +113,7 @@ func indexSystemGraphByNodeID(
 		colIdx := indexByNode[edge.TargetNode]
 		values[rowIdx*totalNodes+colIdx] += edge.Weight
 	}
-	return flatWorkingMatrix{
+	return workingMatrix[float64]{
 		nodes:       allNodes,
 		stride:      totalNodes,
 		activeCount: totalNodes,
@@ -146,7 +135,7 @@ func validateFiniteEdges(edges []graph.Edge) error {
 
 // shiftToFundamentalForm converts a transition/path matrix M into Fundamental Form (I - M)
 // in-place so standard linear Schur elimination computes the fundamental inverse (I - D)^-1.
-func shiftToFundamentalForm(matrix flatWorkingMatrix) flatWorkingMatrix {
+func shiftToFundamentalForm(matrix workingMatrix[float64]) workingMatrix[float64] {
 	for i, val := range matrix.values {
 		matrix.values[i] = -val
 	}
@@ -176,7 +165,7 @@ func recoverFromFundamentalForm(boundaryValues [][]float64) [][]float64 {
 
 func eliminateInternalNodes(
 	ctx context.Context,
-	matrix flatWorkingMatrix,
+	matrix workingMatrix[float64],
 	internalNodes []graph.NodeID,
 	policy ConditioningPolicy,
 ) (eliminationOutcome, error) {
@@ -207,7 +196,7 @@ func eliminateInternalNodes(
 }
 
 func eliminatePivotPairInPlace(
-	matrix *flatWorkingMatrix,
+	matrix *workingMatrix[float64],
 	policy ConditioningPolicy,
 ) error {
 	p0 := matrix.activeCount - 2
@@ -249,7 +238,7 @@ func eliminatePivotPairInPlace(
 }
 
 func eliminateScalarPivotInPlace(
-	matrix *flatWorkingMatrix,
+	matrix *workingMatrix[float64],
 	policy ConditioningPolicy,
 ) error {
 	p0 := matrix.activeCount - 1
@@ -257,7 +246,7 @@ func eliminateScalarPivotInPlace(
 	vals := matrix.values
 
 	p00 := vals[p0*stride+p0]
-	norm := matrix.frobeniusNorm()
+	norm := frobeniusNorm(*matrix)
 	relativePivot := math.Abs(p00) / norm
 	// Per Go's IEEE-754 comparison rules (https://go.dev/ref/spec#Comparison_operators),
 	// !(relativePivot >= ratio) rejects zero pivots, ill-conditioned pivots, NaN, and Inf overflow.
@@ -324,19 +313,6 @@ func evaluatePivotPairConditioning(
 		(-s10 / scaledDet) / maxAbs,
 		(s00 / scaledDet) / maxAbs,
 	}, nil
-}
-
-func projectOntoCapturingStates(
-	matrix flatWorkingMatrix,
-	capturingStates graph.CapturingStates,
-) [][]float64 {
-	size := len(capturingStates)
-	projected := make([][]float64, size)
-	for i := range size {
-		projected[i] = make([]float64, size)
-		copy(projected[i], matrix.values[i*matrix.stride:i*matrix.stride+size])
-	}
-	return projected
 }
 
 func edgeCarriesNoCoupling(edge graph.Edge, family graph.OperatorFamily) bool {
@@ -489,7 +465,7 @@ func buildSubdomainJob(
 		subdomainID:     subID,
 		capturingStates: capturingStates,
 		internalNodes:   subNodes,
-		workingMatrix: flatWorkingMatrix{
+		workingMatrix: workingMatrix[float64]{
 			nodes:       jobNodes,
 			stride:      totalNodes,
 			activeCount: totalNodes,
