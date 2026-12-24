@@ -31,7 +31,7 @@ func TestReduceGrid_Properties(t *testing.T) {
 				Lines:         []kron.Line{{From: 1, To: 2, Admittance: bad}},
 			}
 			_, err := kron.ReduceGrid(context.Background(), g, policy)
-			require.ErrorContains(t, err, "finite positive admittance")
+			require.ErrorContains(t, err, "finite positive weight")
 		}
 	})
 

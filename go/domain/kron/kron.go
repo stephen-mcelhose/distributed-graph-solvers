@@ -2,8 +2,6 @@ package kron
 
 import (
 	"context"
-	"fmt"
-	"math"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
@@ -64,8 +62,8 @@ func (c ReducedCircuit) EffectiveAdmittance(from, to graph.NodeID) (float64, boo
 }
 
 // ReduceGrid builds the symmetric weighted graph Laplacian Y from grid.Lines
-// and computes the exact Kron-reduced nodal admittance matrix on BoundaryBuses
-// via [reducer.StateReducer] under [graph.OperatorFamilyEquilibrium]:
+// via [graph.BuildWeightedLaplacian] and computes the exact Kron-reduced nodal
+// admittance matrix on BoundaryBuses via [reducer.StateReducer]:
 //
 //	Y_red = Y_aa - Y_ab * Y_bb^-1 * Y_ba
 //
@@ -75,14 +73,14 @@ func ReduceGrid(
 	grid Grid,
 	policy reducer.ConditioningPolicy,
 ) (ReducedCircuit, error) {
-	if err := validateLines(grid.Lines); err != nil {
+	sysGraph, err := graph.BuildWeightedLaplacian(grid.BoundaryBuses, toUndirectedEdges(grid.Lines), grid.Zones)
+	if err != nil {
 		return ReducedCircuit{}, err
 	}
 	stateReducer, err := reducer.NewStateReducer(policy)
 	if err != nil {
 		return ReducedCircuit{}, err
 	}
-	sysGraph := buildLaplacianSystemGraph(grid)
 
 	var op graph.BoundaryOperator
 	if len(grid.Zones) > 0 {
@@ -100,37 +98,14 @@ func ReduceGrid(
 	}, nil
 }
 
-func validateLines(lines []Line) error {
-	for _, line := range lines {
-		if line.From == line.To {
-			return fmt.Errorf("line (%d <-> %d) cannot be a self-loop", line.From, line.To)
-		}
-		if !(line.Admittance > 0.0) || math.IsInf(line.Admittance, 1) {
-			return fmt.Errorf(
-				"line (%d <-> %d) must have finite positive admittance, got %v",
-				line.From, line.To, line.Admittance,
-			)
+func toUndirectedEdges(lines []Line) []graph.UndirectedEdge {
+	edges := make([]graph.UndirectedEdge, len(lines))
+	for i, line := range lines {
+		edges[i] = graph.UndirectedEdge{
+			NodeA:  line.From,
+			NodeB:  line.To,
+			Weight: line.Admittance,
 		}
 	}
-	return nil
-}
-
-func buildLaplacianSystemGraph(grid Grid) graph.SystemGraph {
-	edges := make([]graph.Edge, 0, len(grid.Lines)*4)
-	for _, line := range grid.Lines {
-		y := line.Admittance
-		// Symmetric weighted graph Laplacian: +y on diagonals, -y on off-diagonals.
-		edges = append(edges,
-			graph.Edge{SourceNode: line.From, TargetNode: line.From, Weight: y},
-			graph.Edge{SourceNode: line.To, TargetNode: line.To, Weight: y},
-			graph.Edge{SourceNode: line.From, TargetNode: line.To, Weight: -y},
-			graph.Edge{SourceNode: line.To, TargetNode: line.From, Weight: -y},
-		)
-	}
-	return graph.SystemGraph{
-		OperatorFamily:  graph.OperatorFamilyEquilibrium,
-		CapturingStates: grid.BoundaryBuses,
-		Edges:           edges,
-		Subdomains:      grid.Zones,
-	}
+	return edges
 }
