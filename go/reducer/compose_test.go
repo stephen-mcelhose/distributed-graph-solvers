@@ -34,6 +34,13 @@ func TestSemiringReductionResultToEdges_Properties(t *testing.T) {
 		}
 		_, err = reducer.SemiringReductionResultToEdges(semiring.TropicalMinPlus{}, badCols)
 		require.ErrorContains(t, err, "columns")
+
+		dupCaps := reducer.SemiringReductionResult[float64]{
+			CapturingStates: graph.CapturingStates{1, 1},
+			Values:          [][]float64{{0, 1}, {1, 0}},
+		}
+		_, err = reducer.SemiringReductionResultToEdges(semiring.TropicalMinPlus{}, dupCaps)
+		require.ErrorContains(t, err, "duplicate capturing state")
 	})
 
 	t.Run("MUST skip s.Zero() entries and preserve 0.0 weights and diagonal self-loops in TropicalMinPlus", func(t *testing.T) {
@@ -54,8 +61,28 @@ func TestSemiringReductionResultToEdges_Properties(t *testing.T) {
 	})
 }
 
+func TestSemiringReductionResultToSemiringGraph_Properties(t *testing.T) {
+	t.Run("MUST defensively clone CapturingStates and subdomains and propagate lifting errors", func(t *testing.T) {
+		caps := graph.CapturingStates{10, 20}
+		subs := map[graph.NodeID]graph.SubdomainID{10: "r0"}
+		res := reducer.SemiringReductionResult[bool]{
+			CapturingStates: caps,
+			Values:          [][]bool{{false, true}, {false, false}},
+		}
+		sg, err := reducer.SemiringReductionResultToSemiringGraph(semiring.Boolean{}, res, subs)
+		require.NoError(t, err)
+		sg.CapturingStates[0] = 999
+		sg.Subdomains[10] = "mutated"
+		require.Equal(t, graph.NodeID(10), caps[0])
+		require.Equal(t, graph.SubdomainID("r0"), subs[10])
+
+		_, err = reducer.SemiringReductionResultToSemiringGraph[bool](nil, res, subs)
+		require.ErrorContains(t, err, "semiring cannot be nil")
+	})
+}
+
 func TestMergeSemiringReductions_Properties(t *testing.T) {
-	t.Run("MUST reject nil semiring or mismatched regionSubdomains length", func(t *testing.T) {
+	t.Run("MUST reject nil semiring, mismatched regionSubdomains, or conflicting non-top subdomain assignments", func(t *testing.T) {
 		_, err := reducer.MergeSemiringReductions[bool](nil, graph.CapturingStates{0}, nil, nil, nil)
 		require.ErrorContains(t, err, "semiring cannot be nil")
 
@@ -70,6 +97,19 @@ func TestMergeSemiringReductions_Properties(t *testing.T) {
 			[]graph.SubdomainID{"r0", "r1"},
 		)
 		require.ErrorContains(t, err, "regionSubdomains length")
+
+		conflict := []reducer.SemiringReductionResult[bool]{
+			{CapturingStates: graph.CapturingStates{10}, Values: [][]bool{{true}}},
+			{CapturingStates: graph.CapturingStates{10}, Values: [][]bool{{true}}},
+		}
+		_, err = reducer.MergeSemiringReductions(
+			semiring.Boolean{},
+			graph.CapturingStates{0},
+			conflict,
+			nil,
+			[]graph.SubdomainID{"r0", "r1"},
+		)
+		require.ErrorContains(t, err, "conflicting subdomains")
 	})
 
 	t.Run("MUST tag non-top subsystem nodes with regionSubdomains and preserve direct edges", func(t *testing.T) {
@@ -190,32 +230,46 @@ func TestCompose_Invariants(t *testing.T) {
 	t.Run("MUST clone CapturingStates defensively and MUST NOT tag topCapturingStates in MergeSemiringReductions", func(t *testing.T) {
 		s := semiring.Boolean{}
 		rapid.Check(t, func(rt *rapid.T) {
-			top := graph.CapturingStates{1, 2}
-			sub0 := reducer.SemiringReductionResult[bool]{
-				CapturingStates: graph.CapturingStates{1, 10, 11}, // overlaps top node 1
-				Values: [][]bool{
-					{true, false, true},
-					{false, true, false},
-					{true, false, false},
-				},
+			topCount := rapid.IntRange(1, 4).Draw(rt, "topCount")
+			top := make(graph.CapturingStates, topCount)
+			for i := range topCount {
+				top[i] = graph.NodeID(i)
 			}
+			nonTopCount := rapid.IntRange(1, 4).Draw(rt, "nonTopCount")
+			subCaps := make(graph.CapturingStates, 0, 1+nonTopCount)
+			// Deliberately include top[0] inside the subsystem's CapturingStates.
+			subCaps = append(subCaps, top[0])
+			for i := range nonTopCount {
+				subCaps = append(subCaps, graph.NodeID(100+i))
+			}
+			m := len(subCaps)
+			vals := make([][]bool, m)
+			for r := range m {
+				vals[r] = make([]bool, m)
+				for c := range m {
+					vals[r][c] = rapid.Bool().Draw(rt, "cell")
+				}
+			}
+
 			merged, err := reducer.MergeSemiringReductions(
 				s, top,
-				[]reducer.SemiringReductionResult[bool]{sub0},
+				[]reducer.SemiringReductionResult[bool]{{CapturingStates: subCaps, Values: vals}},
 				nil,
 				[]graph.SubdomainID{"r0"},
 			)
 			require.NoError(rt, err)
 
-			// Top node 1 MUST NOT appear in Subdomains even though it was in sub0.CapturingStates.
-			_, topTagged := merged.Subdomains[1]
-			require.False(rt, topTagged)
-			require.Equal(rt, graph.SubdomainID("r0"), merged.Subdomains[10])
-			require.Equal(rt, graph.SubdomainID("r0"), merged.Subdomains[11])
+			for _, topID := range top {
+				_, topTagged := merged.Subdomains[topID]
+				require.False(rt, topTagged)
+			}
+			for i := range nonTopCount {
+				require.Equal(rt, graph.SubdomainID("r0"), merged.Subdomains[graph.NodeID(100+i)])
+			}
 
-			// Defensive clone check.
-			merged.CapturingStates[0] = 999
-			require.Equal(rt, graph.NodeID(1), top[0])
+			origFirst := top[0]
+			merged.CapturingStates[0] = 9999
+			require.Equal(rt, origFirst, top[0])
 		})
 	})
 }

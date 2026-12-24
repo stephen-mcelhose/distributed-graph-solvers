@@ -3,6 +3,7 @@ package reducer
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
@@ -13,7 +14,8 @@ import (
 // sparse SemiringEdge[T] entries, skipping entries equal to s.Zero() and
 // preserving non-zero diagonal self-loops (u, u).
 //
-// It returns an error if s is nil or res.Values dimensions do not match res.CapturingStates.
+// It returns an error if s is nil, res.CapturingStates contains duplicates, or
+// res.Values dimensions do not match res.CapturingStates.
 func SemiringReductionResultToEdges[T comparable](
 	s semiring.Semiring[T],
 	res SemiringReductionResult[T],
@@ -24,6 +26,13 @@ func SemiringReductionResultToEdges[T comparable](
 	m := len(res.CapturingStates)
 	if len(res.Values) != m {
 		return nil, fmt.Errorf("reduction result has %d rows, expected %d", len(res.Values), m)
+	}
+	seen := make(map[graph.NodeID]struct{}, m)
+	for _, id := range res.CapturingStates {
+		if _, dup := seen[id]; dup {
+			return nil, fmt.Errorf("duplicate capturing state %d", id)
+		}
+		seen[id] = struct{}{}
 	}
 
 	zero := s.Zero()
@@ -50,7 +59,8 @@ func SemiringReductionResultToEdges[T comparable](
 
 // SemiringReductionResultToSemiringGraph lifts a reduced boundary operator into
 // a standalone SemiringGraph[T] pinned to res.CapturingStates (for chaining
-// solver outputs into downstream reducers).
+// solver outputs into downstream reducers), defensively cloning CapturingStates
+// and subdomains.
 func SemiringReductionResultToSemiringGraph[T comparable](
 	s semiring.Semiring[T],
 	res SemiringReductionResult[T],
@@ -63,7 +73,7 @@ func SemiringReductionResultToSemiringGraph[T comparable](
 	return SemiringGraph[T]{
 		CapturingStates: slices.Clone(res.CapturingStates),
 		Edges:           edges,
-		Subdomains:      subdomains,
+		Subdomains:      maps.Clone(subdomains),
 	}, nil
 }
 
@@ -73,8 +83,8 @@ func SemiringReductionResultToSemiringGraph[T comparable](
 //
 // If regionSubdomains is non-empty, its length MUST equal len(subsystemResults),
 // and every non-top node in subsystemResults[i].CapturingStates is tagged with
-// regionSubdomains[i] so the higher-order solve can run in parallel via
-// ReduceSemiringAcrossSubdomains.
+// regionSubdomains[i] (failing fast if two subsystems assign conflicting
+// SubdomainIDs to the same non-top node).
 func MergeSemiringReductions[T comparable](
 	s semiring.Semiring[T],
 	topCapturingStates graph.CapturingStates,
@@ -108,7 +118,9 @@ func MergeSemiringReductions[T comparable](
 		}
 		mergedEdges = append(mergedEdges, lifted...)
 		if len(regionSubdomains) > 0 {
-			tagSubsystemNodes(subdomains, res.CapturingStates, topSet, regionSubdomains[i])
+			if err := tagSubsystemNodes(subdomains, res.CapturingStates, topSet, regionSubdomains[i]); err != nil {
+				return SemiringGraph[T]{}, fmt.Errorf("subsystem %d: %w", i, err)
+			}
 		}
 	}
 
@@ -124,12 +136,17 @@ func tagSubsystemNodes(
 	nodes graph.CapturingStates,
 	topSet map[graph.NodeID]struct{},
 	subID graph.SubdomainID,
-) {
+) error {
 	for _, nodeID := range nodes {
-		if _, isTop := topSet[nodeID]; !isTop {
-			subdomains[nodeID] = subID
+		if _, isTop := topSet[nodeID]; isTop {
+			continue
 		}
+		if prev, exists := subdomains[nodeID]; exists && prev != subID {
+			return fmt.Errorf("non-top node %d assigned to conflicting subdomains %q and %q", nodeID, prev, subID)
+		}
+		subdomains[nodeID] = subID
 	}
+	return nil
 }
 
 // MustSemiringReductionResultToEdges is like SemiringReductionResultToEdges but

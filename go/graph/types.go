@@ -13,8 +13,8 @@ type SubdomainID string
 type OperatorFamily string
 
 const (
-	// OperatorFamilyEquilibrium applies to symmetric positive definite precision
-	// matrices and graph Laplacians (S = A - B * D^-1 * C).
+	// OperatorFamilyEquilibrium applies to SPD precision matrices and PSD graph
+	// Laplacians with SPD grounded sub-block L_bb (S = A - B * D^-1 * C).
 	OperatorFamilyEquilibrium OperatorFamily = "equilibrium_linear_schur"
 
 	// OperatorFamilyMarkovTransition applies to directed row-stochastic transition
@@ -29,7 +29,7 @@ const (
 	// minimum-cost graphs in the (min, +) semiring via Kleene-star closure
 	// (S = A min (B + D* + C)). Lossless for minimum cost between Capturing States
 	// over Y-internal paths (assuming no negative cycles in Y); lossy for internal
-	// argmax path reconstruction. Edge weight 0.0 is a zero-cost edge; missing edges
+	// argmin path reconstruction. Edge weight 0.0 is a zero-cost edge; missing edges
 	// are +Inf.
 	OperatorFamilyTropicalMinPlus OperatorFamily = "tropical_min_plus"
 )
