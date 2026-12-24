@@ -59,16 +59,11 @@ func (s TropicalMinPlus) Star2x2(d00, d01, d10, d11 float64) (s00, s01, s10, s11
 		return 0, 0, 0, 0, false // Negative cycle detected
 	}
 
-	// 2. Off-diagonal paths
-	s01 = s.Times(s00, s.Times(d01, star11))
+	// 2. Off-diagonal paths and exact s11 closure (matches semiring.Star2x2)
+	d01Star11 := s.Times(d01, star11)
+	s01 = s.Times(s00, d01Star11)
 	s10 = s.Times(star11, s.Times(d10, s00))
-
-	// s11 = (d11 ⊕ (d10 ⊗ s00 ⊗ d01))*
-	loop11 := s.Plus(d11, s.Times(d10, s.Times(s00, d01)))
-	s11 = s.Star(loop11)
-	if math.IsInf(s11, -1) {
-		return 0, 0, 0, 0, false
-	}
+	s11 = s.Plus(star11, s.Times(s10, d01Star11))
 
 	return s00, s01, s10, s11, true
 }

@@ -7,12 +7,12 @@ package semiring
 //   - Value Domain: Tuple[A, B] (Ordered pairs over domains A × B where A is comparable)
 //   - Target Domain: Multi-criteria path optimization with coupled tie-breaking (e.g., shortest path cost first, tie-broken by minimum hop count or path witness tracing).
 //   - Special Properties:
-//   - Selectivity Requirement: SemiringA MUST be selective (a ⊕ b ∈ {a, b}, such as Min-Plus, Max-Plus, or Bottleneck) so a single winning path is chosen during Plus.
+//   - Selectivity & Cancellativity Requirement: SemiringA MUST be selective (a ⊕ b ∈ {a, b}) and cancellative under ⊗ (such as TropicalMinPlus or TropicalMaxPlus, NOT Bottleneck) so distributivity holds across tied tuples.
 //   - Coupled Path Preservation: Unlike direct Product[A, B], Plus selects the winning Tuple as an atomic unit, preventing phantom combinations of First from one path and Second from another.
 //   - Idempotent Addition: Yes, when both SemiringA and SemiringB are idempotent.
 //   - Additive Inverses: No (Selective semirings lack additive inverses).
 //   - Fundamental Form Shifting: Unsupported.
-//   - Star Behavior: Evaluates closure on First; if a.First* == SemiringA.One() (0-cost cycle), tie-breaks loop repetition against SemiringB.One() via SemiringB.Plus(One, Star(Second)).
+//   - Star Behavior: Evaluates closure on First; if a.First == SemiringA.One() (0-cost cycle), accumulates loop iterations via SemiringB.Star(a.Second).
 type Lexicographic[A comparable, B any] struct {
 	SemiringA Semiring[A]
 	SemiringB Semiring[B]

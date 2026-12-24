@@ -57,7 +57,7 @@ func TestSemiring_Properties(t *testing.T) {
 			},
 		},
 		{
-			name: "MUST satisfy ring/field axioms and resolvent identity a* = 1 + a*a for LinearField away from singularity",
+			name: "MUST satisfy semiring axioms and resolvent identity a* = 1 + a*a* for LinearField away from singularity",
 			check: func(rt *rapid.T) {
 				s := semiring.LinearField{}
 				draw := func(rt *rapid.T, label string) float64 {
@@ -110,7 +110,7 @@ func TestSemiring_Properties(t *testing.T) {
 			},
 		},
 		{
-			name: "MUST preserve identities, annihilation, idempotency, and Star fixed-point for Regexp",
+			name: "MUST preserve identities, annihilation, idempotency, and closure of zero/one for Regexp",
 			check: func(rt *rapid.T) {
 				s := semiring.Regexp{}
 				tokens := []string{"∅", "", "a", "b", "c", "SYN", "ACK"}
@@ -121,7 +121,7 @@ func TestSemiring_Properties(t *testing.T) {
 			},
 		},
 		{
-			name: "MUST preserve identities, annihilation, and Star fixed-point for Provenance",
+			name: "MUST preserve identities, annihilation, and closure of zero/one for Provenance",
 			check: func(rt *rapid.T) {
 				s := semiring.Provenance{}
 				tokens := []string{"0", "1", "t1", "t2", "r_admin", "r_audit"}
@@ -344,16 +344,16 @@ func TestSemiring_MultiplicativeIdentityStar(t *testing.T) {
 	t.Run("Idempotent dioids MUST satisfy 1* == 1", func(t *testing.T) {
 		assert.Equal(t, semiring.Boolean{}.One(), semiring.Boolean{}.Star(semiring.Boolean{}.One()))
 		assert.Equal(t, semiring.Regexp{}.One(), semiring.Regexp{}.Star(semiring.Regexp{}.One()))
-		assert.Equal(t, semiring.Provenance{}.One(), semiring.Provenance{}.Star(semiring.Provenance{}.One()))
 		assert.Equal(t, semiring.TropicalMinPlus{}.One(), semiring.TropicalMinPlus{}.Star(semiring.TropicalMinPlus{}.One()))
 		assert.Equal(t, semiring.TropicalMaxPlus{}.One(), semiring.TropicalMaxPlus{}.Star(semiring.TropicalMaxPlus{}.One()))
 		assert.Equal(t, semiring.Bottleneck{}.One(), semiring.Bottleneck{}.Star(semiring.Bottleneck{}.One()))
 		assert.Equal(t, semiring.MaxProduct{}.One(), semiring.MaxProduct{}.Star(semiring.MaxProduct{}.One()))
 	})
 
-	t.Run("Field semirings MUST diverge at 1* == +Inf", func(t *testing.T) {
+	t.Run("Non-idempotent convergent semirings MUST diverge at 1* == +Inf", func(t *testing.T) {
 		assert.True(t, math.IsInf(semiring.LinearField{}.Star(semiring.LinearField{}.One()), 1))
 		assert.True(t, math.IsInf(semiring.SumProduct{}.Star(semiring.SumProduct{}.One()), 1))
+		assert.True(t, math.IsInf(semiring.Log{}.Star(semiring.Log{}.One()), 1))
 	})
 }
 

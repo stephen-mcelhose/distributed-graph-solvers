@@ -16,7 +16,7 @@ func TestStar2x2_Properties(t *testing.T) {
 
 	testCases := []testCase{
 		{
-			name: "MUST satisfy the Kleene fixed-point identity D* = I ⊕ (D ⊗ D*)",
+			name: "MUST satisfy left and right Kleene fixed-point identities for LinearField",
 			check: func(rt *rapid.T) {
 				s := semiring.LinearField{}
 				m := drawSubStochasticSignedMatrix4x4(rt, 0.75)
@@ -193,9 +193,11 @@ func assertStar2x2FixedPoint[T any](
 
 	for i := range 2 {
 		for j := range 2 {
-			prod := s.Plus(s.Times(d[i][0], star[0][j]), s.Times(d[i][1], star[1][j]))
-			rhs := s.Plus(id[i][j], prod)
-			assertEq(star[i][j], rhs)
+			leftProd := s.Plus(s.Times(d[i][0], star[0][j]), s.Times(d[i][1], star[1][j]))
+			assertEq(star[i][j], s.Plus(id[i][j], leftProd))
+
+			rightProd := s.Plus(s.Times(star[i][0], d[0][j]), s.Times(star[i][1], d[1][j]))
+			assertEq(star[i][j], s.Plus(id[i][j], rightProd))
 		}
 	}
 }

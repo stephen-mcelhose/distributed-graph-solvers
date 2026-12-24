@@ -16,6 +16,9 @@ type Log struct{}
 // Plus combines log-space probabilities via logaddexp: ln(exp(a) + exp(b)).
 // Shifts by the larger operand to avoid floating-point overflow and underflow.
 func (s Log) Plus(a, b float64) float64 {
+	if math.IsInf(a, 1) || math.IsInf(b, 1) {
+		return math.Inf(1)
+	}
 	if math.IsInf(a, -1) {
 		return b
 	}

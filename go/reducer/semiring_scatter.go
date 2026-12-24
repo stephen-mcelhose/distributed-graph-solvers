@@ -14,8 +14,8 @@ import (
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
 )
 
-// SemiringEdge represents a directed edge weighted in an arbitrary Semiring[T].
-type SemiringEdge[T any] struct {
+// SemiringEdge represents a directed edge weighted in an arbitrary comparable Semiring[T].
+type SemiringEdge[T comparable] struct {
 	SourceNode graph.NodeID
 	TargetNode graph.NodeID
 	Weight     T
@@ -23,10 +23,31 @@ type SemiringEdge[T any] struct {
 
 // SemiringGraph carries a directed graph weighted over a Semiring[T],
 // with designated CapturingStates and Subdomains for parallel reduction.
-type SemiringGraph[T any] struct {
+type SemiringGraph[T comparable] struct {
 	CapturingStates graph.CapturingStates
 	Edges           []SemiringEdge[T]
 	Subdomains      map[graph.NodeID]graph.SubdomainID
+}
+
+// SemiringBackdoorEdge records a non-zero edge that crosses distinct subdomains
+// without passing through CapturingStates.
+type SemiringBackdoorEdge[T comparable] struct {
+	Edge            SemiringEdge[T]
+	SourceSubdomain graph.SubdomainID
+	TargetSubdomain graph.SubdomainID
+}
+
+// SemiringBackdoorEdgesError is returned by ReduceSemiringAcrossSubdomains when one or
+// more non-zero edges cross distinct subdomains without passing through CapturingStates.
+type SemiringBackdoorEdgesError[T comparable] struct {
+	Edges []SemiringBackdoorEdge[T]
+}
+
+func (e *SemiringBackdoorEdgesError[T]) Error() string {
+	return fmt.Sprintf(
+		"subdomain boundary audit failed: found %d backdoor edges bypassing capturing states",
+		len(e.Edges),
+	)
 }
 
 // SemiringGuard provides optional domain-specific hazard checks executed
@@ -44,7 +65,7 @@ type SemiringReductionResult[T any] struct {
 	EliminationPasses int
 }
 
-type semiringSubdomainJob[T any] struct {
+type semiringSubdomainJob[T comparable] struct {
 	subdomainID     graph.SubdomainID
 	capturingStates graph.CapturingStates
 	internalNodes   []graph.NodeID
@@ -62,43 +83,59 @@ type semiringSubdomainUpdate[T any] struct {
 //
 //	S = A ⊕ V_1 ⊕ ... ⊕ V_K
 //
-// It fails fast if CapturingStates is invalid, any internal node lacks a
-// subdomain assignment, or any non-zero edge crosses distinct subdomains
-// without passing through CapturingStates.
-func ReduceSemiringAcrossSubdomains[T any](
+// It fails fast if ctx is canceled, s is nil, CapturingStates is invalid, any
+// internal node lacks a subdomain assignment, or any non-zero edge crosses
+// distinct subdomains without passing through CapturingStates.
+func ReduceSemiringAcrossSubdomains[T comparable](
 	ctx context.Context,
 	s semiring.Semiring[T],
 	g SemiringGraph[T],
-	isZero func(T) bool,
 	guard SemiringGuard[T],
 ) (SemiringReductionResult[T], error) {
+	if ctx == nil {
+		return SemiringReductionResult[T]{}, errors.New("context cannot be nil")
+	}
+	if err := ctx.Err(); err != nil {
+		return SemiringReductionResult[T]{}, err
+	}
 	if s == nil {
 		return SemiringReductionResult[T]{}, errors.New("semiring cannot be nil")
 	}
-	if isZero == nil {
-		return SemiringReductionResult[T]{}, errors.New("isZero predicate cannot be nil")
-	}
 
-	partition, err := partitionSemiringGraph(g)
+	zero := s.Zero()
+	isZero := func(v T) bool { return v == zero }
+	guard = normalizeSemiringGuard(guard)
+
+	partition, err := partitionSemiringGraph(g, zero)
 	if err != nil {
 		return SemiringReductionResult[T]{}, err
 	}
 
 	capturingSet := nodeSetFromSlice(partition.capturingStates)
-	if err := auditSemiringBackdoors(g, partition.internalNodes, capturingSet, isZero); err != nil {
+	if err := auditSemiringSubdomainBoundaries(g, partition.internalNodes, capturingSet, zero); err != nil {
 		return SemiringReductionResult[T]{}, err
 	}
 
-	jobs := splitSemiringSubdomains(s, g, partition, capturingSet, isZero)
+	jobs := splitSemiringSubdomains(s, g, partition, capturingSet, zero)
 	updates, err := scatterSemiringEliminations(ctx, s, jobs, isZero, guard)
 	if err != nil {
 		return SemiringReductionResult[T]{}, err
 	}
 
-	return gatherSemiringUpdates(s, g, partition.capturingStates, updates, isZero), nil
+	return gatherSemiringUpdates(s, g, partition.capturingStates, updates, zero), nil
 }
 
-func partitionSemiringGraph[T any](g SemiringGraph[T]) (partitionedNodes, error) {
+func normalizeSemiringGuard[T any](guard SemiringGuard[T]) SemiringGuard[T] {
+	if guard.CheckPair == nil {
+		guard.CheckPair = func(graph.NodeID, graph.NodeID, T, T, T, T) error { return nil }
+	}
+	if guard.CheckScalar == nil {
+		guard.CheckScalar = func(graph.NodeID, T) error { return nil }
+	}
+	return guard
+}
+
+func partitionSemiringGraph[T comparable](g SemiringGraph[T], zero T) (partitionedNodes, error) {
 	if len(g.CapturingStates) == 0 {
 		return partitionedNodes{}, errors.New("capturing states cannot be empty")
 	}
@@ -115,6 +152,9 @@ func partitionSemiringGraph[T any](g SemiringGraph[T]) (partitionedNodes, error)
 
 	internalSet := make(map[graph.NodeID]struct{})
 	for _, edge := range g.Edges {
+		if edge.Weight == zero {
+			continue
+		}
 		if _, isCap := capturingSet[edge.SourceNode]; !isCap {
 			internalSet[edge.SourceNode] = struct{}{}
 		}
@@ -135,11 +175,11 @@ func partitionSemiringGraph[T any](g SemiringGraph[T]) (partitionedNodes, error)
 	}, nil
 }
 
-func auditSemiringBackdoors[T any](
+func auditSemiringSubdomainBoundaries[T comparable](
 	g SemiringGraph[T],
 	internalNodes []graph.NodeID,
 	capturingSet map[graph.NodeID]struct{},
-	isZero func(T) bool,
+	zero T,
 ) error {
 	for _, internalNode := range internalNodes {
 		if _, ok := g.Subdomains[internalNode]; !ok {
@@ -147,9 +187,9 @@ func auditSemiringBackdoors[T any](
 		}
 	}
 
-	var backdoors int
+	var backdoors []SemiringBackdoorEdge[T]
 	for _, edge := range g.Edges {
-		if isZero(edge.Weight) {
+		if edge.Weight == zero {
 			continue
 		}
 		_, srcCap := capturingSet[edge.SourceNode]
@@ -157,22 +197,28 @@ func auditSemiringBackdoors[T any](
 		if srcCap || dstCap {
 			continue
 		}
-		if g.Subdomains[edge.SourceNode] != g.Subdomains[edge.TargetNode] {
-			backdoors++
+		srcSub := g.Subdomains[edge.SourceNode]
+		dstSub := g.Subdomains[edge.TargetNode]
+		if srcSub != dstSub {
+			backdoors = append(backdoors, SemiringBackdoorEdge[T]{
+				Edge:            edge,
+				SourceSubdomain: srcSub,
+				TargetSubdomain: dstSub,
+			})
 		}
 	}
-	if backdoors > 0 {
-		return fmt.Errorf("subdomain boundary audit failed: found %d backdoor edges bypassing capturing states", backdoors)
+	if len(backdoors) > 0 {
+		return &SemiringBackdoorEdgesError[T]{Edges: backdoors}
 	}
 	return nil
 }
 
-func splitSemiringSubdomains[T any](
+func splitSemiringSubdomains[T comparable](
 	s semiring.Semiring[T],
 	g SemiringGraph[T],
 	partition partitionedNodes,
 	capturingSet map[graph.NodeID]struct{},
-	isZero func(T) bool,
+	zero T,
 ) []semiringSubdomainJob[T] {
 	grouped := groupNodesBySubdomain(partition.internalNodes, g.Subdomains)
 	subIDs := make([]graph.SubdomainID, 0, len(grouped))
@@ -197,9 +243,9 @@ func splitSemiringSubdomains[T any](
 			indexByNode[nodeID] = i
 		}
 
-		mat := newWorkingMatrix(jobNodes, s.Zero())
+		mat := newWorkingMatrix(jobNodes, zero)
 		for _, edge := range g.Edges {
-			if isZero(edge.Weight) {
+			if edge.Weight == zero {
 				continue
 			}
 			_, srcCap := capturingSet[edge.SourceNode]
@@ -224,7 +270,7 @@ func splitSemiringSubdomains[T any](
 	return jobs
 }
 
-func scatterSemiringEliminations[T any](
+func scatterSemiringEliminations[T comparable](
 	ctx context.Context,
 	s semiring.Semiring[T],
 	jobs []semiringSubdomainJob[T],
@@ -237,41 +283,17 @@ func scatterSemiringEliminations[T any](
 
 	for idx, job := range jobs {
 		group.Go(func() error {
-			mat := job.matrix
-			remaining := len(job.internalNodes)
-			passes := 0
-
-			for remaining > 0 {
-				if err := groupCtx.Err(); err != nil {
-					return err
-				}
-				if remaining >= 2 {
-					if guard.CheckPair != nil {
-						p0, p1 := mat.activeCount-2, mat.activeCount-1
-						st := mat.stride
-						if err := guard.CheckPair(
-							mat.nodes[p0], mat.nodes[p1],
-							mat.values[p0*st+p0], mat.values[p0*st+p1],
-							mat.values[p1*st+p0], mat.values[p1*st+p1],
-						); err != nil {
-							return fmt.Errorf("subdomain %q: %w", job.subdomainID, err)
-						}
-					}
-					eliminateSemiringPivotPairInPlace(&mat, s, isZero)
-					remaining -= 2
-				} else {
-					if guard.CheckScalar != nil {
-						p0 := mat.activeCount - 1
-						if err := guard.CheckScalar(mat.nodes[p0], mat.values[p0*mat.stride+p0]); err != nil {
-							return fmt.Errorf("subdomain %q: %w", job.subdomainID, err)
-						}
-					}
-					eliminateSemiringScalarPivotInPlace(&mat, s, isZero)
-					remaining--
-				}
-				passes++
+			mat, passes, err := eliminateSemiringInternalNodes(
+				groupCtx,
+				job.matrix,
+				len(job.internalNodes),
+				s,
+				isZero,
+				guard,
+			)
+			if err != nil {
+				return fmt.Errorf("subdomain %q: %w", job.subdomainID, err)
 			}
-
 			updates[idx] = semiringSubdomainUpdate[T]{
 				deltas: projectOntoCapturingStates(mat, job.capturingStates),
 				passes: passes,
@@ -286,12 +308,52 @@ func scatterSemiringEliminations[T any](
 	return updates, nil
 }
 
-func gatherSemiringUpdates[T any](
+func eliminateSemiringInternalNodes[T any](
+	ctx context.Context,
+	mat workingMatrix[T],
+	internalCount int,
+	s semiring.Semiring[T],
+	isZero func(T) bool,
+	guard SemiringGuard[T],
+) (workingMatrix[T], int, error) {
+	remaining := internalCount
+	passes := 0
+
+	for remaining > 0 {
+		if err := ctx.Err(); err != nil {
+			return workingMatrix[T]{}, 0, err
+		}
+		if remaining >= 2 {
+			p0, p1 := mat.activeCount-2, mat.activeCount-1
+			if err := guard.CheckPair(
+				mat.nodes[p0], mat.nodes[p1],
+				mat.Get(p0, p0), mat.Get(p0, p1),
+				mat.Get(p1, p0), mat.Get(p1, p1),
+			); err != nil {
+				return workingMatrix[T]{}, 0, err
+			}
+			eliminateSemiringPivotPairInPlace(&mat, s, isZero)
+			remaining -= 2
+		} else {
+			p0 := mat.activeCount - 1
+			if err := guard.CheckScalar(mat.nodes[p0], mat.Get(p0, p0)); err != nil {
+				return workingMatrix[T]{}, 0, err
+			}
+			eliminateSemiringScalarPivotInPlace(&mat, s, isZero)
+			remaining--
+		}
+		passes++
+	}
+
+	return mat, passes, nil
+}
+
+func gatherSemiringUpdates[T comparable](
 	s semiring.Semiring[T],
 	g SemiringGraph[T],
 	capturingStates graph.CapturingStates,
 	updates []semiringSubdomainUpdate[T],
-	isZero func(T) bool,
+	zero T,
 ) SemiringReductionResult[T] {
 	m := len(capturingStates)
 	idxByNode := make(map[graph.NodeID]int, m)
@@ -299,7 +361,6 @@ func gatherSemiringUpdates[T any](
 		idxByNode[nodeID] = i
 	}
 
-	zero := s.Zero()
 	values := make([][]T, m)
 	for i := range m {
 		values[i] = make([]T, m)
@@ -309,7 +370,7 @@ func gatherSemiringUpdates[T any](
 	}
 
 	for _, edge := range g.Edges {
-		if isZero(edge.Weight) {
+		if edge.Weight == zero {
 			continue
 		}
 		r, rOK := idxByNode[edge.SourceNode]
