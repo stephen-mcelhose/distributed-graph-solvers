@@ -59,9 +59,14 @@ func (a *OTelSpanAdapter) Name() string {
 // Every span emits a non-negative "sojourn_ms" (clamped child interval-union
 // self time) and "duration_ms" NodeMetricEvent, plus "input_tokens" and
 // "output_tokens" when gen_ai.usage.* attributes are present. Every span whose
-// parentSpanId resolves within the batch emits a directed parent->child
-// TransitionEvent weighted by the adapter's Objective. Root spans and orphan
-// spans emit NodeMetricEvents without fabricating invalid edges.
+// (traceId, parentSpanId) resolves within the batch emits a directed
+// parent->child TransitionEvent weighted by the adapter's Objective. Root spans
+// and orphan spans emit NodeMetricEvents without fabricating invalid edges.
+//
+// Returns an error if raw is empty or malformed JSON, window has an empty
+// WindowID or empty/duplicate CapturingStates, or any span has missing/invalid
+// timestamps, negative/non-finite token counts, duplicate (traceId, spanId), or
+// self-parenting (parentSpanId == spanId).
 func (a *OTelSpanAdapter) Normalize(
 	raw []byte,
 	window measurement.WindowSpec,
@@ -110,6 +115,13 @@ func validateNormalizeInputs(raw []byte, window measurement.WindowSpec) error {
 	}
 	if len(window.CapturingStates) == 0 {
 		return errors.New("capturing states cannot be empty")
+	}
+	seen := make(map[int64]struct{}, len(window.CapturingStates))
+	for _, id := range window.CapturingStates {
+		if _, dup := seen[int64(id)]; dup {
+			return fmt.Errorf("duplicate capturing state %d", id)
+		}
+		seen[int64(id)] = struct{}{}
 	}
 	return nil
 }

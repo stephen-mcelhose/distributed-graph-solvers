@@ -1,9 +1,12 @@
 -- 0004_expand_semiring_operator_kinds.sql
 -- Expand SQL operator_kind / semiring_type CHECK constraints to support
 -- relational SQLite 2x2 Kleene-star elimination across all 6 scalar semirings.
+-- Follows SQLite's documented table-rebuild pattern:
+-- https://www.sqlite.org/lang_altertable.html#otheralter
 
 PRAGMA foreign_keys = OFF;
 
+DROP TABLE IF EXISTS matrix_datasets_new;
 CREATE TABLE matrix_datasets_new (
     dataset_id TEXT PRIMARY KEY,
     description TEXT NOT NULL,
@@ -36,6 +39,7 @@ FROM matrix_datasets;
 DROP TABLE matrix_datasets;
 ALTER TABLE matrix_datasets_new RENAME TO matrix_datasets;
 
+DROP TABLE IF EXISTS detector_decoders_new;
 CREATE TABLE detector_decoders_new (
     detector_id TEXT PRIMARY KEY,
     semiring_type TEXT NOT NULL CHECK (

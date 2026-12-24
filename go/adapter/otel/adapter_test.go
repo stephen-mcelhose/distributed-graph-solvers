@@ -64,6 +64,24 @@ func TestOTelSpanAdapter_Properties(t *testing.T) {
 		if _, err := a.Normalize(inverted, win); err == nil {
 			t.Fatal("expected error for inverted timestamps")
 		}
+
+		// Duplicate spanId in same trace, self-parenting, and negative/NaN token strings MUST be rejected.
+		for name, payload := range map[string]string{
+			"self_parent": `{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"s"}}]},"scopeSpans":[{"spans":[{"spanId":"x","parentSpanId":"x","name":"a","startTimeUnixNano":"1000","endTimeUnixNano":"2000"}]}]}]}`,
+			"dup_span_id": `{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"s"}}]},"scopeSpans":[{"spans":[{"spanId":"x","name":"a","startTimeUnixNano":"1000","endTimeUnixNano":"2000"},{"spanId":"x","name":"b","startTimeUnixNano":"2000","endTimeUnixNano":"3000"}]}]}]}`,
+			"nan_tokens":  `{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"s"}}]},"scopeSpans":[{"spans":[{"spanId":"x","name":"a","startTimeUnixNano":"1000","endTimeUnixNano":"2000","attributes":[{"key":"gen_ai.usage.input_tokens","value":{"intValue":"NaN"}}]}]}]}]}`,
+			"neg_tokens":  `{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"s"}}]},"scopeSpans":[{"spans":[{"spanId":"x","name":"a","startTimeUnixNano":"1000","endTimeUnixNano":"2000","attributes":[{"key":"gen_ai.usage.output_tokens","value":{"intValue":"-5"}}]}]}]}]}`,
+		} {
+			if _, err := a.Normalize([]byte(payload), win); err == nil {
+				t.Fatalf("expected error for %s payload", name)
+			}
+		}
+
+		// Duplicate CapturingStates MUST be rejected.
+		dupWin := measurement.WindowSpec{WindowID: "w1", StreamID: "s1", CapturingStates: graph.CapturingStates{1, 1}}
+		if _, err := a.Normalize([]byte(`{"resourceSpans":[]}`), dupWin); err == nil {
+			t.Fatal("expected error for duplicate CapturingStates")
+		}
 	})
 
 	t.Run("MUST omit transition edges for root and orphan spans while preserving node metrics", func(t *testing.T) {
@@ -272,11 +290,18 @@ func TestOTelSpanAdapter_Invariants(t *testing.T) {
 				t.Fatalf("Normalize: %v", err)
 			}
 
-			for _, m := range batch.NodeMetrics {
-				if m.MetricName == otel.MetricSojournMS {
-					if !(0.0 <= m.Value && m.Value <= float64(parentDurMS)+200.0+1e-9) {
-						t.Fatalf("sojourn_ms out of bounds: %v", m.Value)
-					}
+			// Every span emits MetricSojournMS immediately followed by its own MetricDurationMS.
+			for i := 0; i < len(batch.NodeMetrics); i++ {
+				if batch.NodeMetrics[i].MetricName != otel.MetricSojournMS {
+					continue
+				}
+				if i+1 >= len(batch.NodeMetrics) || batch.NodeMetrics[i+1].MetricName != otel.MetricDurationMS {
+					t.Fatalf("expected MetricDurationMS immediately after MetricSojournMS at index %d", i)
+				}
+				sojourn := batch.NodeMetrics[i].Value
+				dur := batch.NodeMetrics[i+1].Value
+				if !(0.0 <= sojourn && sojourn <= dur+1e-9) {
+					t.Fatalf("sojourn_ms=%v outside [0, duration_ms=%v]", sojourn, dur)
 				}
 			}
 		})
