@@ -198,7 +198,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate RFC 2119 specs from Go tests.")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--pkg", help="Go package path relative to go/ (e.g., ./semiring)")
-    group.add_argument("--all", action="store_true", help="Generate specs for all default Go packages")
+    group.add_argument(
+        "--all", action="store_true", help="Generate specs for all default Go packages"
+    )
     parser.add_argument(
         "--out-dir",
         type=Path,
