@@ -70,6 +70,56 @@ func TestReduceGrid_Properties(t *testing.T) {
 		require.Error(t, err)
 	})
 
+	t.Run("MUST reject invalid ConditioningPolicy including NaN thresholds", func(t *testing.T) {
+		g := kron.Grid{
+			BoundaryBuses: graph.CapturingStates{1, 2},
+			Lines:         []kron.Line{{From: 1, To: 2, Admittance: 1.0}},
+		}
+		_, err := kron.ReduceGrid(context.Background(), g, reducer.ConditioningPolicy{
+			MaxFrobeniusConditionNumber: math.NaN(),
+			MinScalarPivotRelativeRatio: 1e-12,
+		})
+		require.Error(t, err)
+	})
+
+	t.Run("MUST match unzoned reduction across disjoint Zones and reject cross-zone backdoor lines", func(t *testing.T) {
+		lines := []kron.Line{
+			{From: 1, To: 10, Admittance: 2.0},
+			{From: 10, To: 2, Admittance: 3.0},
+			{From: 1, To: 20, Admittance: 1.0},
+			{From: 20, To: 2, Admittance: 4.0},
+		}
+		seq, err := kron.ReduceGrid(context.Background(), kron.Grid{
+			BoundaryBuses: graph.CapturingStates{1, 2},
+			Lines:         lines,
+		}, policy)
+		require.NoError(t, err)
+
+		zoned, err := kron.ReduceGrid(context.Background(), kron.Grid{
+			BoundaryBuses: graph.CapturingStates{1, 2},
+			Lines:         lines,
+			Zones:         map[graph.NodeID]graph.SubdomainID{10: "zA", 20: "zB"},
+		}, policy)
+		require.NoError(t, err)
+
+		eSeq, _ := seq.EffectiveAdmittance(1, 2)
+		eZoned, _ := zoned.EffectiveAdmittance(1, 2)
+		require.InDelta(t, eSeq, eZoned, 1e-12)
+
+		var bdErr *reducer.BackdoorEdgesError
+		_, err = kron.ReduceGrid(context.Background(), kron.Grid{
+			BoundaryBuses: graph.CapturingStates{1, 2},
+			Lines:         append(lines, kron.Line{From: 10, To: 20, Admittance: 1.0}),
+			Zones:         map[graph.NodeID]graph.SubdomainID{10: "zA", 20: "zB"},
+		}, policy)
+		require.ErrorAs(t, err, &bdErr)
+
+		_, okSelf := zoned.EffectiveAdmittance(1, 1)
+		require.False(t, okSelf)
+		_, okUnknown := zoned.At(999, 1)
+		require.False(t, okUnknown)
+	})
+
 	t.Run("MUST preserve Laplacian symmetry, zero row sums, and non-negative off-diagonal effective admittances", func(t *testing.T) {
 		rapid.Check(t, func(rt *rapid.T) {
 			// Connected 5-bus grid: boundary {1, 2}, interior {3, 4, 5}.

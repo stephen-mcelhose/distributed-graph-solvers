@@ -6,6 +6,7 @@ import (
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/netkat"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 )
@@ -51,6 +52,38 @@ func TestSynthesizePathExpressions_Properties(t *testing.T) {
 			Rules:         []netkat.Rule{{Source: 0, Target: 1, Label: "∅"}},
 		})
 		require.ErrorContains(t, err, "reserved empty-language sentinel")
+	})
+
+	t.Run("MUST synthesize Kleene star closure over interior self-loops and report unknown ports as false", func(t *testing.T) {
+		got, err := netkat.SynthesizePathExpressions(context.Background(), netkat.PolicyGraph{
+			BoundaryPorts: graph.CapturingStates{0, 1},
+			Rules: []netkat.Rule{
+				{Source: 0, Target: 10, Label: "a"},
+				{Source: 10, Target: 10, Label: "b"},
+				{Source: 10, Target: 1, Label: "c"},
+			},
+		})
+		require.NoError(t, err)
+		expr, ok := got.PathExpression(0, 1)
+		require.True(t, ok)
+		require.Equal(t, "a(b)*c", expr)
+
+		_, ok = got.PathExpression(999, 1)
+		require.False(t, ok)
+	})
+
+	t.Run("MUST reject cross-zone backdoor forwarding rules with SemiringBackdoorEdgesError", func(t *testing.T) {
+		var bdErr *reducer.SemiringBackdoorEdgesError[bool]
+		_, err := netkat.VerifyReachability(context.Background(), netkat.PolicyGraph{
+			BoundaryPorts: graph.CapturingStates{0, 1},
+			Rules: []netkat.Rule{
+				{Source: 0, Target: 10},
+				{Source: 10, Target: 20},
+				{Source: 20, Target: 1},
+			},
+			Zones: map[graph.NodeID]graph.SubdomainID{10: "zA", 20: "zB"},
+		})
+		require.ErrorAs(t, err, &bdErr)
 	})
 }
 

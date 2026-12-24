@@ -40,6 +40,39 @@ func TestMarginalizeInterior_Properties(t *testing.T) {
 		require.Equal(t, "sum_product", hazErr.Domain)
 	})
 
+	t.Run("MUST compute exact geometric closure for convergent interior self-loops and reject cross-zone backdoors", func(t *testing.T) {
+		// 0 -0.5-> 10 (self-loop 0.5, closure 1/(1-0.5)=2.0) -0.4-> 1  => 0.5 * 2.0 * 0.4 = 0.4
+		fg := factor.FactorGraph{
+			SeparatorStates: graph.CapturingStates{0, 1},
+			Potentials: []factor.Potential{
+				{From: 0, To: 10, Value: 0.5},
+				{From: 10, To: 10, Value: 0.5},
+				{From: 10, To: 1, Value: 0.4},
+			},
+			Zones: map[graph.NodeID]graph.SubdomainID{10: "zA"},
+		}
+		got, err := factor.MarginalizeInterior(context.Background(), fg)
+		require.NoError(t, err)
+		val, ok := got.At(0, 1)
+		require.True(t, ok)
+		require.InDelta(t, 0.4, val, 1e-12)
+
+		_, ok = got.At(999, 1)
+		require.False(t, ok)
+
+		var bdErr *reducer.SemiringBackdoorEdgesError[float64]
+		_, err = factor.MarginalizeInterior(context.Background(), factor.FactorGraph{
+			SeparatorStates: graph.CapturingStates{0, 1},
+			Potentials: []factor.Potential{
+				{From: 0, To: 10, Value: 0.5},
+				{From: 10, To: 20, Value: 0.5},
+				{From: 20, To: 1, Value: 0.5},
+			},
+			Zones: map[graph.NodeID]graph.SubdomainID{10: "zA", 20: "zB"},
+		})
+		require.ErrorAs(t, err, &bdErr)
+	})
+
 	t.Run("MUST match brute-force marginalization over a 3-layer binary chain A -> B -> C -> D", func(t *testing.T) {
 		rapid.Check(t, func(rt *rapid.T) {
 			// Node IDs: A={0,1}, D={2,3} (separators), B={10,11}, C={20,21} (interior).

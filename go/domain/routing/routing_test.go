@@ -87,7 +87,7 @@ func TestReduceShortestPaths_Properties(t *testing.T) {
 
 func TestReduceWidestPaths_Properties(t *testing.T) {
 	t.Run("MUST reject negative or non-finite capacities at entry", func(t *testing.T) {
-		for _, bad := range []float64{-1.0, math.NaN(), math.Inf(1)} {
+		for _, bad := range []float64{-1.0, math.NaN(), math.Inf(1), math.Inf(-1)} {
 			top := routing.Topology{
 				BoundaryRouters: graph.CapturingStates{0, 1},
 				Links:           []routing.Link{{Source: 0, Target: 1, Weight: bad}},
@@ -139,12 +139,41 @@ func TestReduceWidestPaths_Properties(t *testing.T) {
 
 func TestReduceLowestCostFewestHops_Properties(t *testing.T) {
 	t.Run("MUST reject negative or non-finite link weights at entry", func(t *testing.T) {
-		top := routing.Topology{
-			BoundaryRouters: graph.CapturingStates{0, 1},
-			Links:           []routing.Link{{Source: 0, Target: 1, Weight: -0.5}},
+		for _, bad := range []float64{-0.5, math.NaN(), math.Inf(1), math.Inf(-1)} {
+			top := routing.Topology{
+				BoundaryRouters: graph.CapturingStates{0, 1},
+				Links:           []routing.Link{{Source: 0, Target: 1, Weight: bad}},
+			}
+			_, err := routing.ReduceLowestCostFewestHops(context.Background(), top)
+			require.ErrorContains(t, err, "non-negative weight")
 		}
-		_, err := routing.ReduceLowestCostFewestHops(context.Background(), top)
-		require.ErrorContains(t, err, "non-negative weight")
+	})
+
+	t.Run("MUST match unzoned reduction when disjoint Zones are provided", func(t *testing.T) {
+		links := []routing.Link{
+			{Source: 0, Target: 10, Weight: 2},
+			{Source: 10, Target: 11, Weight: 2},
+			{Source: 11, Target: 1, Weight: 2},
+			{Source: 0, Target: 20, Weight: 3},
+			{Source: 20, Target: 1, Weight: 3},
+		}
+		seq, err := routing.ReduceShortestPaths(context.Background(), routing.Topology{
+			BoundaryRouters: graph.CapturingStates{0, 1},
+			Links:           links,
+		})
+		require.NoError(t, err)
+		zoned, err := routing.ReduceShortestPaths(context.Background(), routing.Topology{
+			BoundaryRouters: graph.CapturingStates{0, 1},
+			Links:           links,
+			Zones:           map[graph.NodeID]graph.SubdomainID{10: "zA", 11: "zA", 20: "zB"},
+		})
+		require.NoError(t, err)
+		vSeq, _ := seq.At(0, 1)
+		vZoned, _ := zoned.At(0, 1)
+		require.InDelta(t, vSeq, vZoned, 1e-12)
+
+		_, ok := seq.At(999, 1)
+		require.False(t, ok)
 	})
 
 	t.Run("MUST break exact cost ties in favor of fewer hops", func(t *testing.T) {
