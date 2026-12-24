@@ -60,12 +60,14 @@ The paper's core bet is **problem-space reduction before inference**:
 
 ---
 
-### Trick T-04 — Semiring $2 \times 2$ Kleene-Star Closure (`C-07`, Experimental)
-- **Status:** Implemented (**Experimental**) in Go (`go/reducer/tropical.go`) and Python (`reference_tropical_min_plus` in `src/dgs/solvers/operators.py`), verified via `make integration-check` and `rapid` Floyd–Warshall parity properties.
+### Trick T-04 — Semiring $2 \times 2$ Kleene-Star Closure (`C-07`)
+- **Status:** Implemented in Go (`go/semiring/schur.go`, `go/reducer/working_matrix.go`, `go/reducer/semiring_scatter.go`, `go/reducer/tropical.go`) and Python (`reference_tropical_min_plus` in `src/dgs/solvers/operators.py`), verified via `make integration-check` and `rapid` property tests across 12 semirings.
 - **Naive baseline:** Real-field subtraction `-` and division `/`.
-- **Why it may fail:** Tropical min-plus ($\oplus = \min, \otimes = +$), Boolean, and Max-Min semirings have no additive or multiplicative inverses.
-- **Formula:** Replace $2 \times 2$ scalar inverse with $2 \times 2$ Kleene star $\mathbf{D}^*$ (closed-form $\mathbf{D}^* = \begin{pmatrix} 0 & p_{01} \\ p_{10} & 0 \end{pmatrix}$ when $p_{00} \ge 0$, $p_{11} \ge 0$, and $p_{01} + p_{10} \ge 0$, rejecting negative cycles with `*NegativeCycleError`). Missing edges are $+\infty$; `0.0` is a real zero-cost edge. Subdomains gather via element-wise $\mathbf{S} = \min(\mathbf{A}, \mathbf{V}_1, \dots, \mathbf{V}_K)$.
-- **Losslessness boundary:** Exact (lossless) for minimum path cost on $X \times X$ over all $Y$-internal paths; lossy on internal argmax path reconstruction (requires backpointers).
+- **Why it may fail:** Tropical min-plus ($\oplus = \min, \otimes = +$), Boolean, Regexp, Bottleneck, and Max-Product semirings have no additive or multiplicative inverses.
+- **General formula (`Star2x2[T]`):** For any closed star-semiring (without assuming commutativity of $\otimes$ or idempotency of $\oplus$), compute $\mathbf{D}^* = \begin{pmatrix} s_{00} & s_{01} \\ s_{10} & s_{11} \end{pmatrix}$ from $\mathbf{D} = \begin{pmatrix} d_{00} & d_{01} \\ d_{10} & d_{11} \end{pmatrix}$ by eliminating $d_{11}$ first:
+  $$s_{11}^{(0)} = d_{11}^*, \quad s_{00} = (d_{00} \oplus d_{01} s_{11}^{(0)} d_{10})^*, \quad s_{01} = s_{00} d_{01} s_{11}^{(0)}, \quad s_{10} = s_{11}^{(0)} d_{10} s_{00}, \quad s_{11} = s_{11}^{(0)} \oplus s_{10} d_{01} s_{11}^{(0)}$$
+  Using $s_{11} = s_{11}^{(0)} \oplus s_{10} d_{01} s_{11}^{(0)}$ rather than $(d_{11} \oplus d_{10} s_{00} d_{01})^*$ prevents cycle double-counting in non-idempotent semirings (`LinearField`, `SumProduct`, `Log`). In `TropicalMinPlus` with $p_{00} \ge 0$, $p_{11} \ge 0$, and $p_{01} + p_{10} \ge 0$, this collapses to $\mathbf{D}^* = \begin{pmatrix} 0 & p_{01} \\ p_{10} & 0 \end{pmatrix}$. Subdomains gather via $\mathbf{S} = \mathbf{A} \oplus \mathbf{V}_1 \oplus \dots \oplus \mathbf{V}_K$.
+- **Losslessness boundary:** Exact (lossless) for the reduced boundary operator on $X \times X$ over all $Y$-internal paths; lossy on internal argmax path reconstruction (requires backpointers or a `Product` / `Lexicographic` witness semiring).
 - **Primary references:**
   - Lehmann, D. J. (1977). *Algebraic structures for transitive closure*. Theoretical Computer Science, 4(1), 59–76. https://doi.org/10.1016/0304-3975(77)90056-1
   - Tarjan, R. E. (1981). *A unified approach to path problems*. Journal of the ACM, 28(3), 577–593. https://doi.org/10.1145/322261.322272
@@ -119,3 +121,16 @@ The paper's core bet is **problem-space reduction before inference**:
   - Grassmann, W. K., Taksar, M. I., & Heyman, D. P. (1985). *Regenerative Analysis and Steady State Distributions for Markov Chains*. Operations Research, 33(5), 1107–1116 — [https://doi.org/10.1287/opre.33.5.1107](https://doi.org/10.1287/opre.33.5.1107)
   - O'Cinneide, C. A. (1993). *Entrywise perturbation theory and error analysis for Markov chains*. Numerische Mathematik, 65(1), 109–120 — [https://doi.org/10.1007/BF01385743](https://doi.org/10.1007/BF01385743)
 - **Activation trigger:** Markov state reduction tests with sticky/rare states ($d_{kk} > 0.9999$) where `I - D` loses relative accuracy.
+
+---
+
+### Trick T-09 — Shifted `log1p` & `expm1` Log-Semiring Primitives (`go/semiring/log.go`)
+- **Status:** Implemented in `go/semiring/log.go` (`Log.Plus`, `Log.Star`).
+- **Naive baseline:** $\ln(e^a + e^b)$ for addition and $-\ln(1 - e^a)$ for geometric closure $a^* = \ln\bigl(\frac{1}{1 - e^a}\bigr)$.
+- **Why it fails:** Direct $e^a$ underflows to $0.0$ for long log-probability paths ($a < -745$), and $1 - e^a$ suffers catastrophic cancellation as $a \to 0^-$ (high self-loop probability near $1.0$).
+- **Implemented formulas:**
+  - **Shifted `log-sum-exp` (`Log.Plus`):** $a \oplus b = m + \operatorname{log1p}\bigl(\exp(-|a - b|)\bigr)$ where $m = \max(a, b)$, with explicit $\pm\infty$ guards so $(+\infty) \oplus (+\infty) = +\infty$ and $(-\infty) \oplus b = b$.
+  - **Cancellation-free closure (`Log.Star`):** $a^* = -\ln\bigl(-\operatorname{expm1}(a)\bigr)$ for $a < 0$, $0.0$ for $a = -\infty$, and $+\infty$ for $a \ge 0$.
+- **Verifiable References:**
+  - Blanchard, P., Higham, D. J., & Higham, N. J. (2021). *Accurately computing the log-sum-exp and softmax functions*. IMA Journal of Numerical Analysis, 41(4), 2311–2330 — [https://doi.org/10.1093/imanum/draa038](https://doi.org/10.1093/imanum/draa038)
+  - Mächler, M. (2012). *Accurately Computing $\log(1 - \exp(-|a|))$* (CRAN Rmpfr vignette) — [https://cran.r-project.org/web/packages/Rmpfr/vignettes/log1mexp-note.pdf](https://cran.r-project.org/web/packages/Rmpfr/vignettes/log1mexp-note.pdf)

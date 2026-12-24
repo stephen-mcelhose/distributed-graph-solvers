@@ -316,7 +316,7 @@ func TestReducer_BoundaryValidationAndExtremeScale(t *testing.T) {
 
 		// Single IEEE-754 inequality MUST also reject 0, NaN, and Inf on 1x1 scalar pivots
 		for _, badPivot := range []float64{0.0, math.NaN(), math.Inf(1)} {
-			m := flatWorkingMatrix{
+			m := workingMatrix[float64]{
 				nodes:       []graph.NodeID{1, 2},
 				stride:      2,
 				activeCount: 2,
@@ -342,7 +342,7 @@ func TestReducer_BoundaryValidationAndExtremeScale(t *testing.T) {
 
 func TestFlatWorkingMatrix_frobeniusNormRespectsActiveCount(t *testing.T) {
 	// Non-specable internal helper behavior: plain descriptive name (no RFC 2119 keyword).
-	m := flatWorkingMatrix{
+	m := workingMatrix[float64]{
 		nodes:       []graph.NodeID{1, 2, 3},
 		stride:      3,
 		activeCount: 2,
@@ -352,7 +352,7 @@ func TestFlatWorkingMatrix_frobeniusNormRespectsActiveCount(t *testing.T) {
 			99.0, 99.0, 99.0,
 		},
 	}
-	require.InDelta(t, 5.0, m.frobeniusNorm(), 1e-12)
+	require.InDelta(t, 5.0, frobeniusNorm(m), 1e-12)
 }
 
 func requireMatrixClose(t *testing.T, want, got [][]float64, tol float64) {
