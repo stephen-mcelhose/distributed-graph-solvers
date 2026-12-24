@@ -396,3 +396,42 @@ func TestReduceSemiringAcrossSubdomains_examples(t *testing.T) {
 		require.Equal(t, s.Zero(), res.Values[1][0])
 	})
 }
+
+func TestReduceSemiringToCapturingStates_Properties(t *testing.T) {
+	t.Run("MUST reject nil context, nil semiring, and empty CapturingStates", func(t *testing.T) {
+		g := SemiringGraph[bool]{CapturingStates: graph.CapturingStates{0}}
+		//nolint:staticcheck // intentionally testing nil context boundary rejection
+		_, err := ReduceSemiringToCapturingStates(nil, semiring.Boolean{}, g, SemiringGuard[bool]{})
+		require.ErrorContains(t, err, "context cannot be nil")
+
+		_, err = ReduceSemiringToCapturingStates[bool](context.Background(), nil, g, SemiringGuard[bool]{})
+		require.ErrorContains(t, err, "semiring cannot be nil")
+
+		_, err = ReduceSemiringToCapturingStates(context.Background(), semiring.Boolean{}, SemiringGraph[bool]{}, SemiringGuard[bool]{})
+		require.ErrorContains(t, err, "capturing states cannot be empty")
+	})
+
+	t.Run("MUST abort on canceled context", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		g := SemiringGraph[bool]{CapturingStates: graph.CapturingStates{0}}
+		_, err := ReduceSemiringToCapturingStates(ctx, semiring.Boolean{}, g, SemiringGuard[bool]{})
+		require.ErrorIs(t, err, context.Canceled)
+	})
+
+	t.Run("MUST reduce single-domain graphs without requiring Subdomains", func(t *testing.T) {
+		s := semiring.TropicalMinPlus{}
+		g := SemiringGraph[float64]{
+			CapturingStates: graph.CapturingStates{0, 1},
+			Edges: []SemiringEdge[float64]{
+				{SourceNode: 0, TargetNode: 10, Weight: 2},
+				{SourceNode: 10, TargetNode: 11, Weight: 3},
+				{SourceNode: 11, TargetNode: 1, Weight: 1},
+			},
+		}
+		res, err := ReduceSemiringToCapturingStates(context.Background(), s, g, TropicalMinPlusGuard())
+		require.NoError(t, err)
+		require.InDelta(t, 6.0, res.Values[0][1], 1e-12)
+		require.Equal(t, 1, res.EliminationPasses)
+	})
+}

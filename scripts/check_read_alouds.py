@@ -18,9 +18,18 @@ def _expected_token(symbol: str) -> str:
     return symbol.rsplit(".", maxsplit=1)[-1]
 
 
+def _iter_readme_files(repo_root: Path) -> list[Path]:
+    files = list(_README_FILES)
+    domain_dir = repo_root / "go" / "domain"
+    if domain_dir.is_dir():
+        for path in sorted(domain_dir.glob("*/README.md")):
+            files.append(path.relative_to(repo_root))
+    return files
+
+
 def check_read_aloud_links(repo_root: Path) -> list[str]:
     errors: list[str] = []
-    for rel_readme in _README_FILES:
+    for rel_readme in _iter_readme_files(repo_root):
         readme_path = repo_root / rel_readme
         if not readme_path.exists():
             continue

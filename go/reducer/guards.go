@@ -24,6 +24,33 @@ func (e *CycleHazardError) Error() string {
 	)
 }
 
+// TropicalMinPlusGuard returns a SemiringGuard that rejects negative self-loops,
+// negative 2-cycles, and NaN weights during TropicalMinPlus elimination.
+func TropicalMinPlusGuard() SemiringGuard[float64] {
+	return SemiringGuard[float64]{
+		CheckPair:   checkTropicalMinPlusPivotPair,
+		CheckScalar: checkTropicalMinPlusScalarPivot,
+	}
+}
+
+// TropicalMaxPlusGuard returns a SemiringGuard that rejects positive self-loops,
+// positive 2-cycles, and NaN weights during TropicalMaxPlus elimination.
+func TropicalMaxPlusGuard() SemiringGuard[float64] {
+	return SemiringGuard[float64]{
+		CheckPair:   checkTropicalMaxPlusPivotPair,
+		CheckScalar: checkTropicalMaxPlusScalarPivot,
+	}
+}
+
+// MaxProductGuard returns a SemiringGuard that rejects weights outside [0, 1],
+// amplifying 2-cycles (> 1.0), and NaN weights during MaxProduct elimination.
+func MaxProductGuard() SemiringGuard[float64] {
+	return SemiringGuard[float64]{
+		CheckPair:   checkMaxProductPivotPair,
+		CheckScalar: checkMaxProductScalarPivot,
+	}
+}
+
 func checkTropicalMinPlusPivotPair(
 	p0ID, p1ID graph.NodeID,
 	p00, p01, p10, p11 float64,

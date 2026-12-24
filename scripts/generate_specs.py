@@ -194,6 +194,16 @@ def render_spec_markdown(pkg: str, surface: SpecSurface, git_sha: str, doc_text:
     return "\n".join(lines)
 
 
+def _discover_default_packages(go_dir: Path) -> list[str]:
+    packages = list(_DEFAULT_PACKAGES)
+    domain_dir = go_dir / "domain"
+    if domain_dir.is_dir():
+        for child in sorted(domain_dir.iterdir()):
+            if child.is_dir() and any(child.glob("*.go")):
+                packages.append(f"./domain/{child.name}")
+    return packages
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate RFC 2119 specs from Go tests.")
     group = parser.add_mutually_exclusive_group(required=True)
@@ -216,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     git_sha = _git_head_sha(repo_root)
-    packages = list(_DEFAULT_PACKAGES) if args.all else [args.pkg]
+    packages = _discover_default_packages(go_dir) if args.all else [args.pkg]
     has_failure = False
 
     if args.out_dir is not None:
