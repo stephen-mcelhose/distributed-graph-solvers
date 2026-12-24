@@ -67,6 +67,10 @@ func (a *OTelSpanAdapter) Name() string {
 // WindowID or empty/duplicate CapturingStates, or any span has missing/invalid
 // timestamps, negative/non-finite token counts, duplicate (traceId, spanId), or
 // self-parenting (parentSpanId == spanId).
+//
+// References (Trick T-11):
+//   - https://github.com/open-telemetry/opentelemetry-proto/blob/main/examples/trace.json
+//   - https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/connector/spanmetricsconnector/README.md
 func (a *OTelSpanAdapter) Normalize(
 	raw []byte,
 	window measurement.WindowSpec,

@@ -270,7 +270,9 @@ func emitSpanNodeMetrics(
 
 // computeClampedSelfTimeMS computes parent duration minus the interval union of
 // child [start, end] intervals clamped to [parentStart, parentEnd], preventing
-// negative self times when parallel child spans overlap.
+// negative self times when parallel child spans overlap (Trick T-11; matches
+// OpenTelemetry Collector spanmetricsconnector histogram.self_time semantics:
+// https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/connector/spanmetricsconnector/README.md).
 func computeClampedSelfTimeMS(
 	parentStart, parentEnd int64,
 	children []timeInterval,
