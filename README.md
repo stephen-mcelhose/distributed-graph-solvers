@@ -5,8 +5,8 @@ Algebraic **state reduction** over operational graphs (microservice meshes, agen
 ## Key Documents
 - **[Core Paper](docs/paper.md)** — Mathematical foundation (Equilibrium/Precision vs. Markov/DAG operator families), sparse-safe SQL solver, modeling constraints, real benchmarks, and risks.
 - **[Adversarial Review](docs/adversarial-review.md)** — Initial adversarial critique of the paper and frozen `v5` prototype sketches.
-- **[Falsifiable Claims Matrix](docs/falsifiable-claims.md)** — Executable claim tests (`C-01`–`C-11`) verifying/falsifying every critique.
-- **[Math Toolbox](docs/math-toolbox.md)** — Reserve numerical & algebraic techniques (`T-01`–`T-08`) with primary literature links.
+- **[Falsifiable Claims Matrix](docs/falsifiable-claims.md)** — Executable claim tests (`C-01`–`C-13`) verifying/falsifying every critique.
+- **[Math Toolbox](docs/math-toolbox.md)** — Reserve numerical & algebraic techniques (`T-01`–`T-11`) with primary literature links.
 - **[Experiment Log](docs/experiment-log.md)** — Persistent record of Layers 1–5 empirical findings and measured benchmarks.
 
 ## Quickstart
@@ -55,11 +55,12 @@ Each domain adapter has its own Domain Prose Read-Aloud and source-backed `examp
 - **Survival Conditioning ([`ConditionOnBoundarySurvival`](go/reducer/reducer.go#L183)):** Verify [`OperatorFamilyMarkovTransition`](go/graph/types.go#L22), then normalize non-zero boundary rows to sum to `1.0` ([`normalizeNonZeroBoundaryRows`](go/reducer/leaves.go#L601)).
 - **Telemetry Measurement & Hygiene ([`BuildMarkovTransitionGraph`](go/measurement/builder.go#L67), [`DiagnoseMetricWindow`](go/measurement/builder.go#L92), [`BuildSemiringTransitionGraph`](go/measurement/semiring_builder.go#L48), [`ExpectedInteriorSojourn`](go/measurement/semiring_builder.go#L162)):** Validate [`WindowSpec`](go/measurement/builder.go#L30) ([`validateWindowSpec`](go/measurement/leaves.go#L24)), tally finite non-negative [`TransitionEvent`](go/measurement/builder.go#L12) weights into a [`transitionTally`](go/measurement/leaves.go#L19) ([`accumulateDirectedTransitionCounts`](go/measurement/leaves.go#L41)), and normalize counts into probabilities ([`normalizeCountsIntoProbabilities`](go/measurement/leaves.go#L70)). Separately, inspect [`NodeMetricEvent`](go/measurement/builder.go#L21) windows under [`StorageMode`](go/graph/types.go#L75) ([`inspectMetricWindowHygiene`](go/measurement/leaves.go#L98)) to emit a [`HygieneReport`](go/measurement/builder.go#L54) and typed [`SolverEngine`](go/measurement/builder.go#L39) recommendation ([`recommendSolverEngine`](go/measurement/leaves.go#L194)), or project transition + sojourn windows into semiring graphs ([`FoldTargetSojourn`](go/measurement/semiring_builder.go#L116)).
 - **OTLP/LangGraph Ingestion & Detectors ([`OTelSpanAdapter.Normalize`](go/adapter/otel/adapter.go#L74), [`PathShiftDetector.Evaluate`](go/detector/path_shift.go#L69), [`RegimeShiftDetector.Evaluate`](go/detector/regime_shift.go#L54), [`SQLiteCalibrationStore`](go/detector/sqlite_store.go#L22)):** Resolve string trace/agent nodes deterministically via [`NodeRegistry`](go/adapter/types.go#L66), compute clamped interval-union `sojourn_ms`, gate windows on [`HygienePolicy`](go/detector/types.go#L71), and record [`CalibrationProposal`](go/detector/types.go#L52) rows into SQLite `suggested_optimizations`.
+- **Relational SQLite & Python Semiring Parity ([`SqliteSemiringReducer`](src/dgs/solvers/sql_semiring.py#L84), [`reduce_semiring_matrix`](src/dgs/solvers/semirings.py#L381), [`star_2x2`](src/dgs/solvers/semirings.py#L362)):** Execute localized `2×2` + `1×1` Kleene-star eliminations directly inside SQLite (`JOIN` $\otimes$ / `GROUP BY` $\oplus$) across all 6 scalar star-semirings over connection-isolated `TEMP` tables, sharing [`StarSemiring`](src/dgs/solvers/semirings.py#L39) guards and exact non-idempotent `star_2x2` with Python reference reductions and verified 9/9 against Go (`make integration-check`, `make sql-doc`, `make py-doc`).
 
 ## Repository Layout
 - `migrations/` — numbered, idempotent SQLite migrations (`0001_...`, `0002_...`)
 - `src/dgs/` — clean-room Python implementation (`db/`, `fixtures/`, `solvers/`, `measurements/`)
-- `tests/unit/` & `tests/claims/` — TDD unit suite and falsifiable claim tests (`C-01`–`C-11`)
+- `tests/unit/` & `tests/claims/` — TDD unit suite and falsifiable claim tests (`C-01`–`C-13`)
 - `benchmarks/` — repeatable benchmark seeder & runner
 - `sketches/` — frozen `v5` Python and Go prototype baselines
 - `go/` — Go 1.27 in-memory state reducer, concurrent scatter-gather, and telemetry builders (`C-04`)
