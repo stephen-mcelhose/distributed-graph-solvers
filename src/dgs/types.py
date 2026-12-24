@@ -23,6 +23,11 @@ class OperatorKind(StrEnum):
     MARKOV_ABSORBING = "markov_absorbing"
     DAG_PATH = "dag_path"
     TROPICAL_MIN_PLUS = "tropical_min_plus"
+    TROPICAL_MAX_PLUS = "tropical_max_plus"
+    BOTTLENECK = "bottleneck"
+    SUM_PRODUCT = "sum_product"
+    MAX_PRODUCT = "max_product"
+    BOOLEAN = "boolean"
 
 
 @dataclass(frozen=True, slots=True)
