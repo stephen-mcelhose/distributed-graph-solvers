@@ -51,6 +51,6 @@ Unify discrete algebraic graph elimination and continuous telemetry optimization
 - **Keep inner math leaves pure algebra:** zero SQL, zero I/O, and zero enum/nil/formatting clutter inside elimination and transform kernels (`shiftToFundamentalForm`, `eliminatePivotPairInPlace`, `eliminateScalarPivotInPlace`, `recoverFromFundamentalForm`).
 
 ## Quality Gates & Git Hygiene
-- **Test naming:** Reserve RFC 2119 keywords (`MUST`, `MUST NOT`, `SHOULD`) strictly for specable contract behaviors and general invariants (e.g., algebraic laws in property tests). Use plain descriptive names with no RFC 2119 keyword for concrete examples, regression checks, and internal helper cross-checks.
+- **Test naming & coverage:** Reserve RFC 2119 keywords (`MUST`, `MUST NOT`, `SHOULD`) strictly for specable contract behaviors and general invariants (e.g., algebraic laws in property tests). Test cases should be exhaustive over specable behaviors; `rapid` property tests should be exhaustive over invariants. Use plain descriptive names with no RFC 2119 keyword for concrete examples, regression checks, and internal helper cross-checks.
 - Run `make check` (`ruff check`, `ruff format --check`, `pytest`) before every commit.
 - Never commit directly on `main` for new feature/layer work — create an isolated branch/worktree (`feat/<layer>` or `exp/<slug>` for unproven hypotheses) and merge via PR/review.
