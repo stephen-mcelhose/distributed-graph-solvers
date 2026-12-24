@@ -1,6 +1,8 @@
 package adapter_test
 
 import (
+	"fmt"
+	"sync"
 	"testing"
 
 	"pgregory.net/rapid"
@@ -72,6 +74,37 @@ func TestNodeRegistry_Properties(t *testing.T) {
 		if _, ok := orig.Name(id); ok {
 			t.Fatal("mutating cloned registry leaked into original")
 		}
+	})
+
+	t.Run("MUST handle nil receiver safely and support concurrent Resolve calls without data races", func(t *testing.T) {
+		var nilReg *adapter.NodeRegistry
+		if _, err := nilReg.Resolve("svc"); err == nil {
+			t.Fatal("expected error resolving on nil registry")
+		}
+		if _, ok := nilReg.Name(1); ok {
+			t.Fatal("expected false Name lookup on nil registry")
+		}
+		if cloned := nilReg.Clone(); cloned == nil {
+			t.Fatal("expected non-nil empty registry from nil.Clone()")
+		}
+
+		reg, _ := adapter.NewNodeRegistry(nil)
+		var wg sync.WaitGroup
+		for g := range 8 {
+			wg.Add(1)
+			go func(worker int) {
+				defer wg.Done()
+				for i := range 25 {
+					name := fmt.Sprintf("svc_%d_%d", worker%3, i%5)
+					id, err := reg.Resolve(name)
+					if err != nil || id <= 0 {
+						t.Errorf("concurrent Resolve(%q) = (%d, %v)", name, id, err)
+					}
+					_, _ = reg.Name(id)
+				}
+			}(g)
+		}
+		wg.Wait()
 	})
 }
 

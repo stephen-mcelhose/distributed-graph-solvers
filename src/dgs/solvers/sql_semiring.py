@@ -9,6 +9,9 @@ SQLite via JOIN ((x)) and GROUP BY ((+)) across all 6 scalar star-semirings:
   - max_product        (max, *, 0.0, 1.0) over [0, 1]
   - boolean            (or, and, 0.0, 1.0)
 
+Delegates algebraic operations, pivot hazard guards, and exact non-idempotent
+star_2x2 directly to dgs.solvers.semirings (single source of truth).
+
 Verified Primary References:
   - SQLite Built-in Aggregate Functions (MIN, MAX, SUM):
     https://www.sqlite.org/lang_aggfunc.html
@@ -29,11 +32,20 @@ from __future__ import annotations
 import math
 import sqlite3
 import time
-from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
 
+from dgs.solvers.semirings import (
+    BooleanSemiring,
+    Bottleneck,
+    MaxProduct,
+    StarSemiring,
+    SumProduct,
+    TropicalMaxPlus,
+    TropicalMinPlus,
+    star_2x2,
+)
 from dgs.types import DatasetID, FloatMatrix, NodeID, OperatorKind, ReductionResult
 
 SQL_SEMIRING_KINDS: frozenset[OperatorKind] = frozenset(
@@ -49,263 +61,24 @@ SQL_SEMIRING_KINDS: frozenset[OperatorKind] = frozenset(
 
 
 @dataclass(frozen=True, slots=True)
-class _SqlSemiringSpec:
+class _SqlBinding:
     kind: OperatorKind
-    zero: float
-    one: float
+    semiring: StarSemiring
     sql_agg: str
-    plus: Callable[[float, float], float]
-    times: Callable[[float, float], float]
-    star: Callable[[float], float]
-    check_edge: Callable[[NodeID, NodeID, float], None]
-    check_pair: Callable[[NodeID, NodeID, float, float, float, float], None]
-    check_scalar: Callable[[NodeID, float], None]
 
 
-def _check_finite_edge(r: NodeID, c: NodeID, val: float) -> None:
-    if not (math.isfinite(val)):
-        raise ValueError(f"edge ({r} -> {c}) weight must be finite, got {val}")
-
-
-def _check_nonneg_edge(r: NodeID, c: NodeID, val: float) -> None:
-    if not (0.0 <= val < math.inf):
-        raise ValueError(f"edge ({r} -> {c}) weight must be finite and >= 0, got {val}")
-
-
-def _check_unit_edge(r: NodeID, c: NodeID, val: float) -> None:
-    if not (0.0 <= val <= 1.0):
-        raise ValueError(f"edge ({r} -> {c}) weight must be in [0, 1], got {val}")
-
-
-def _check_tropical_min_plus_pair(
-    p0: NodeID, p1: NodeID, p00: float, p01: float, p10: float, p11: float
-) -> None:
-    if not (p00 >= 0.0):
-        raise ValueError(f"tropical_min_plus negative self-loop on pivot ({p0}): {p00}")
-    if not (p11 >= 0.0):
-        raise ValueError(f"tropical_min_plus negative self-loop on pivot ({p1}): {p11}")
-    if not (p01 + p10 >= 0.0):
-        raise ValueError(
-            f"tropical_min_plus negative 2-cycle on pivots ({p0}, {p1}): {p01 + p10}"
-        )
-
-
-def _check_tropical_min_plus_scalar(p0: NodeID, p00: float) -> None:
-    if not (p00 >= 0.0):
-        raise ValueError(f"tropical_min_plus negative self-loop on pivot ({p0}): {p00}")
-
-
-def _check_tropical_max_plus_pair(
-    p0: NodeID, p1: NodeID, p00: float, p01: float, p10: float, p11: float
-) -> None:
-    if not (p00 <= 0.0):
-        raise ValueError(f"tropical_max_plus positive self-loop on pivot ({p0}): {p00}")
-    if not (p11 <= 0.0):
-        raise ValueError(f"tropical_max_plus positive self-loop on pivot ({p1}): {p11}")
-    if not (p01 + p10 <= 0.0):
-        raise ValueError(
-            f"tropical_max_plus positive 2-cycle on pivots ({p0}, {p1}): {p01 + p10}"
-        )
-
-
-def _check_tropical_max_plus_scalar(p0: NodeID, p00: float) -> None:
-    if not (p00 <= 0.0):
-        raise ValueError(f"tropical_max_plus positive self-loop on pivot ({p0}): {p00}")
-
-
-def _check_bottleneck_pair(
-    p0: NodeID, p1: NodeID, p00: float, p01: float, p10: float, p11: float
-) -> None:
-    for val, label in ((p00, p0), (p11, p1), (p01, p0), (p10, p1)):
-        if not (val >= 0.0):
-            raise ValueError(f"bottleneck negative capacity on pivot ({label}): {val}")
-
-
-def _check_bottleneck_scalar(p0: NodeID, p00: float) -> None:
-    if not (p00 >= 0.0):
-        raise ValueError(f"bottleneck negative capacity on pivot ({p0}): {p00}")
-
-
-def _check_sum_product_pair(
-    p0: NodeID, p1: NodeID, p00: float, p01: float, p10: float, p11: float
-) -> None:
-    if not (0.0 <= p00 < 1.0):
-        raise ValueError(f"sum_product divergence hazard on pivot ({p0}): {p00}")
-    if not (0.0 <= p11 < 1.0):
-        raise ValueError(f"sum_product divergence hazard on pivot ({p1}): {p11}")
-    loop00 = p00 + p01 * (1.0 / (1.0 - p11)) * p10
-    if not (0.0 <= p01 and 0.0 <= p10 and loop00 < 1.0):
-        raise ValueError(
-            f"sum_product divergence hazard on pivots ({p0}, {p1}): loop={loop00}"
-        )
-
-
-def _check_sum_product_scalar(p0: NodeID, p00: float) -> None:
-    if not (0.0 <= p00 < 1.0):
-        raise ValueError(f"sum_product divergence hazard on pivot ({p0}): {p00}")
-
-
-def _check_max_product_pair(
-    p0: NodeID, p1: NodeID, p00: float, p01: float, p10: float, p11: float
-) -> None:
-    if not (0.0 <= p00 <= 1.0):
-        raise ValueError(f"max_product weight out of [0, 1] on pivot ({p0}): {p00}")
-    if not (0.0 <= p11 <= 1.0):
-        raise ValueError(f"max_product weight out of [0, 1] on pivot ({p1}): {p11}")
-    if not (0.0 <= p01 and 0.0 <= p10 and p01 * p10 <= 1.0):
-        raise ValueError(
-            f"max_product amplifying 2-cycle on pivots ({p0}, {p1}): {p01 * p10}"
-        )
-
-
-def _check_max_product_scalar(p0: NodeID, p00: float) -> None:
-    if not (0.0 <= p00 <= 1.0):
-        raise ValueError(f"max_product weight out of [0, 1] on pivot ({p0}): {p00}")
-
-
-def _noop_pair(
-    _p0: NodeID, _p1: NodeID, _p00: float, _p01: float, _p10: float, _p11: float
-) -> None:
-    return None
-
-
-def _noop_scalar(_p0: NodeID, _p00: float) -> None:
-    return None
-
-
-def _nan_min(a: float, b: float) -> float:
-    if math.isnan(a) or math.isnan(b):
-        return math.nan
-    return a if a <= b else b
-
-
-def _nan_max(a: float, b: float) -> float:
-    if math.isnan(a) or math.isnan(b):
-        return math.nan
-    return a if a >= b else b
-
-
-def _tropical_add(a: float, b: float, zero: float) -> float:
-    if math.isnan(a) or math.isnan(b):
-        return math.nan
-    if a == zero or b == zero:
-        return zero
-    return a + b
-
-
-def _sum_product_star(a: float) -> float:
-    if math.isnan(a):
-        return math.nan
-    if a >= 1.0:
-        return math.inf
-    return 1.0 / (1.0 - a)
-
-
-def _bool_plus(a: float, b: float) -> float:
-    if math.isnan(a) or math.isnan(b):
-        return math.nan
-    return 1.0 if (a != 0.0 or b != 0.0) else 0.0
-
-
-def _bool_times(a: float, b: float) -> float:
-    if math.isnan(a) or math.isnan(b):
-        return math.nan
-    return 1.0 if (a != 0.0 and b != 0.0) else 0.0
-
-
-_SPECS: dict[OperatorKind, _SqlSemiringSpec] = {
-    OperatorKind.TROPICAL_MIN_PLUS: _SqlSemiringSpec(
-        kind=OperatorKind.TROPICAL_MIN_PLUS,
-        zero=math.inf,
-        one=0.0,
-        sql_agg="MIN",
-        plus=_nan_min,
-        times=lambda a, b: _tropical_add(a, b, math.inf),
-        star=lambda a: math.nan if math.isnan(a) else (-math.inf if a < 0.0 else 0.0),
-        check_edge=_check_finite_edge,
-        check_pair=_check_tropical_min_plus_pair,
-        check_scalar=_check_tropical_min_plus_scalar,
+_BINDINGS: dict[OperatorKind, _SqlBinding] = {
+    OperatorKind.TROPICAL_MIN_PLUS: _SqlBinding(
+        OperatorKind.TROPICAL_MIN_PLUS, TropicalMinPlus(), "MIN"
     ),
-    OperatorKind.TROPICAL_MAX_PLUS: _SqlSemiringSpec(
-        kind=OperatorKind.TROPICAL_MAX_PLUS,
-        zero=-math.inf,
-        one=0.0,
-        sql_agg="MAX",
-        plus=_nan_max,
-        times=lambda a, b: _tropical_add(a, b, -math.inf),
-        star=lambda a: math.nan if math.isnan(a) else (math.inf if a > 0.0 else 0.0),
-        check_edge=_check_finite_edge,
-        check_pair=_check_tropical_max_plus_pair,
-        check_scalar=_check_tropical_max_plus_scalar,
+    OperatorKind.TROPICAL_MAX_PLUS: _SqlBinding(
+        OperatorKind.TROPICAL_MAX_PLUS, TropicalMaxPlus(), "MAX"
     ),
-    OperatorKind.BOTTLENECK: _SqlSemiringSpec(
-        kind=OperatorKind.BOTTLENECK,
-        zero=0.0,
-        one=math.inf,
-        sql_agg="MAX",
-        plus=_nan_max,
-        times=_nan_min,
-        star=lambda a: math.nan if math.isnan(a) else math.inf,
-        check_edge=_check_nonneg_edge,
-        check_pair=_check_bottleneck_pair,
-        check_scalar=_check_bottleneck_scalar,
-    ),
-    OperatorKind.SUM_PRODUCT: _SqlSemiringSpec(
-        kind=OperatorKind.SUM_PRODUCT,
-        zero=0.0,
-        one=1.0,
-        sql_agg="SUM",
-        plus=lambda a, b: a + b,
-        times=lambda a, b: a * b,
-        star=_sum_product_star,
-        check_edge=_check_nonneg_edge,
-        check_pair=_check_sum_product_pair,
-        check_scalar=_check_sum_product_scalar,
-    ),
-    OperatorKind.MAX_PRODUCT: _SqlSemiringSpec(
-        kind=OperatorKind.MAX_PRODUCT,
-        zero=0.0,
-        one=1.0,
-        sql_agg="MAX",
-        plus=_nan_max,
-        times=lambda a, b: a * b,
-        star=lambda a: math.nan if math.isnan(a) else (math.inf if a > 1.0 else 1.0),
-        check_edge=_check_unit_edge,
-        check_pair=_check_max_product_pair,
-        check_scalar=_check_max_product_scalar,
-    ),
-    OperatorKind.BOOLEAN: _SqlSemiringSpec(
-        kind=OperatorKind.BOOLEAN,
-        zero=0.0,
-        one=1.0,
-        sql_agg="MAX",
-        plus=_bool_plus,
-        times=_bool_times,
-        star=lambda a: math.nan if math.isnan(a) else 1.0,
-        check_edge=_check_finite_edge,
-        check_pair=_noop_pair,
-        check_scalar=_noop_scalar,
-    ),
+    OperatorKind.BOTTLENECK: _SqlBinding(OperatorKind.BOTTLENECK, Bottleneck(), "MAX"),
+    OperatorKind.SUM_PRODUCT: _SqlBinding(OperatorKind.SUM_PRODUCT, SumProduct(), "SUM"),
+    OperatorKind.MAX_PRODUCT: _SqlBinding(OperatorKind.MAX_PRODUCT, MaxProduct(), "MAX"),
+    OperatorKind.BOOLEAN: _SqlBinding(OperatorKind.BOOLEAN, BooleanSemiring(), "MAX"),
 }
-
-
-def star_2x2(
-    spec: _SqlSemiringSpec,
-    d00: float,
-    d01: float,
-    d10: float,
-    d11: float,
-) -> tuple[float, float, float, float]:
-    """Exact non-idempotent-safe 2x2 Kleene star matching go/semiring/schur.go."""
-    star11 = spec.star(d11)
-    d01_star11 = spec.times(d01, star11)
-    schur00 = spec.plus(d00, spec.times(d01_star11, d10))
-
-    s00 = spec.star(schur00)
-    s01 = spec.times(s00, d01_star11)
-    s10 = spec.times(star11, spec.times(d10, s00))
-    s11 = spec.plus(star11, spec.times(s10, d01_star11))
-    return s00, s01, s10, s11
 
 
 class SqliteSemiringReducer:
@@ -327,8 +100,8 @@ class SqliteSemiringReducer:
             raise ValueError("capturing_states cannot be empty")
         if len(set(capturing_states)) != len(capturing_states):
             raise ValueError("capturing_states cannot contain duplicate node IDs")
-        spec = _SPECS.get(operator_kind)
-        if spec is None:
+        binding = _BINDINGS.get(operator_kind)
+        if binding is None:
             raise ValueError(f"unsupported SQL semiring operator_kind: {operator_kind}")
 
         self._validate_dataset_header(dataset_id, operator_kind)
@@ -343,7 +116,7 @@ class SqliteSemiringReducer:
         try:
             curr_table = "_dgs_sr_work_0"
             created_tables.append(curr_table)
-            self._init_working_table(curr_table, dataset_id, spec)
+            self._init_working_table(curr_table, dataset_id, binding)
 
             while eliminable:
                 passes += 1
@@ -353,15 +126,15 @@ class SqliteSemiringReducer:
                 if len(eliminable) >= 2:
                     p1 = eliminable.pop()
                     p2 = eliminable.pop()
-                    self._eliminate_2x2(curr_table, next_table, p1, p2, spec)
+                    self._eliminate_2x2(curr_table, next_table, p1, p2, binding)
                 else:
                     p1 = eliminable.pop()
-                    self._eliminate_1x1(curr_table, next_table, p1, spec)
+                    self._eliminate_1x1(curr_table, next_table, p1, binding)
 
                 self._connection.execute(f"DROP TABLE IF EXISTS temp.{curr_table}")
                 curr_table = next_table
 
-            reduced = self._read_boundary_matrix(curr_table, capturing_states, spec)
+            reduced = self._read_boundary_matrix(curr_table, capturing_states, binding)
             elapsed_ms = (time.perf_counter() - start) * 1000.0
             return ReductionResult(
                 dataset_id=dataset_id,
@@ -411,21 +184,24 @@ class SqliteSemiringReducer:
         self,
         table_name: str,
         dataset_id: DatasetID,
-        spec: _SqlSemiringSpec,
+        binding: _SqlBinding,
     ) -> None:
         rows = self._connection.execute(
             "SELECT row_idx, col_idx, cell_value FROM system_matrix WHERE dataset_id = ?",
             (dataset_id,),
         ).fetchall()
 
+        sr = binding.semiring
         valid_rows: list[tuple[int, int, float]] = []
         for r_raw, c_raw, v_raw in rows:
             r, c, v = int(r_raw), int(c_raw), float(v_raw)
-            spec.check_edge(r, c, v)
-            if spec.kind is OperatorKind.BOOLEAN:
+            if not math.isfinite(v):
+                raise ValueError(f"edge ({r} -> {c}) weight must be finite, got {v}")
+            sr.check_edge(r, c, v)
+            if binding.kind is OperatorKind.BOOLEAN:
                 if v != 0.0:
                     valid_rows.append((r, c, 1.0))
-            elif spec.zero == 0.0:
+            elif sr.zero == 0.0:
                 if v != 0.0:
                     valid_rows.append((r, c, v))
             else:
@@ -456,7 +232,7 @@ class SqliteSemiringReducer:
         dest_table: str,
         p1: NodeID,
         p2: NodeID,
-        spec: _SqlSemiringSpec,
+        binding: _SqlBinding,
     ) -> None:
         row = self._connection.execute(
             f"""
@@ -470,19 +246,20 @@ class SqliteSemiringReducer:
             """,
             (p1, p1, p1, p2, p2, p1, p2, p2, p1, p2, p1, p2),
         ).fetchone()
-        p00, p01, p10, p11 = (spec.zero if x is None else float(x) for x in row)
-        spec.check_pair(p1, p2, p00, p01, p10, p11)
-        s00, s01, s10, s11 = star_2x2(spec, p00, p01, p10, p11)
+        sr = binding.semiring
+        p00, p01, p10, p11 = (sr.zero if x is None else float(x) for x in row)
+        sr.check_pair(p1, p2, p00, p01, p10, p11)
+        s00, s01, s10, s11 = star_2x2(sr, p00, p01, p10, p11)
 
         pivot_rows = [(p1, p1, s00), (p1, p2, s01), (p2, p1, s10), (p2, p2, s11)]
-        self._apply_relational_update(src_table, dest_table, (p1, p2), pivot_rows, spec)
+        self._apply_relational_update(src_table, dest_table, (p1, p2), pivot_rows, binding)
 
     def _eliminate_1x1(
         self,
         src_table: str,
         dest_table: str,
         p1: NodeID,
-        spec: _SqlSemiringSpec,
+        binding: _SqlBinding,
     ) -> None:
         row = self._connection.execute(
             f"""
@@ -492,10 +269,11 @@ class SqliteSemiringReducer:
             """,
             (p1, p1),
         ).fetchone()
-        p00 = spec.zero if row[0] is None else float(row[0])
-        spec.check_scalar(p1, p00)
-        s00 = spec.star(p00)
-        self._apply_relational_update(src_table, dest_table, (p1,), [(p1, p1, s00)], spec)
+        sr = binding.semiring
+        p00 = sr.zero if row[0] is None else float(row[0])
+        sr.check_scalar(p1, p00)
+        s00 = sr.star(p00)
+        self._apply_relational_update(src_table, dest_table, (p1,), [(p1, p1, s00)], binding)
 
     def _apply_relational_update(
         self,
@@ -503,7 +281,7 @@ class SqliteSemiringReducer:
         dest_table: str,
         pivots: tuple[NodeID, ...],
         pivot_star: list[tuple[NodeID, NodeID, float]],
-        spec: _SqlSemiringSpec,
+        binding: _SqlBinding,
     ) -> None:
         self._connection.execute(f"DROP TABLE IF EXISTS temp.{dest_table}")
         self._connection.execute(
@@ -517,7 +295,8 @@ class SqliteSemiringReducer:
             """
         )
 
-        active_star = [(r, c, v) for (r, c, v) in pivot_star if v != spec.zero]
+        sr = binding.semiring
+        active_star = [(r, c, v) for (r, c, v) in pivot_star if v != sr.zero]
         placeholders = ",".join("?" for _ in pivots)
 
         if not active_star:
@@ -538,15 +317,14 @@ class SqliteSemiringReducer:
         star_cte_parts: list[str] = []
         star_params: list[object] = []
         for r, c, v in active_star:
-            # For Bottleneck where star(a) == +Inf (identity of MIN), encode NULL.
             val_param: float | None = None if (math.isinf(v) and v > 0) else v
             star_cte_parts.append("SELECT ? AS p_row, ? AS p_col, ? AS d_star")
             star_params.extend([r, c, val_param])
         star_cte = " UNION ALL ".join(star_cte_parts)
 
-        times_expr = self._sql_times_expr(spec.kind)
+        times_expr = self._sql_times_expr(binding.kind)
         having_clause = (
-            f"HAVING {spec.sql_agg}(delta) != 0.0" if spec.zero == 0.0 else ""
+            f"HAVING {binding.sql_agg}(delta) != 0.0" if sr.zero == 0.0 else ""
         )
 
         self._connection.execute(
@@ -574,7 +352,7 @@ class SqliteSemiringReducer:
                 WHERE inbound.row_idx NOT IN ({placeholders})
                   AND outbound.col_idx NOT IN ({placeholders})
             )
-            SELECT row_idx, col_idx, {spec.sql_agg}(delta) AS cell_value
+            SELECT row_idx, col_idx, {binding.sql_agg}(delta) AS cell_value
             FROM combined
             WHERE delta IS NOT NULL
             GROUP BY row_idx, col_idx
@@ -604,11 +382,11 @@ class SqliteSemiringReducer:
         self,
         table_name: str,
         capturing_states: tuple[NodeID, ...],
-        spec: _SqlSemiringSpec,
+        binding: _SqlBinding,
     ) -> FloatMatrix:
         size = len(capturing_states)
         idx_by_node = {node: idx for idx, node in enumerate(capturing_states)}
-        reduced: FloatMatrix = np.full((size, size), spec.zero, dtype=np.float64)
+        reduced: FloatMatrix = np.full((size, size), binding.semiring.zero, dtype=np.float64)
         rows = self._connection.execute(
             f"SELECT row_idx, col_idx, cell_value FROM temp.{table_name}"
         ).fetchall()
