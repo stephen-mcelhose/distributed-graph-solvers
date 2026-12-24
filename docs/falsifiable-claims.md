@@ -15,6 +15,8 @@ Every critique from the adversarial review is formulated below as an **executabl
 | `C-09` | `schur_microbenchmark.py` | Micro-batch sweep is synthetic (`w * 0.05`); SQLite lags LAPACK & leaks $O(N^3)$ tables | `CONFIRMED` |
 | `C-10` | `docs/paper.md` §3/§8 | `REAL` (`float32` in PostgreSQL) violates $10^{-15}$ verification accuracy | `CONFIRMED` |
 | `C-11` | `docs/paper.md` §5 | Telemetry stream → measurement matrix contract is undefined | `RESOLVED (Ridge + Markov)` |
+| `C-12` | `go/semiring/schur.go`, `src/dgs/solvers/` | Naive idempotent `Star2x2` double-counts cycles on non-idempotent semirings | `CONFIRMED (naive) / FIXED (T-04)` |
+| `C-13` | `go/reducer/guards.go`, `sql_semiring.py` | Unguarded Kleene-star diverges on negative/spectral-$\ge 1$ cycles; guarded SQLite↔Python parity | `VERIFIED (Python + SQLite + Go)` |
 
 ---
 
@@ -94,3 +96,11 @@ Every critique from the adversarial review is formulated below as an **executabl
 ### `C-11` — Telemetry Stream → Measurement Matrix Contract (Spec Needed)
 - **Critique Claim:** `telemetry_stream(timestamp, stream_id, node_id, metric_val)` has no defined mathematical mapping to `system_matrix(row_idx, col_idx, cell_value)`.
 - **Resolution Criterion:** Define and test a concrete measurement constructor (e.g., windowed empirical precision matrix $\Theta = \Sigma^{-1}$, span-trace transition counts → stochastic matrix $\mathbf{P}$, or weighted graph Laplacian $\mathbf{L}$) that turns raw telemetry events into a well-posed `system_matrix` suitable for state reduction onto Capturing States $X$.
+
+### `C-12` — Non-Idempotent `Star2x2` Cycle Double-Counting
+- **Critique Claim:** Computing the bottom-right entry of a 2×2 Kleene star as $s_{11} = (d_{11} \oplus d_{10} \otimes s_{00} \otimes d_{01})^*$ double-counts excursions through $d_{11}$ whenever $\oplus$ is non-idempotent (`SumProduct`, `LinearField`), diverging from exact $(\mathbf{I} - \mathbf{D})^{-1}$.
+- **Resolution (`T-04`):** Using $s_{11} = d_{11}^* \oplus (s_{10} \otimes d_{01} \otimes d_{11}^*)$ satisfies both left and right Kleene fixed points and matches $(\mathbf{I} - \mathbf{D})^{-1}$ within `1e-12` across Go (`go/semiring/schur.go`), Python (`src/dgs/solvers/semirings.py`), and SQLite (`src/dgs/solvers/sql_semiring.py`). Verified in `tests/claims/test_c12_c13_semirings.py`.
+
+### `C-13` — Semiring Divergence Guardrails & Cross-Engine Parity
+- **Critique Claim:** Unguarded Kleene-star elimination silently diverges on negative cycles in `TropicalMinPlus` and spectral-radius $\ge 1$ cycles in `SumProduct`.
+- **Resolution:** Pre-pivot hazard guards (`go/reducer/guards.go`, `src/dgs/solvers/semirings.py`, `src/dgs/solvers/sql_semiring.py`) reject negative/amplifying cycles before inversion, while valid cyclic graphs match across Python, SQLite, and Go within `1e-11`. Verified in `tests/claims/test_c12_c13_semirings.py`.
