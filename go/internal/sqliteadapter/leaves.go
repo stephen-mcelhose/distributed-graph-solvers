@@ -143,15 +143,11 @@ func readDatasetHeader(
 }
 
 func translateOperatorKind(operatorKind string) (graph.OperatorFamily, error) {
-	switch graph.OperatorFamily(operatorKind) {
-	case graph.OperatorFamilyEquilibrium,
-		graph.OperatorFamilyMarkovTransition,
-		graph.OperatorFamilyAcyclicPath,
-		graph.OperatorFamilyTropicalMinPlus:
-		return graph.OperatorFamily(operatorKind), nil
-	default:
-		return "", fmt.Errorf("unsupported SQL operator_kind %q", operatorKind)
+	family := graph.OperatorFamily(operatorKind)
+	if family.IsValid() {
+		return family, nil
 	}
+	return "", fmt.Errorf("unsupported SQL operator_kind %q", operatorKind)
 }
 
 func translateStorageMode(storageMode string) (graph.StorageMode, error) {
