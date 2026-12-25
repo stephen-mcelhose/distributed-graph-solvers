@@ -29,7 +29,6 @@ func buildSeededMultiSubdomainGraph[T comparable](
 	subdomains := make(map[graph.NodeID]graph.SubdomainID, subCount*nodesPerSub)
 	var edges []reducer.SemiringEdge[T]
 
-	// Direct boundary-to-boundary edges (sparse).
 	for i := range capCount {
 		j := (i + 1) % capCount
 		edges = append(edges, reducer.SemiringEdge[T]{
@@ -48,7 +47,6 @@ func buildSeededMultiSubdomainGraph[T comparable](
 			subdomains[nextID] = subID
 			nextID++
 		}
-		// Connect boundary <-> subdomain and sparse internal ring + chords.
 		for k, u := range subNodes {
 			if k < capCount {
 				edges = append(edges,
@@ -71,53 +69,60 @@ func buildSeededMultiSubdomainGraph[T comparable](
 	}
 }
 
+func drawTropicalBenchWeight(rng *rand.Rand) float64 { return 1.0 + rng.Float64()*20.0 }
+func drawBooleanBenchWeight(rng *rand.Rand) bool     { return rng.IntN(3) != 0 }
+func drawSumProductBenchWeight(rng *rand.Rand) float64 {
+	return 0.05 + rng.Float64()*0.15
+}
+
+func assertFloatMatrixParity(t *testing.T, want, got [][]float64, tol float64) {
+	t.Helper()
+	require.Len(t, got, len(want))
+	for r := range want {
+		require.Len(t, got[r], len(want[r]))
+		for c := range want[r] {
+			if math.IsInf(want[r][c], 1) {
+				require.True(t, math.IsInf(got[r][c], 1))
+			} else {
+				require.InDelta(t, want[r][c], got[r][c], tol)
+			}
+		}
+	}
+}
+
 func TestReduceSemiring_crossSubdomainIntegrationParity(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("TropicalMinPlus_104nodes_4subdomains", func(t *testing.T) {
-		g := buildSeededMultiSubdomainGraph(42, 8, 4, 24, func(rng *rand.Rand) float64 {
-			return 1.0 + rng.Float64()*20.0
-		})
-		seq, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.TropicalMinPlus{}, g, reducer.TropicalMinPlusGuard())
-		require.NoError(t, err)
-		par, err := reducer.ReduceSemiringAcrossSubdomains(ctx, semiring.TropicalMinPlus{}, g, reducer.TropicalMinPlusGuard())
-		require.NoError(t, err)
-		for r := range len(g.CapturingStates) {
-			for c := range len(g.CapturingStates) {
-				if math.IsInf(seq.Values[r][c], 1) {
-					require.True(t, math.IsInf(par.Values[r][c], 1))
-				} else {
-					require.InDelta(t, seq.Values[r][c], par.Values[r][c], 1e-9)
-				}
-			}
-		}
-	})
+	for _, nodesPerSub := range []int{24, 64} {
+		total := 8 + 4*nodesPerSub
 
-	t.Run("Boolean_104nodes_4subdomains", func(t *testing.T) {
-		g := buildSeededMultiSubdomainGraph(43, 8, 4, 24, func(rng *rand.Rand) bool {
-			return rng.IntN(3) != 0
+		t.Run(fmt.Sprintf("TropicalMinPlus_%dnodes_4subdomains", total), func(t *testing.T) {
+			g := buildSeededMultiSubdomainGraph(42, 8, 4, nodesPerSub, drawTropicalBenchWeight)
+			seq, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.TropicalMinPlus{}, g, reducer.TropicalMinPlusGuard())
+			require.NoError(t, err)
+			par, err := reducer.ReduceSemiringAcrossSubdomains(ctx, semiring.TropicalMinPlus{}, g, reducer.TropicalMinPlusGuard())
+			require.NoError(t, err)
+			assertFloatMatrixParity(t, seq.Values, par.Values, 1e-9)
 		})
-		seq, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.Boolean{}, g, reducer.SemiringGuard[bool]{})
-		require.NoError(t, err)
-		par, err := reducer.ReduceSemiringAcrossSubdomains(ctx, semiring.Boolean{}, g, reducer.SemiringGuard[bool]{})
-		require.NoError(t, err)
-		require.Equal(t, seq.Values, par.Values)
-	})
 
-	t.Run("SumProduct_104nodes_4subdomains", func(t *testing.T) {
-		g := buildSeededMultiSubdomainGraph(44, 8, 4, 24, func(rng *rand.Rand) float64 {
-			return 0.05 + rng.Float64()*0.15
+		t.Run(fmt.Sprintf("Boolean_%dnodes_4subdomains", total), func(t *testing.T) {
+			g := buildSeededMultiSubdomainGraph(43, 8, 4, nodesPerSub, drawBooleanBenchWeight)
+			seq, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.Boolean{}, g, reducer.SemiringGuard[bool]{})
+			require.NoError(t, err)
+			par, err := reducer.ReduceSemiringAcrossSubdomains(ctx, semiring.Boolean{}, g, reducer.SemiringGuard[bool]{})
+			require.NoError(t, err)
+			require.Equal(t, seq.Values, par.Values)
 		})
-		seq, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.SumProduct{}, g, reducer.SumProductGuard())
-		require.NoError(t, err)
-		par, err := reducer.ReduceSemiringAcrossSubdomains(ctx, semiring.SumProduct{}, g, reducer.SumProductGuard())
-		require.NoError(t, err)
-		for r := range len(g.CapturingStates) {
-			for c := range len(g.CapturingStates) {
-				require.InDelta(t, seq.Values[r][c], par.Values[r][c], 1e-9)
-			}
-		}
-	})
+
+		t.Run(fmt.Sprintf("SumProduct_%dnodes_4subdomains", total), func(t *testing.T) {
+			g := buildSeededMultiSubdomainGraph(44, 8, 4, nodesPerSub, drawSumProductBenchWeight)
+			seq, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.SumProduct{}, g, reducer.SumProductGuard())
+			require.NoError(t, err)
+			par, err := reducer.ReduceSemiringAcrossSubdomains(ctx, semiring.SumProduct{}, g, reducer.SumProductGuard())
+			require.NoError(t, err)
+			assertFloatMatrixParity(t, seq.Values, par.Values, 1e-9)
+		})
+	}
 
 	t.Run("MaxProduct_104nodes_4subdomains", func(t *testing.T) {
 		g := buildSeededMultiSubdomainGraph(45, 8, 4, 24, func(rng *rand.Rand) float64 {
@@ -127,118 +132,90 @@ func TestReduceSemiring_crossSubdomainIntegrationParity(t *testing.T) {
 		require.NoError(t, err)
 		par, err := reducer.ReduceSemiringAcrossSubdomains(ctx, semiring.MaxProduct{}, g, reducer.MaxProductGuard())
 		require.NoError(t, err)
-		for r := range len(g.CapturingStates) {
-			for c := range len(g.CapturingStates) {
-				require.InDelta(t, seq.Values[r][c], par.Values[r][c], 1e-12)
-			}
-		}
+		assertFloatMatrixParity(t, seq.Values, par.Values, 1e-12)
 	})
 }
 
 func BenchmarkReduceSemiring_TropicalMinPlus(b *testing.B) {
 	ctx := context.Background()
-	g := buildSeededMultiSubdomainGraph(42, 8, 4, 24, func(rng *rand.Rand) float64 {
-		return 1.0 + rng.Float64()*20.0
-	})
 	s := semiring.TropicalMinPlus{}
 	guard := reducer.TropicalMinPlusGuard()
 
-	b.Run("Sequential_104nodes", func(b *testing.B) {
-		for b.Loop() {
-			if _, err := reducer.ReduceSemiringToCapturingStates(ctx, s, g, guard); err != nil {
-				b.Fatal(err)
-			}
-		}
-	})
-	b.Run("Parallel4Subdomains_104nodes", func(b *testing.B) {
-		for b.Loop() {
-			if _, err := reducer.ReduceSemiringAcrossSubdomains(ctx, s, g, guard); err != nil {
-				b.Fatal(err)
-			}
-		}
-	})
+	for _, nodesPerSub := range []int{24, 64} {
+		total := 8 + 4*nodesPerSub
+		g := buildSeededMultiSubdomainGraph(42, 8, 4, nodesPerSub, drawTropicalBenchWeight)
 
-	gLarge := buildSeededMultiSubdomainGraph(44, 8, 4, 64, func(rng *rand.Rand) float64 {
-		return 0.05 + rng.Float64()*0.15
-	})
-	b.Run("Sequential_264nodes", func(b *testing.B) {
-		for b.Loop() {
-			if _, err := reducer.ReduceSemiringToCapturingStates(ctx, s, gLarge, guard); err != nil {
-				b.Fatal(err)
+		b.Run(fmt.Sprintf("Sequential_%dnodes", total), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := reducer.ReduceSemiringToCapturingStates(ctx, s, g, guard); err != nil {
+					b.Fatal(err)
+				}
 			}
-		}
-	})
-	b.Run("Parallel4Subdomains_264nodes", func(b *testing.B) {
-		for b.Loop() {
-			if _, err := reducer.ReduceSemiringAcrossSubdomains(ctx, s, gLarge, guard); err != nil {
-				b.Fatal(err)
+		})
+		b.Run(fmt.Sprintf("Parallel4Subdomains_%dnodes", total), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := reducer.ReduceSemiringAcrossSubdomains(ctx, s, g, guard); err != nil {
+					b.Fatal(err)
+				}
 			}
-		}
-	})
+		})
+	}
 }
 
 func BenchmarkReduceSemiring_Boolean(b *testing.B) {
 	ctx := context.Background()
-	g := buildSeededMultiSubdomainGraph(43, 8, 4, 24, func(rng *rand.Rand) bool {
-		return rng.IntN(3) != 0
-	})
 	s := semiring.Boolean{}
 	guard := reducer.SemiringGuard[bool]{}
 
-	b.Run("Sequential_104nodes", func(b *testing.B) {
-		for b.Loop() {
-			if _, err := reducer.ReduceSemiringToCapturingStates(ctx, s, g, guard); err != nil {
-				b.Fatal(err)
+	for _, nodesPerSub := range []int{24, 64} {
+		total := 8 + 4*nodesPerSub
+		g := buildSeededMultiSubdomainGraph(43, 8, 4, nodesPerSub, drawBooleanBenchWeight)
+
+		b.Run(fmt.Sprintf("Sequential_%dnodes", total), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := reducer.ReduceSemiringToCapturingStates(ctx, s, g, guard); err != nil {
+					b.Fatal(err)
+				}
 			}
-		}
-	})
-	b.Run("Parallel4Subdomains_104nodes", func(b *testing.B) {
-		for b.Loop() {
-			if _, err := reducer.ReduceSemiringAcrossSubdomains(ctx, s, g, guard); err != nil {
-				b.Fatal(err)
+		})
+		b.Run(fmt.Sprintf("Parallel4Subdomains_%dnodes", total), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := reducer.ReduceSemiringAcrossSubdomains(ctx, s, g, guard); err != nil {
+					b.Fatal(err)
+				}
 			}
-		}
-	})
+		})
+	}
 }
 
 func BenchmarkReduceSemiring_SumProduct(b *testing.B) {
 	ctx := context.Background()
-	g := buildSeededMultiSubdomainGraph(44, 8, 4, 24, func(rng *rand.Rand) float64 {
-		return 0.05 + rng.Float64()*0.15
-	})
 	s := semiring.SumProduct{}
 	guard := reducer.SumProductGuard()
 
-	b.Run("Sequential_104nodes", func(b *testing.B) {
-		for b.Loop() {
-			if _, err := reducer.ReduceSemiringToCapturingStates(ctx, s, g, guard); err != nil {
-				b.Fatal(err)
-			}
-		}
-	})
-	b.Run("Parallel4Subdomains_104nodes", func(b *testing.B) {
-		for b.Loop() {
-			if _, err := reducer.ReduceSemiringAcrossSubdomains(ctx, s, g, guard); err != nil {
-				b.Fatal(err)
-			}
-		}
-	})
+	for _, nodesPerSub := range []int{24, 64} {
+		total := 8 + 4*nodesPerSub
+		g := buildSeededMultiSubdomainGraph(44, 8, 4, nodesPerSub, drawSumProductBenchWeight)
 
-	gLarge := buildSeededMultiSubdomainGraph(44, 8, 4, 64, func(rng *rand.Rand) float64 {
-		return 0.05 + rng.Float64()*0.15
-	})
-	b.Run("Sequential_264nodes", func(b *testing.B) {
-		for b.Loop() {
-			if _, err := reducer.ReduceSemiringToCapturingStates(ctx, s, gLarge, guard); err != nil {
-				b.Fatal(err)
+		b.Run(fmt.Sprintf("Sequential_%dnodes", total), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := reducer.ReduceSemiringToCapturingStates(ctx, s, g, guard); err != nil {
+					b.Fatal(err)
+				}
 			}
-		}
-	})
-	b.Run("Parallel4Subdomains_264nodes", func(b *testing.B) {
-		for b.Loop() {
-			if _, err := reducer.ReduceSemiringAcrossSubdomains(ctx, s, gLarge, guard); err != nil {
-				b.Fatal(err)
+		})
+		b.Run(fmt.Sprintf("Parallel4Subdomains_%dnodes", total), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := reducer.ReduceSemiringAcrossSubdomains(ctx, s, g, guard); err != nil {
+					b.Fatal(err)
+				}
 			}
-		}
-	})
+		})
+	}
 }

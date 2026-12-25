@@ -1,6 +1,7 @@
 package sqliteadapter
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -60,10 +61,11 @@ func benchmarkDatasetReduction(
 	preloadedGraph, err := repo.LoadSystemGraph(ctx, summary.DatasetID)
 	require.NoError(b, err)
 
-	// Pre-flight check that reduction succeeds before timing.
+	// Pre-flight check that reduction succeeds and satisfies domain invariants before timing.
 	baseline, err := stateReducer.ReduceToCapturingStates(ctx, preloadedGraph)
 	require.NoError(b, err)
 	require.Len(b, baseline.Values, summary.CapturingCount)
+	assertBenchmarkOperatorSanity(b, preloadedGraph.OperatorFamily, baseline)
 
 	b.Run("DBReadAndReduce/"+summary.DatasetID, func(b *testing.B) {
 		b.ReportAllocs()
@@ -78,7 +80,6 @@ func benchmarkDatasetReduction(
 			}
 			benchmarkOperatorSink = operator
 		}
-		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/1e6, "ms/op")
 	})
 
 	b.Run("PureReduce/"+summary.DatasetID, func(b *testing.B) {
@@ -90,6 +91,19 @@ func benchmarkDatasetReduction(
 			}
 			benchmarkOperatorSink = operator
 		}
-		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/1e6, "ms/op")
 	})
+}
+
+func assertBenchmarkOperatorSanity(b *testing.B, family graph.OperatorFamily, op graph.BoundaryOperator) {
+	b.Helper()
+	for r, row := range op.Values {
+		rowSum := 0.0
+		for c, val := range row {
+			require.False(b, math.IsNaN(val), "NaN at (%d,%d)", r, c)
+			rowSum += val
+		}
+		if family == graph.OperatorFamilyMarkovTransition {
+			require.InDelta(b, 1.0, rowSum, 1e-9, "Markov row %d sum", r)
+		}
+	}
 }
