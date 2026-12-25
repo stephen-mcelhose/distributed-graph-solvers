@@ -85,7 +85,7 @@ Every critique from the adversarial review is formulated below as an **executabl
 ### `C-09` — Synthetic Micro-Batch Benchmark, Unmeasured LAPACK Baseline, and $O(N^3)$ Table Leak
 - **Critique Claim:**
   1. In `schur_microbenchmark.py`, `total_pipeline_latency_ms - solver_latency_ms == window_ms * 0.05` (synthetic formula, no telemetry ingestion).
-  2. On $N = 60$, SQLite multi-pass reduction is $> 100\times$ slower than `np.linalg.inv` on the same matrix.
+  2. On $N = 60$, SQLite multi-pass reduction is $> 100\times$ slower than pure LAPACK (`np.linalg.solve`) on the same matrix.
   3. After running `N = 60`, SQLite retains all intermediate `matrix_step_1 .. matrix_step_k` tables (~$O(N^3)$ total rows).
 - **Falsified If:** Micro-batch sweep measures real buffered ingestion, SQLite is within $10\times$ of LAPACK at $N = 60$, and intermediate tables are cleaned up ($O(N^2)$ peak rows).
 
