@@ -3,6 +3,7 @@
 Algebraic **state reduction** over operational graphs (microservice meshes, agentic workflows, electrical microgrids, Gaussian graphical models & Markov networks, and telemetry-monitored control front ends) using **block Schur complements**, relational SQL, and empirically validated telemetry-to-measurement pipelines.
 
 ## Key Documents
+- **[Practitioner Use-Case Guide & Semiring Catalog](go/semiring/README.md#2-practitioner-use-case-guide)** — Plain-English User Stories (*Measure* and *Evolve/Chain `Y | Z`*) with theory-bridge callouts mapping real operational goals to semirings, guards, frontends, and pipelines.
 - **[Core Paper](docs/paper.md)** — Mathematical foundation (Equilibrium/Precision vs. Markov/DAG operator families), sparse-safe SQL solver, modeling constraints, real benchmarks, and risks.
 - **[Adversarial Review](docs/adversarial-review.md)** — Initial adversarial critique of the paper and frozen `v5` prototype sketches.
 - **[Falsifiable Claims Matrix](docs/falsifiable-claims.md)** — Executable claim tests (`C-01`–`C-13`) verifying/falsifying every critique.
