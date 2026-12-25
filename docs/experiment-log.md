@@ -179,7 +179,7 @@ Persistent record of empirical findings, measured benchmarks, gate decisions, an
 | `markov_n60_m12` | 60 | 12 | 974 | `61.12 ± 0.86` | `0.4081` | `0.0553` | `0.648` | `0.047` | `0.171` | `6.73e-16` |
 
 - **Honest I/O vs. Compute Takeaways:**
-  - **Pure compute:** On dense $N \ge 40$, BLAS/LAPACK (`0.028–0.103 ms`) and SciPy Cholesky (`0.037–0.118 ms`) are **`1.8×–4.0×` faster** than Pure Go (`0.0505–0.4113 ms`). On small/sparse matrices ($N \le 100$ sparse, $N \le 20$ dense), Pure Go (`0.0016–0.0741 ms`) is faster than Python/LAPACK (`0.015–0.104 ms`) because Python/NumPy call overhead dominates tiny solves.
+  - **Pure compute:** On dense $N \ge 40$, BLAS/LAPACK (`0.028–0.103 ms`) is **`1.8×–4.0×` faster** and SciPy Cholesky (`0.037–0.118 ms`) is **`1.4×–3.5×` faster** than Pure Go (`0.0505–0.4113 ms`). On small/sparse SPD matrices ($N \le 100$ sparse SPD, $N \le 20$ dense/Markov), Pure Go (`0.0016–0.0741 ms`) is faster than Python/LAPACK (`0.015–0.104 ms`) because Python/NumPy dispatch overhead dominates tiny solves (except `markov_n60_m12`, where Pure Go `0.0553 ms` is `1.17×` slower than LAPACK `0.047 ms`).
   - **End-to-end DB+Reduce:** SQLite row scanning accounts for **`76%–97%` of Go's time** and **`65%–98.5%` of Python's time**. Go's `DBReadAndReduce` advantage at $N \ge 40$ is primarily faster typed row scanning than Python's `fetchall()` + `dict` loop, not faster linear algebra.
   - **Pure SQLite (with full cleanup + WAL commit):** Practical for small sparse subdomains ($N \le 60 \implies 0.97\text{–}17.48\text{ ms}$), lagging `Py DB+LAP` by `15.2×–193.2×`.
 
@@ -217,7 +217,7 @@ Eliminated nested `errgroup` oversubscription (`4×4 = 16` workers on 8 cores), 
 | `SumProduct` | **2-Level Hierarchical** | `0.841` | `0.825` | `0.830` | `906,232` | `673` | **`5.38×` / `5.55×`**, `-88.9%` B/op (`17.3×` allocs) |
 | `Boolean` | Monolithic 1,000-node | `3.071` | `3.054` | `3.045` | `1,102,824` | `39` | baseline |
 | `Boolean` | Flat 1-Level (4 regions) | `1.133` | `0.716` | `0.729` | `448,736` | `154` | `2.71×` / `4.27×`, `-59.3%` B/op |
-| `Boolean` | **2-Level Hierarchical** | `0.653` | `0.661` | `0.663` | `308,504` | `683` | **`4.71×` / `4.62×`**, `-72.0%` B/op (`17.5×` allocs) |
+| `Boolean` | **2-Level Hierarchical** | `0.652` | `0.661` | `0.663` | `308,504` | `683` | **`4.71×` / `4.62×`**, `-72.0%` B/op (`17.5×` allocs) |
 
 - **Honest Operating-Regime Verdict:**
   - **Decomposition + L1 cache fit (`-cpu=1`) drives most of the hierarchical gain** (`4.71×–6.76×` speedup and `-72.0%` to `-88.9%` cumulative `B/op`, at the cost of `17.3×–17.5×` more small allocations/op).
