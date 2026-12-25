@@ -40,6 +40,7 @@ Persistent record of empirical findings, measured benchmarks, gate decisions, an
 ---
 
 ## Layer 4 — Honest SQL vs. LAPACK Benchmarks & Precision (`feat/layer-2-operators` @ `a19883c`)
+> *Historical development log — superseded by the single-session Apple M2 publication run under [Issue #40](#issue-40--single-session-hardened-benchmarks-apple-m2-darwinarm64-8-cores) below (`repeats=30`, `-count=10`, split `-cpu=1/4/8`).*
 - **Built:** `benchmarks/seed_db.py`, `benchmarks/run_bench.py`, `tests/claims/test_c09_c10.py` (`27 passed`).
 - **Claims Confirmed:**
   - **`C-09` (`CONFIRMED`):** Frozen `schur_microbenchmark.py` adds hardcoded `window_ms * 0.05` (no real I/O). File-backed SQLite (WAL) lags DB-Read+LAPACK by **9.1×–151.1×**.
@@ -71,6 +72,7 @@ Persistent record of empirical findings, measured benchmarks, gate decisions, an
 ---
 
 ## Layer 4c — Flat In-Place `[]float64` Working Matrix (`exp/flat-slice-reducer`, Issue #7)
+> *Historical development log (Apple M1 Pro, Go 1.27) — superseded by the single-session Apple M2 publication run under [Issue #40](#issue-40--single-session-hardened-benchmarks-apple-m2-darwinarm64-8-cores) below.*
 - **Hypothesis:** Replacing nested `map[NodeID]map[NodeID]float64` + per-pass deep copies inside `eliminateInternalNodes` with a single contiguous row-major `flatWorkingMatrix` (`[CapturingStates..., InternalNodes...]`, eliminated in-place from the tail) cuts allocations from $O(N^2)$ to $O(1)$ and beats Python `DB+LAPACK` across all 12 datasets in pure Go (zero CGO, zero BLAS).
 - **Measured on identical `data/dgs.db` (SQLite WAL, Seed `42`, Apple M1 Pro, Go 1.27, `-benchtime=300ms`):**
 
@@ -97,6 +99,7 @@ Persistent record of empirical findings, measured benchmarks, gate decisions, an
 ---
 
 ## Layer 4b — Go `sqliteadapter` & 3-Way Benchmarks (SQLite vs. Pure Go vs. Python/LAPACK)
+> *Historical development log (Apple M1 Pro, Go 1.27) — superseded by the single-session Apple M2 publication run under [Issue #40](#issue-40--single-session-hardened-benchmarks-apple-m2-darwinarm64-8-cores) below.*
 - **Built:** `go/internal/sqliteadapter` (`modernc.org/sqlite` pure-Go driver, zero CGO) + `BenchmarkReduceSeededDatasets` (`make go-bench`).
 - **Measured on identical `data/dgs.db` (SQLite WAL, Seed `42`, Apple M1 Pro, Go 1.27, `-benchtime=500ms`):**
 
@@ -154,71 +157,72 @@ Persistent record of empirical findings, measured benchmarks, gate decisions, an
 
 ## Issue #40 — Single-Session Hardened Benchmarks (Apple M2, `darwin/arm64`, 8 Cores)
 
-> **Benchmarking Philosophy:** These tables characterize different implementations across their operating regimes — not to claim one engine "beats" another universally, but to show honest I/O vs. compute splits, single-core (`-cpu=1`) vs. multi-core (`-cpu=4,8`) scaling, cumulative `B/op` (not peak live heap), and regressions alongside wins.
+> **Benchmarking Philosophy:** These tables characterize different implementations across their operating regimes — not to claim one engine "beats" another universally, but to show honest I/O vs. compute splits, single-core (`-cpu=1`) vs. multi-core (`-cpu=4,8`) scaling, cumulative `B/op` (not peak live heap), Mann-Whitney U `p`-values, and regressions alongside wins.
 
-- **Single-Session Environment Metadata:**
-  - **Host:** Apple M2 (`darwin/arm64`, 8 cores), git SHA `6bf28c0`, single-threaded BLAS (`OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1`).
-  - **Python/SQLite:** Python `3.12.0`, NumPy `1.26.4`, SciPy `1.12.0`, SQLite `3.42.0` (`journal_mode=wal`, `synchronous=2`, `cache_size=-2000`, `temp_store=0`), `repeats=10`, `warmup=3`, external wall-clock timing wrapping `DROP TABLE` + `commit()`, sub-ms batching (`>= 5 ms`), zero mid-loop `reduction_runs` writes.
-  - **Go:** `go1.26.5`, `-count=5 -benchmem`, `b.ReportAllocs()`, `for b.Loop()` (DCE-safe), strictly sequential execution (zero CPU contention between Python and Go sweeps).
+- **Single-Session Environment Metadata & Raw Archive:**
+  - **Raw Archive (tracked in git):** `benchmarks/results/m2-7119e2a/` (`python_sqlite.json`, `go_sqlite.txt`, `go_reducer_cpu1.txt`, `go_reducer_cpu4.txt`, `go_reducer_cpu8.txt`, `benchstat_summary.txt`).
+  - **Host & Provenance:** Apple M2 (`darwin/arm64`, 8 cores), clean git SHA `7119e2a` (`git_dirty=false`), BLAS backend `openblas64 0.3.23.dev`, all 6 BLAS thread vars pinned to `1` (`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`, `MKL_NUM_THREADS`, `BLIS_NUM_THREADS`, `NUMEXPR_NUM_THREADS`).
+  - **Python/SQLite:** Python `3.12.0`, NumPy `1.26.4`, SciPy `1.12.0`, SQLite `3.42.0` (enforced `PRAGMA journal_mode=wal`, `synchronous=2`, `cache_size=-2000`, `temp_store=0`, `foreign_keys=1`), `repeats=30`, `warmup=3`, once-per-engine calibrated fixed batching (`min_sample_ms=200.0`), external wall-clock timing wrapping `DROP TABLE` + `commit()`, `--no-record` (zero mid-loop DB writes), enforced finite parity (`<= 1e-9`) on SQLite and SciPy.
+  - **Go:** `go1.26.5`, `-count=10 -benchmem`, `b.ReportAllocs()`, `for b.Loop()` (DCE-safe), split into separate `-cpu=1`, `-cpu=4`, and `-cpu=8` `go test` processes (eliminating Go 1.26's multi-`-cpu` `GOMAXPROCS` bleed), pre-flight independent dense Gauss-Jordan Schur parity (`<= 1e-9`) on all 12 SQLite datasets, strictly sequential execution.
 
 ### 1. SQLite vs. Pure Go (`workingMatrix`) vs. Python/LAPACK/SciPy (Same Host, Same Session)
 
-| Dataset | N | M | nnz | SQLite med ± IQR (ms) | Go DB+Red med (ms) | Go Pure med (ms) | Py DB+LAP med (ms) | Py Pure LAP (ms) | Py SciPy (ms) | `max_err` |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `dense_spd_n10_m2` | 10 | 2 | 100 | `1.17 ± 0.13` | `0.0818` | `0.0030` | `0.077` | `0.015` | `0.021` | `4.44e-15` |
-| `dense_spd_n20_m4` | 20 | 4 | 400 | `4.04 ± 0.05` | `0.1841` | `0.0126` | `0.264` | `0.018` | `0.025` | `1.78e-14` |
-| `dense_spd_n40_m8` | 40 | 8 | 1,600 | `23.84 ± 0.33` | `0.5824` | `0.0505` | `0.977` | `0.028` | `0.037` | `3.20e-14` |
-| `dense_spd_n60_m12` | 60 | 12 | 3,600 | `79.52 ± 0.73` | `1.2147` | `0.1309` | `2.297` | `0.044` | `0.054` | `4.97e-14` |
-| `dense_spd_n100_m12` | 100 | 12 | 10,000 | `358.98 ± 1.78` | `3.3000` | `0.4113` | `6.680` | `0.103` | `0.118` | `1.49e-13` |
-| `sparse_spd_n10_m2` | 10 | 2 | 40 | `0.97 ± 0.04` | `0.0581` | `0.0016` | `0.043` | `0.015` | `0.072` | `0.00e+00` |
-| `sparse_spd_n20_m4` | 20 | 4 | 102 | `1.95 ± 0.12` | `0.0857` | `0.0048` | `0.083` | `0.019` | `0.080` | `4.44e-16` |
-| `sparse_spd_n40_m8` | 40 | 8 | 200 | `6.70 ± 0.25` | `0.1285` | `0.0121` | `0.152` | `0.029` | `0.108` | `8.88e-16` |
-| `sparse_spd_n60_m12` | 60 | 12 | 348 | `17.48 ± 0.21` | `0.1914` | `0.0265` | `0.254` | `0.044` | `0.155` | `4.44e-16` |
-| `sparse_spd_n100_m12` | 100 | 12 | 558 | `85.35 ± 1.24` | `0.3059` | `0.0741` | `0.442` | `0.104` | `0.299` | `8.88e-16` |
-| `markov_n20_m4` | 20 | 4 | 136 | `2.93 ± 0.12` | `0.1001` | `0.0060` | `0.107` | `0.020` | `0.082` | `3.33e-16` |
-| `markov_n60_m12` | 60 | 12 | 974 | `61.12 ± 0.86` | `0.4081` | `0.0553` | `0.648` | `0.047` | `0.171` | `6.73e-16` |
+| Dataset | N | M | nnz | SQLite med ± IQR (p95) ms | Py DB+LAP med ± IQR ms | Py Pure LAP med ± IQR ms | Py Pure SciPy med ± IQR ms | Go DBRead med ms | Go DB+Red med ± IQR ms (B/op; allocs) | Go Pure med ± IQR ms (B/op; allocs) | SQL/PyDB | SQL/GoDB | `max_err` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `dense_spd_n10_m2` | 10 | 2 | 100 | 1.07 ± 0.01 (1.08) | 0.079 ± 0.002 | 0.015 ± 0.000 | 0.009 ± 0.000 | 0.076 | 0.081 ± 0.000 (14,424; 407) | 0.0030 ± 0.0000 (1,464; 10) | 13.6× | 13.3× | `4.44e-15` |
+| `dense_spd_n20_m4` | 20 | 4 | 400 | 4.04 ± 0.04 (4.09) | 0.267 ± 0.003 | 0.019 ± 0.000 | 0.011 ± 0.000 | 0.163 | 0.183 ± 0.000 (46,252; 1,318) | 0.0125 ± 0.0001 (5,296; 17) | 15.2× | 22.1× | `1.78e-14` |
+| `dense_spd_n40_m8` | 40 | 8 | 1600 | 24.48 ± 0.25 (24.68) | 1.008 ± 0.012 | 0.029 ± 0.000 | 0.018 ± 0.000 | 0.502 | 0.567 ± 0.002 (200,027; 4,931) | 0.0505 ± 0.0003 (18,224; 23) | 24.3× | 43.1× | `3.20e-14` |
+| `dense_spd_n60_m12` | 60 | 12 | 3600 | 81.36 ± 0.95 (82.14) | 2.366 ± 0.018 | 0.045 ± 0.000 | 0.028 ± 0.000 | 1.067 | 1.214 ± 0.006 (457,976; 10,945) | 0.1299 ± 0.0009 (39,960; 30) | 34.4× | 67.0× | `4.97e-14` |
+| `dense_spd_n100_m12` | 100 | 12 | 10000 | 364.63 ± 6.38 (379.88) | 6.694 ± 0.064 | 0.104 ± 0.004 | 0.063 ± 0.001 | 2.902 | 3.334 ± 0.028 (1,526,038; 30,151) | 0.4107 ± 0.0026 (92,184; 32) | 54.5× | 109.4× | `1.49e-13` |
+| `sparse_spd_n10_m2` | 10 | 2 | 40 | 0.84 ± 0.01 (0.87) | 0.044 ± 0.000 | 0.015 ± 0.000 | 0.019 ± 0.000 | 0.055 | 0.057 ± 0.000 (9,402; 226) | 0.0016 ± 0.0001 (1,464; 10) | 19.3× | 14.7× | `0.00e+00` |
+| `sparse_spd_n20_m4` | 20 | 4 | 102 | 1.78 ± 0.03 (1.80) | 0.085 ± 0.001 | 0.019 ± 0.000 | 0.022 ± 0.000 | 0.078 | 0.085 ± 0.002 (18,357; 422) | 0.0048 ± 0.0000 (5,296; 17) | 21.0× | 20.9× | `4.44e-16` |
+| `sparse_spd_n40_m8` | 40 | 8 | 200 | 6.53 ± 0.07 (6.60) | 0.155 ± 0.002 | 0.029 ± 0.000 | 0.037 ± 0.001 | 0.108 | 0.127 ± 0.000 (40,554; 727) | 0.0120 ± 0.0001 (18,224; 23) | 42.2× | 51.4× | `8.88e-16` |
+| `sparse_spd_n60_m12` | 60 | 12 | 348 | 17.63 ± 0.16 (17.78) | 0.262 ± 0.003 | 0.045 ± 0.001 | 0.059 ± 0.002 | 0.152 | 0.190 ± 0.002 (79,491; 1,184) | 0.0267 ± 0.0003 (39,960; 30) | 67.4× | 92.7× | `4.44e-16` |
+| `sparse_spd_n100_m12` | 100 | 12 | 558 | 86.49 ± 1.30 (100.82) | 0.452 ± 0.005 | 0.102 ± 0.003 | 0.140 ± 0.006 | 0.212 | 0.303 ± 0.001 (158,909; 1,817) | 0.0749 ± 0.0010 (92,184; 32) | 191.1× | 285.2× | `8.88e-16` |
+| `markov_n20_m4` | 20 | 4 | 136 | 2.76 ± 0.06 (2.97) | 0.108 ± 0.001 | 0.020 ± 0.000 | 0.022 ± 0.000 | 0.089 | 0.098 ± 0.000 (25,737; 530) | 0.0059 ± 0.0000 (5,520; 22) | 25.6× | 28.1× | `3.33e-16` |
+| `markov_n60_m12` | 60 | 12 | 974 | 61.44 ± 0.96 (64.39) | 0.655 ± 0.007 | 0.048 ± 0.000 | 0.064 ± 0.003 | 0.330 | 0.400 ± 0.003 (154,174; 3,077) | 0.0549 ± 0.0003 (41,400; 43) | 93.8× | 153.5× | `6.73e-16` |
 
 - **Honest I/O vs. Compute Takeaways:**
-  - **Pure compute:** On dense $N \ge 40$, BLAS/LAPACK (`0.028–0.103 ms`) is **`1.8×–4.0×` faster** and SciPy Cholesky (`0.037–0.118 ms`) is **`1.4×–3.5×` faster** than Pure Go (`0.0505–0.4113 ms`). On small/sparse SPD matrices ($N \le 100$ sparse SPD, $N \le 20$ dense/Markov), Pure Go (`0.0016–0.0741 ms`) is faster than Python/LAPACK (`0.015–0.104 ms`) because Python/NumPy dispatch overhead dominates tiny solves (except `markov_n60_m12`, where Pure Go `0.0553 ms` is `1.17×` slower than LAPACK `0.047 ms`).
-  - **End-to-end DB+Reduce:** SQLite row scanning accounts for **`76%–97%` of Go's time** and **`65%–98.5%` of Python's time**. Go's `DBReadAndReduce` advantage at $N \ge 40$ is primarily faster typed row scanning than Python's `fetchall()` + `dict` loop, not faster linear algebra.
-  - **Pure SQLite (with full cleanup + WAL commit):** Practical for small sparse subdomains ($N \le 60 \implies 0.97\text{–}17.48\text{ ms}$), lagging `Py DB+LAP` by `15.2×–193.2×`.
+  - **Pure compute:** On dense $N \ge 40$, BLAS/LAPACK DGESV (`0.029–0.104 ms`) is **`1.72×–3.94×` faster** and SciPy dense Cholesky (`assume_a="pos"`, pre-extracted blocks, `0.018–0.063 ms`) is **`2.81×–6.53×` faster** than Pure Go (`0.0505–0.4107 ms`). On sparse datasets, `Py Pure SciPy` uses pre-built CSC SuperLU (`spsolve`, not Cholesky), which trails dense LAPACK at $N \le 100$ (`0.019–0.140 ms`) because symbolic LU overhead exceeds tiny dense BLAS. On small/sparse SPD matrices ($N \le 100$ sparse SPD, $N \le 20$ dense/Markov), Pure Go (`0.0016–0.0749 ms`) beats Python/LAPACK (`0.015–0.102 ms`) by avoiding Python/NumPy dispatch overhead (except `markov_n60_m12`, where Pure Go `0.0549 ms` is `1.15×` slower than LAPACK `0.0476 ms`).
+  - **End-to-end DB+Reduce:** Direct `Go DBRead` measurement confirms SQLite row scanning accounts for **`70.0%–96.1%` of Go's `DBReadAndReduce` time** (and **`65.0%–98.4%` of Python's `DB+LAP`**). Go's `DBReadAndReduce` advantage at $N \ge 40$ is primarily faster typed row scanning than Python's `fetchall()` + `dict` loop, not faster linear algebra.
+  - **Pure SQLite (with full cleanup + WAL commit):** Practical for small sparse subdomains ($N \le 60 \implies 0.84\text{–}17.63\text{ ms}$), lagging `Py DB+LAP` by `13.6×–191.1×` (`34.4×–191.1×` at $N \ge 60$) and `Go DB+Red` by `13.3×–285.2×` (`67.0×–285.2×` at $N \ge 60$).
 
-### 2. Generic Semiring Scatter-Gather Deconfounded (`go/reducer/semiring_bench_test.go`, `-count=5 -cpu=1,4,8`)
+### 2. Generic Semiring Scatter-Gather Deconfounded (`go/reducer/semiring_bench_test.go`, `-count=10`, split `-cpu=1`, `-cpu=4`, `-cpu=8`)
 
-Total work scales as $K \cdot O((N/K)^3) = O(N^3 / K^2)$ vs. $O(N^3)$ monolithic (per-worker critical-path span is $O((N/K)^3)$).
+Total work scales as $K \cdot O((N/K)^3) = O(N^3 / K^2)$ vs. $O(N^3)$ monolithic (per-worker critical-path span is $O((N/K)^3)$). `p`-values are two-sided Mann-Whitney U (`-cpu=1` vs. `-cpu=8`, `n = 10` per series).
 
-| Semiring | Nodes | Mode | `-cpu=1` med (ms) | `-cpu=4` med (ms) | `-cpu=8` med (ms) | Cumulative `B/op` | `allocs/op` | `-cpu=1` / `-cpu=4` Speedup & `B/op` Delta |
-| :--- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `TropicalMinPlus` | 104 | Sequential | `0.0979` | `0.0963` | `0.0968` | `99,408` | `26` | baseline |
-| `TropicalMinPlus` | 104 | Parallel (4 sub) | `0.0861` | `0.0959` | `0.0969` | `53,968` | `129` | `1.14×` / `1.00×`, `-45.7%` B/op (`+5.0×` allocs) |
-| `TropicalMinPlus` | 264 | Sequential | `0.4830` | `0.4655` | `0.4641` | `598,800` | `30` | baseline |
-| `TropicalMinPlus` | 264 | Parallel (4 sub) | `0.2640` | `0.2089` | `0.2243` | `248,336` | `137` | **`1.83×` / `2.23×`**, `-58.5%` B/op (`+4.6×` allocs) |
-| `Boolean` | 104 | Sequential | `0.0501` | `0.0503` | `0.0498` | `19,728` | `26` | baseline |
-| `Boolean` | 104 | Parallel (4 sub) | `0.0589` | `0.0653` | `0.0653` | `23,088` | `131` | **`0.85×` / `0.77×`**, **`+17.0%` B/op regression** |
-| `Boolean` | 264 | Sequential | `0.2338` | `0.2327` | `0.2332` | `106,832` | `30` | baseline |
-| `Boolean` | 264 | Parallel (4 sub) | `0.1569` | `0.1510` | `0.1524` | `71,024` | `139` | **`1.49×` / `1.54×`**, `-33.5%` B/op (`+4.6×` allocs) |
-| `SumProduct` | 104 | Sequential | `0.0692` | `0.0684` | `0.0691` | `99,408` | `26` | baseline |
-| `SumProduct` | 104 | Parallel (4 sub) | `0.0766` | `0.0851` | `0.0862` | `53,968` | `129` | `0.90×` / `0.80×`, `-45.7%` B/op (`+5.0×` allocs) |
-| `SumProduct` | 264 | Sequential | `0.3301` | `0.3196` | `0.3325` | `598,800` | `30` | baseline |
-| `SumProduct` | 264 | Parallel (4 sub) | `0.2080` | `0.1898` | `0.2001` | `248,336` | `137` | **`1.59×` / `1.68×`**, `-58.5%` B/op (`+4.6×` allocs) |
+| Semiring | Variant | `-cpu=1` med ± IQR ms | `-cpu=4` med ± IQR ms | `-cpu=8` med ± IQR ms | `p` (1 vs 8) | Cumulative `B/op` (`-cpu=1`) | `allocs/op` (`-cpu=1`) | vs Sequential (`-cpu=1` / `-cpu=4` / `B/op` / `allocs`) |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| `TropicalMinPlus` | Sequential (`104`) | 0.0983 ± 0.0012 | 0.0952 ± 0.0006 | 0.0960 ± 0.0008 | `0.0002` | 99,408 | 26 | baseline |
+| `TropicalMinPlus` | Parallel (4 sub) (`104`) | 0.0845 ± 0.0007 | 0.0938 ± 0.0003 | 0.0949 ± 0.0003 | `0.0002` | 53,968 | 129 | 1.16× / 1.02× / -45.7% B/op / 5.0× allocs |
+| `TropicalMinPlus` | Sequential (`264`) | 0.4635 ± 0.0037 | 0.4585 ± 0.0029 | 0.4711 ± 0.0039 | `0.0002` | 598,800 | 30 | baseline |
+| `TropicalMinPlus` | Parallel (4 sub) (`264`) | 0.2480 ± 0.0023 | 0.2038 ± 0.0022 | 0.2128 ± 0.0014 | `0.0002` | 248,336 | 137 | 1.87× / 2.25× / -58.5% B/op / 4.6× allocs |
+| `Boolean` | Sequential (`104`) | 0.0515 ± 0.0018 | 0.0486 ± 0.0002 | 0.0486 ± 0.0004 | `0.0006` | 19,728 | 26 | baseline |
+| `Boolean` | Parallel (4 sub) (`104`) | 0.0583 ± 0.0003 | 0.0651 ± 0.0006 | 0.0654 ± 0.0004 | `0.0002` | 23,088 | 131 | **0.88× / 0.75× / +17.0% B/op regression** / 5.0× allocs |
+| `Boolean` | Sequential (`264`) | 0.2360 ± 0.0017 | 0.2327 ± 0.0033 | 0.2325 ± 0.0016 | `0.0257` | 106,832 | 30 | baseline |
+| `Boolean` | Parallel (4 sub) (`264`) | 0.1564 ± 0.0016 | 0.1507 ± 0.0008 | 0.1521 ± 0.0005 | `0.0002` | 71,024 | 139 | 1.51× / 1.54× / -33.5% B/op / 4.6× allocs |
+| `SumProduct` | Sequential (`104`) | 0.0689 ± 0.0007 | 0.0669 ± 0.0008 | 0.0687 ± 0.0014 | `0.7337` | 99,408 | 26 | baseline |
+| `SumProduct` | Parallel (4 sub) (`104`) | 0.0741 ± 0.0009 | 0.0837 ± 0.0007 | 0.0856 ± 0.0005 | `0.0002` | 53,968 | 129 | **0.93× / 0.80×** / -45.7% B/op / 5.0× allocs |
+| `SumProduct` | Sequential (`264`) | 0.3279 ± 0.0083 | 0.3193 ± 0.0028 | 0.3305 ± 0.0026 | `0.0757` | 598,800 | 30 | baseline |
+| `SumProduct` | Parallel (4 sub) (`264`) | 0.2049 ± 0.0009 | 0.1897 ± 0.0005 | 0.1976 ± 0.0008 | `0.0002` | 248,336 | 137 | 1.60× / 1.68× / -58.5% B/op / 4.6× allocs |
 
-### 3. 1,000-Node 2-Level Hierarchical vs. Flat 1-Level vs. Monolithic vs. $M$-Source Dijkstra (`go/reducer/hierarchical_test.go`, `-count=5 -cpu=1,4,8`)
+### 3. 1,000-Node 2-Level Hierarchical vs. Flat 1-Level vs. Monolithic vs. $M$-Source Dijkstra (`go/reducer/hierarchical_test.go`, `-count=10`, split `-cpu=1`, `-cpu=4`, `-cpu=8`)
 
 Eliminated nested `errgroup` oversubscription (`4×4 = 16` workers on 8 cores), added `Flat1Level4Regions` and exact $M$-source absorbing-boundary `MSourceDijkstra` baselines, and included `0.0` zero-cost edges.
 
-| Semiring | Mode | `-cpu=1` med (ms) | `-cpu=4` med (ms) | `-cpu=8` med (ms) | Cumulative `B/op` | `allocs/op` | vs. Monolithic (`-cpu=1` / `-cpu=4`) |
-| :--- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `TropicalMinPlus` | Monolithic 1,000-node | `6.872` | `6.691` | `6.520` | `8,132,008` | `39` | baseline |
-| `TropicalMinPlus` | Flat 1-Level (4 regions) | `2.098` | `1.104` | `1.097` | `2,285,952` | `152` | `3.28×` / `6.06×`, `-71.9%` B/op |
-| `TropicalMinPlus` | **2-Level Hierarchical** | `1.016` | `0.861` | `0.892` | `906,232` | `673` | **`6.76×` / `7.77×`**, `-88.9%` B/op (`17.3×` allocs) |
-| `TropicalMinPlus` | **$M$-Source Dijkstra** | `0.332` | **`0.305`** | **`0.305`** | `272,312` | `7,459` | **`20.7×` / `21.9×`** (`2.8×` faster than 2-Level) |
-| `SumProduct` | Monolithic 1,000-node | `4.526` | `4.577` | `4.204` | `8,132,008` | `39` | baseline |
-| `SumProduct` | Flat 1-Level (4 regions) | `1.534` | `0.947` | `0.935` | `2,285,952` | `152` | `2.95×` / `4.83×`, `-71.9%` B/op |
-| `SumProduct` | **2-Level Hierarchical** | `0.841` | `0.825` | `0.830` | `906,232` | `673` | **`5.38×` / `5.55×`**, `-88.9%` B/op (`17.3×` allocs) |
-| `Boolean` | Monolithic 1,000-node | `3.071` | `3.054` | `3.045` | `1,102,824` | `39` | baseline |
-| `Boolean` | Flat 1-Level (4 regions) | `1.133` | `0.716` | `0.729` | `448,736` | `154` | `2.71×` / `4.27×`, `-59.3%` B/op |
-| `Boolean` | **2-Level Hierarchical** | `0.652` | `0.661` | `0.663` | `308,504` | `683` | **`4.71×` / `4.62×`**, `-72.0%` B/op (`17.5×` allocs) |
+| Semiring | Variant | `-cpu=1` med ± IQR ms | `-cpu=4` med ± IQR ms | `-cpu=8` med ± IQR ms | `p` (1 vs 8) | Cumulative `B/op` (`-cpu=1`) | `allocs/op` (`-cpu=1`) | vs Monolithic (`-cpu=1` / `-cpu=8` / `B/op` / `allocs`) |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| `TropicalMinPlus` | `Monolithic` | 6.954 ± 0.350 | 6.860 ± 0.361 | 6.585 ± 0.282 | `0.0058` | 8,132,008 | 39 | baseline |
+| `TropicalMinPlus` | `Flat1Level4Regions` | 2.097 ± 0.032 | 1.086 ± 0.023 | 1.093 ± 0.009 | `0.0002` | 2,285,952 | 152 | 3.32× / 6.02× / -71.9% B/op / 3.9× allocs |
+| `TropicalMinPlus` | `Hierarchical2Level` | 1.013 ± 0.015 | 0.857 ± 0.005 | 0.885 ± 0.005 | `0.0002` | 906,232 | 673 | 6.87× / 7.44× / -88.9% B/op / 17.3× allocs |
+| `TropicalMinPlus` | `MSourceDijkstra` | 0.330 ± 0.003 | 0.307 ± 0.010 | 0.302 ± 0.002 | `0.0002` | 272,312 | 7,459 | 21.09× / 21.80× / -96.7% B/op / 191.3× allocs |
+| `SumProduct` | `Monolithic` | 4.447 ± 0.205 | 4.624 ± 0.130 | 4.351 ± 0.111 | `0.1041` | 8,132,008 | 39 | baseline |
+| `SumProduct` | `Flat1Level4Regions` | 1.533 ± 0.044 | 0.927 ± 0.009 | 0.935 ± 0.009 | `0.0002` | 2,285,952 | 152 | 2.90× / 4.65× / -71.9% B/op / 3.9× allocs |
+| `SumProduct` | `Hierarchical2Level` | 0.845 ± 0.011 | 0.806 ± 0.003 | 0.818 ± 0.007 | `0.0002` | 906,232 | 673 | 5.26× / 5.32× / -88.9% B/op / 17.3× allocs |
+| `Boolean` | `Monolithic` | 3.073 ± 0.033 | 3.020 ± 0.015 | 3.019 ± 0.022 | `0.0002` | 1,102,824 | 39 | baseline |
+| `Boolean` | `Flat1Level4Regions` | 1.141 ± 0.012 | 0.711 ± 0.010 | 0.716 ± 0.005 | `0.0002` | 448,736 | 154 | 2.69× / 4.22× / -59.3% B/op / 3.9× allocs |
+| `Boolean` | `Hierarchical2Level` | 0.651 ± 0.006 | 0.654 ± 0.003 | 0.659 ± 0.004 | `0.0022` | 308,504 | 683 | 4.72× / 4.58× / -72.0% B/op / 17.5× allocs |
 
 - **Honest Operating-Regime Verdict:**
-  - **Decomposition + L1 cache fit (`-cpu=1`) drives most of the hierarchical gain** (`4.71×–6.76×` speedup and `-72.0%` to `-88.9%` cumulative `B/op`, at the cost of `17.3×–17.5×` more small allocations/op).
-  - **For static single-machine shortest paths (`TropicalMinPlus`), $M$-source Dijkstra (`0.305 ms`) is `2.8×` faster** than 2-Level Hierarchical (`0.861 ms`). Hierarchical semiring reduction earns its keep when you need **non-Dijkstra semirings** (cyclic `SumProduct`, `LinearField`, `Kron`, `Boolean`, `Regexp`, `Provenance`) or **decoupled subsystem summarization** where leaf networks only publish compact `8×8` boundary operators without exposing internal topologies.
+  - **Decomposition + L1 cache fit (`-cpu=1`) drives most of the hierarchical gain** (`4.72×–6.87×` speedup and `-72.0%` to `-88.9%` cumulative `B/op`, at the cost of `17.3×–17.5×` as many small allocations/op).
+  - **For static single-machine shortest paths (`TropicalMinPlus`), $M$-source Dijkstra (`0.302 ms` at `-cpu=8`, `0.330 ms` at `-cpu=1`) is `2.9×–3.1×` faster** than 2-Level Hierarchical (`0.885 ms` at `-cpu=8`, `1.013 ms` at `-cpu=1`) — even with stdlib `container/heap` boxing (`7,459 allocs/op`). Hierarchical semiring reduction earns its keep when you need **non-Dijkstra semirings** (cyclic `SumProduct`, `LinearField`, `Kron`, `Boolean`, `Regexp`, `Provenance`) or **decoupled subsystem summarization** where leaf networks only publish compact `8×8` boundary operators without exposing internal topologies.
