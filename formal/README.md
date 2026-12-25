@@ -1,0 +1,22 @@
+# `formal/` — Lean 4 Formal Algebraic Verification Companion
+
+Compile-time mathematical proof companion for `distributed-graph-solvers` (Issue #35). Lean 4 is **not** a runtime dependency of the Go or Python libraries; it formally proves the exact algebraic contracts that guarantee our Go, Python, and SQL elimination algorithms are sound.
+
+## Quickstart
+
+Requires [`elan`](https://github.com/leanprover/elan) (Lean 4 version manager). The exact toolchain is pinned in [`lean-toolchain`](lean-toolchain).
+
+```bash
+cd formal
+lake exe cache get   # download prebuilt Mathlib .olean cache (~1-2 min)
+lake build           # verify all proofs (must pass with zero `sorry`s)
+```
+
+## Module Map (Programmer-Friendly Trust Surface)
+
+| Lean Module | Go / Python / SQL Surface Certified | What It Proves |
+| :--- | :--- | :--- |
+| [`DGS/StarSemiring.lean`](DGS/StarSemiring.lean) | `go/semiring/semiring.go`, `go/reducer/guards.go` | `StarSemiring` contract with explicit `isConvergent` guard predicate and left/right Kleene-star unfolding |
+| [`DGS/SemiringCatalog.lean`](DGS/SemiringCatalog.lean) | `go/semiring/{boolean,field,tropical,bottleneck,product,lexicographic}.go` | Valid `StarSemiring` instances + proof of why `Bottleneck` cannot be the first component of `Lexicographic` |
+| [`DGS/BlockStar2x2.lean`](DGS/BlockStar2x2.lean) | `go/semiring/schur.go` (`Star2x2`), `src/dgs/solvers/sql_semiring.py`, `T-04`, `C-12` | Left & right 2×2 Kleene-star unfolding without assuming idempotent $\oplus$ or commutative $\otimes$; cycle double-counting avoidance |
+| [`DGS/BlockElimination.lean`](DGS/BlockElimination.lean) | `go/reducer/working_matrix.go`, `src/dgs/solvers/sql_schur.py`, `C-03` | 2×2 block elimination via `computeStar2x2` equals two sequential 1×1 eliminations; odd-tail compatibility |
