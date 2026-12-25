@@ -97,19 +97,19 @@ class SqliteSchurReducer:
             reduced = self._read_boundary_matrix(curr_table, capturing_states)
             if use_i_minus_m_shift:
                 reduced = np.eye(len(capturing_states), dtype=np.float64) - reduced
-
-            elapsed_ms = (time.perf_counter() - start) * 1000.0
-            return ReductionResult(
-                dataset_id=dataset_id,
-                capturing_states=capturing_states,
-                reduced_matrix=reduced,
-                elimination_passes=passes,
-                elapsed_ms=elapsed_ms,
-            )
         finally:
             for tbl in created_tables:
                 self._connection.execute(f"DROP TABLE IF EXISTS {tbl}")
             self._connection.commit()
+
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        return ReductionResult(
+            dataset_id=dataset_id,
+            capturing_states=capturing_states,
+            reduced_matrix=reduced,
+            elimination_passes=passes,
+            elapsed_ms=elapsed_ms,
+        )
 
     def _discover_nodes(
         self,

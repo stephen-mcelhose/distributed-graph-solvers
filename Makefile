@@ -5,9 +5,9 @@ DB_PATH ?= data/dgs.db
 SPEC_DIR ?= docs/specs
 
 .PHONY: help sync test test-unit test-claims lint fmt fmt-check prose-check integration-check check \
-	specs specs-graph specs-semiring specs-reducer specs-measurement sql-doc \
-	go-fmt go-fmt-check go-fix go-vet go-lint go-test go-doc go-check go-bench \
-	migrate db-reset seed bench clean
+	specs specs-graph specs-semiring specs-reducer specs-measurement sql-doc py-doc \
+	go-fmt go-fmt-check go-fix go-vet go-lint go-test go-doc go-check go-bench go-bench-reducer \
+	migrate db-reset seed bench bench-paper clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -92,8 +92,18 @@ go-doc: ## Render Go package documentation for public packages
 
 go-check: go-fmt-check go-vet go-test ## Run Go format check, vet, and race-checked tests
 
-go-bench: ## Run Go StateReducer benchmarks against seeded DB_PATH
+go-bench: ## Run fast daily Go StateReducer benchmarks against seeded DB_PATH
+	@test -f "$(DB_PATH)" || { echo "Missing $(DB_PATH); run 'make seed' first."; exit 1; }
 	cd go && DGS_DB_PATH="$(abspath $(DB_PATH))" go test -run='^$$' -bench=BenchmarkReduce -benchmem ./internal/sqliteadapter
+
+go-bench-reducer: ## Run fast daily Go semiring scatter-gather and hierarchical benchmarks
+	cd go && go test -run='^$$' -bench='Benchmark(ReduceSemiring|Hierarchical1000Node)' -benchmem -cpu=1,4 ./reducer
+
+bench-paper: seed ## Run full publication-grade benchmark sweep (30 Py samples + Go -count=10 -cpu=1,4,8)
+	@mkdir -p data/bench
+	$(UV) run python benchmarks/run_bench.py $(DB_PATH) --repeats 30 --warmup 3 --output data/bench/python_sqlite.json
+	cd go && DGS_DB_PATH="$(abspath $(DB_PATH))" go test -run='^$$' -bench=BenchmarkReduce -benchmem -count=10 ./internal/sqliteadapter | tee ../data/bench/go_sqlite.txt
+	cd go && go test -run='^$$' -bench='Benchmark(ReduceSemiring|Hierarchical1000Node)' -benchmem -count=10 -cpu=1,4,8 ./reducer | tee ../data/bench/go_reducer.txt
 
 migrate: ## Apply SQL migrations to DB_PATH (default: data/dgs.db)
 	@mkdir -p $(dir $(DB_PATH))
