@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import sqlite3
 import subprocess
@@ -133,6 +134,11 @@ def collect_env_metadata(conn: sqlite3.Connection, repeats: int, warmup: int) ->
         "scipy_version": scipy.__version__ if _HAS_SCIPY else None,
         "sqlite_version": sqlite3.sqlite_version,
         "sqlite_pragmas": pragmas,
+        "blas_threads_env": {
+            "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS"),
+            "OPENBLAS_NUM_THREADS": os.environ.get("OPENBLAS_NUM_THREADS"),
+            "VECLIB_MAXIMUM_THREADS": os.environ.get("VECLIB_MAXIMUM_THREADS"),
+        },
         "git_sha": git_sha,
         "repeats": repeats,
         "warmup": warmup,

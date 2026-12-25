@@ -99,11 +99,13 @@ go-bench: ## Run fast daily Go StateReducer benchmarks against seeded DB_PATH
 go-bench-reducer: ## Run fast daily Go semiring scatter-gather and hierarchical benchmarks
 	cd go && go test -run='^$$' -bench='Benchmark(ReduceSemiring|Hierarchical1000Node)' -benchmem -cpu=1,4 ./reducer
 
-bench-paper: seed ## Run full publication-grade benchmark sweep (30 Py samples + Go -count=10 -cpu=1,4,8)
+bench-paper: seed ## Run full publication-grade benchmark sweep (30 Py samples + Go -count=10, split -cpu=1/4/8)
 	@mkdir -p data/bench
-	$(UV) run python benchmarks/run_bench.py $(DB_PATH) --repeats 30 --warmup 3 --output data/bench/python_sqlite.json
+	OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 $(UV) run python benchmarks/run_bench.py $(DB_PATH) --repeats 30 --warmup 3 --output data/bench/python_sqlite.json
 	cd go && DGS_DB_PATH="$(abspath $(DB_PATH))" go test -run='^$$' -bench=BenchmarkReduce -benchmem -count=10 ./internal/sqliteadapter | tee ../data/bench/go_sqlite.txt
-	cd go && go test -run='^$$' -bench='Benchmark(ReduceSemiring|Hierarchical1000Node)' -benchmem -count=10 -cpu=1,4,8 ./reducer | tee ../data/bench/go_reducer.txt
+	cd go && go test -run='^$$' -bench='Benchmark(ReduceSemiring|Hierarchical1000Node)' -benchmem -count=10 -cpu=1 ./reducer | tee ../data/bench/go_reducer_cpu1.txt
+	cd go && go test -run='^$$' -bench='Benchmark(ReduceSemiring|Hierarchical1000Node)' -benchmem -count=10 -cpu=4 ./reducer | tee ../data/bench/go_reducer_cpu4.txt
+	cd go && go test -run='^$$' -bench='Benchmark(ReduceSemiring|Hierarchical1000Node)' -benchmem -count=10 -cpu=8 ./reducer | tee ../data/bench/go_reducer_cpu8.txt
 
 migrate: ## Apply SQL migrations to DB_PATH (default: data/dgs.db)
 	@mkdir -p $(dir $(DB_PATH))

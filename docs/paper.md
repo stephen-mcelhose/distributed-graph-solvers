@@ -9,7 +9,7 @@ Rather than running downstream **Detectors** (Viterbi path decoders, HMM Forward
 Building on foundational work in Schur complement reduction ([Levitt 2021](https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf)), Kron reduction ([Dörfler & Bullo 2013](https://arxiv.org/abs/1102.2950)), stochastic complementation of Markov chains ([Meyer 1989](https://doi.org/10.1137/1031050)), semiring dynamic programming ([Goodman 1999](https://aclanthology.org/J99-4004/)), and provenance semirings ([Green et al. 2007](https://web.cs.ucdavis.edu/~green/papers/pods07.pdf); [Abo Khamis et al. 2016](https://arxiv.org/abs/1504.04044)), we demonstrate two empirically validated deployment modes:
 
 1. **Pure In-Database SQL Reduction (SQLite / PostgreSQL / DuckDB):** Using sparse-safe `UNION ALL` + `GROUP BY` passes with closed-form $2 \times 2$ and $1 \times 1$ pivots, relational SQL achieves `0.0` to `1.5e-13` max absolute error against LAPACK on well-conditioned SPD and Markov fixtures ($N \le 100$) with zero BLAS dependency. On file-backed SQLite (WAL, including full table cleanup and WAL commit), sparse SPD fixtures ($\text{nnz} \le 348$, $9.7\%$ density at $N = 60$) reduce in **`0.97–17.48 ms`** (denser sparse Markov fixtures at $N = 60$, $\text{nnz} = 974$, take `61.12 ms`).
-2. **Hybrid Operating Envelope (SQL Telemetry + Scatter-Gather, Local Go/LAPACK Elimination):** For larger or denser graphs ($N \ge 60$ dense or $N \ge 100$ sparse) targeting $10\text{–}100\text{ ms}$ real-time control loops, reading sparse edges from SQLite and reducing locally in LAPACK/BLAS runs in **`< 0.6 ms` at sparse $N = 100$** (**31–151× faster** than multi-pass SQL DDL across $N \ge 60$), while SQL remains the durable telemetry store and scatter-gather boundary coordinator over $X$.
+2. **Hybrid Operating Envelope (SQL Telemetry + Scatter-Gather, Local Go/LAPACK Elimination):** For larger or denser graphs ($N \ge 60$ dense or $N \ge 100$ sparse) targeting $10\text{–}100\text{ ms}$ real-time control loops, reading sparse edges from SQLite and reducing locally in Go or LAPACK/BLAS runs in **`0.31–0.44 ms` at sparse $N = 100$** (**34.6×–193.2× faster** than multi-pass SQL DDL across $N \ge 60$), while SQL remains the durable telemetry store and scatter-gather boundary coordinator over $X$.
 
 ---
 
@@ -276,8 +276,8 @@ Because $\kappa_F(\alpha \mathbf{D}) = \kappa_F(\mathbf{D})$, this check is inva
 
 ### 2. Telemetry Micro-Batching & Engine Selection
 Buffer high-frequency telemetry into discrete windows $T_{\text{window}}$. Use pre-flight hygiene diagnostics to pick the execution path based on matrix density (`nnz`), fill-in, and dimension:
-* **In-SQLite (`sqlite_in_db`):** Very sparse SPD $N \le 60$ ($\text{nnz} \le 348$, `0.9–17.7 ms`), dense $N \le 20$ (`1.2–4.2 ms`), or offline analytics.
-* **Hybrid Local Worker (`hybrid_local_lapack`):** Dense $N > 20$, denser sparse graphs (e.g., `markov_n60_m12` with `nnz=974` takes `61.5 ms` in SQLite vs. `0.79 ms` in DB-read+LAPACK), or $N > 60$ (`< 0.6 ms` at sparse $N = 100$ including SQLite read).
+* **In-SQLite (`sqlite_in_db`):** Sparse SPD $N \le 60$ ($\text{nnz} \le 348$, `0.97–17.48 ms`), dense $N \le 20$ (`1.17–4.04 ms`), or offline analytics.
+* **Hybrid Local Worker (`hybrid_local_lapack`):** Dense $N > 20$, denser sparse graphs (e.g., `markov_n60_m12` with `nnz=974` takes `61.12 ms` in SQLite vs. `0.65 ms` in Python DB-read+LAPACK and `0.41 ms` in Go), or $N > 60$ (`0.31–0.44 ms` at sparse $N = 100$ including SQLite read).
 
 ### 3. Production Risks
 * **Floating-Point Precision (`float32` Risk):** Executing $2 \times 2$ Schur elimination in 32-bit `float32` (PostgreSQL `REAL`) degrades $N = 15$ accuracy from $\sim 10^{-15}$ to $> 10^{-6}$. `DOUBLE PRECISION` (`float64`) is mandatory.
@@ -303,22 +303,22 @@ Buffer high-frequency telemetry into discrete windows $T_{\text{window}}$. Use p
 
 ## 9. Empirical Verification & Benchmark Matrix
 
-All results below were measured on file-backed SQLite (WAL mode, 3 repeats, deterministic seed `42`, full I/O and table cleanup included) against LAPACK (`numpy.linalg.solve`) in `DOUBLE PRECISION`:
+All results below were measured in a single sequential session on Apple M2 (`darwin/arm64`, single-threaded BLAS, file-backed SQLite WAL, 10 repeats + 3 warmup, deterministic seed `42`, full I/O, table cleanup, and WAL commit included) against LAPACK (`numpy.linalg.solve`) in `DOUBLE PRECISION`:
 
-| Dataset | $N$ | $M$ | Non-Zeros | SQLite Med (ms) | SQLite p95 (ms) | DB-Read + LAPACK (ms) | Pure LAPACK (ms) | SQL / DB+LAP | Max Abs Error |
+| Dataset | $N$ | $M$ | Non-Zeros | SQLite Med ± IQR (ms) | SQLite p95 (ms) | DB-Read + LAPACK (ms) | Pure LAPACK (ms) | SQL / DB+LAP | Max Abs Error |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `sparse_spd_n10_m2` | 10 | 2 | 40 | 0.93 | 1.07 | 0.102 | 0.052 | 9.1× | `4.44e-16` |
-| `sparse_spd_n20_m4` | 20 | 4 | 102 | 1.75 | 1.75 | 0.122 | 0.040 | 14.4× | `1.73e-18` |
-| `sparse_spd_n40_m8` | 40 | 8 | 200 | 6.61 | 6.61 | 0.260 | 0.098 | 25.4× | `4.44e-16` |
-| `sparse_spd_n60_m12` | 60 | 12 | 348 | 17.66 | 17.69 | 0.402 | 0.146 | 43.9× | `4.44e-16` |
-| `sparse_spd_n100_m12` | 100 | 12 | 558 | 87.14 | 89.73 | 0.577 | 0.196 | 151.1× | `4.44e-16` |
-| `dense_spd_n10_m2` | 10 | 2 | 100 | 1.21 | 1.92 | 0.133 | 0.050 | 9.1× | `8.88e-16` |
-| `dense_spd_n20_m4` | 20 | 4 | 400 | 4.18 | 4.26 | 0.353 | 0.065 | 11.9× | `7.11e-15` |
-| `dense_spd_n40_m8` | 40 | 8 | 1600 | 24.04 | 24.34 | 1.242 | 0.136 | 19.4× | `1.60e-14` |
-| `dense_spd_n60_m12` | 60 | 12 | 3600 | 82.19 | 84.79 | 2.650 | 0.169 | 31.0× | `2.13e-14` |
-| `dense_spd_n100_m12` | 100 | 12 | 10000 | 363.04 | 363.19 | 7.608 | 0.239 | 47.7× | `7.11e-14` |
-| `markov_n20_m4` | 20 | 4 | 136 | 2.83 | 2.95 | 0.167 | 0.059 | 16.9× | `2.22e-16` |
-| `markov_n60_m12` | 60 | 12 | 974 | 61.50 | 62.30 | 0.792 | 0.153 | 77.7× | `3.61e-16` |
+| `sparse_spd_n10_m2` | 10 | 2 | 40 | 0.97 ± 0.04 | 1.46 | 0.043 | 0.015 | 22.4× | `0.00e+00` |
+| `sparse_spd_n20_m4` | 20 | 4 | 102 | 1.95 ± 0.12 | 2.17 | 0.083 | 0.019 | 23.4× | `4.44e-16` |
+| `sparse_spd_n40_m8` | 40 | 8 | 200 | 6.70 ± 0.25 | 6.95 | 0.152 | 0.029 | 43.9× | `8.88e-16` |
+| `sparse_spd_n60_m12` | 60 | 12 | 348 | 17.48 ± 0.21 | 18.22 | 0.254 | 0.044 | 68.9× | `4.44e-16` |
+| `sparse_spd_n100_m12` | 100 | 12 | 558 | 85.35 ± 1.24 | 86.71 | 0.442 | 0.104 | 193.2× | `8.88e-16` |
+| `dense_spd_n10_m2` | 10 | 2 | 100 | 1.17 ± 0.13 | 1.35 | 0.077 | 0.015 | 15.2× | `4.44e-15` |
+| `dense_spd_n20_m4` | 20 | 4 | 400 | 4.04 ± 0.05 | 4.14 | 0.264 | 0.018 | 15.3× | `1.78e-14` |
+| `dense_spd_n40_m8` | 40 | 8 | 1600 | 23.84 ± 0.33 | 24.71 | 0.977 | 0.028 | 24.4× | `3.20e-14` |
+| `dense_spd_n60_m12` | 60 | 12 | 3600 | 79.52 ± 0.73 | 80.82 | 2.297 | 0.044 | 34.6× | `4.97e-14` |
+| `dense_spd_n100_m12` | 100 | 12 | 10000 | 358.98 ± 1.78 | 360.87 | 6.680 | 0.103 | 53.7× | `1.49e-13` |
+| `markov_n20_m4` | 20 | 4 | 136 | 2.93 ± 0.12 | 3.09 | 0.107 | 0.020 | 27.4× | `3.33e-16` |
+| `markov_n60_m12` | 60 | 12 | 974 | 61.12 ± 0.86 | 68.14 | 0.648 | 0.047 | 94.3× | `6.73e-16` |
 
 **End-to-End Measurement Verification:**
 * **Gaussian Marginalization (`RidgePrecisionBuilder`):** 40 correlated samples × 8 nodes → SQLite Schur reduction matched $(\Sigma_{\text{ridge}}[X, X])^{-1}$ within `1e-10`.
