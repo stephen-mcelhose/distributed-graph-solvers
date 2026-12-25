@@ -88,7 +88,7 @@ def print_compare(base_path: Path, cand_path: Path) -> None:
         b_med = float(np.median(b_ms))
         c_med = float(np.median(c_ms))
         pct = ((c_med - b_med) / b_med) * 100.0 if b_med > 0 else 0.0
-        _, pval = mannwhitneyu(b_ms, c_ms, alternative="two-sided")
+        _, pval = mannwhitneyu(b_ms, c_ms, alternative="two-sided", method="exact")
         if b_med > 0 and c_med > 0:
             ratios.append(c_med / b_med)
         print(f"{name:<62} {b_med:>9.4f} {c_med:>9.4f} {pct:>+8.2f}% {pval:>9.4f}")

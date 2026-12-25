@@ -98,19 +98,21 @@ def _calibrate_iters(fn: Callable[[], Any], min_sample_ms: float) -> int:
     """Choose a fixed batch iteration count once during warmup for >= min_sample_ms."""
     if min_sample_ms <= 0.0:
         return 1
+    target_ms = min_sample_ms * 1.15
     t0 = time.perf_counter()
     fn()
     single_ms = (time.perf_counter() - t0) * 1000.0
     if single_ms >= min_sample_ms:
         return 1
-    iters = max(2, int(math.ceil(min_sample_ms / max(single_ms, 1e-4))))
-    # Re-verify once at calibrated count in case single-shot was cache-cold or noisy.
-    t1 = time.perf_counter()
-    for _ in range(iters):
-        fn()
-    batch_ms = (time.perf_counter() - t1) * 1000.0
-    if batch_ms < min_sample_ms * 0.5 and batch_ms > 0.0:
-        iters = max(iters, int(math.ceil(iters * (min_sample_ms / batch_ms))))
+    iters = max(2, int(math.ceil(target_ms / max(single_ms, 1e-4))))
+    for _ in range(3):
+        t1 = time.perf_counter()
+        for _ in range(iters):
+            fn()
+        batch_ms = (time.perf_counter() - t1) * 1000.0
+        if batch_ms >= min_sample_ms:
+            break
+        iters = max(iters + 1, int(math.ceil(iters * (target_ms / max(batch_ms, 1e-4)))))
     return iters
 
 
@@ -161,6 +163,30 @@ def _checked_max_abs_err(
     if math.isnan(err) or err > tol:
         raise RuntimeError(f"{label}: parity failure max_abs_err={err:.3e} > tol={tol:.1e}")
     return err
+
+
+def _prepare_lapack_solver(
+    full: np.ndarray,
+    b_idx: tuple[int, ...],
+    i_idx: tuple[int, ...],
+    op_kind: OperatorKind,
+) -> Callable[[], np.ndarray]:
+    """Pre-extract contiguous blocks outside the timed pure-LAPACK loop (symmetric with SciPy)."""
+    a = np.ascontiguousarray(full[np.ix_(b_idx, b_idx)], dtype=np.float64)
+    if not i_idx:
+        return lambda: a.copy()
+    b = np.ascontiguousarray(full[np.ix_(b_idx, i_idx)], dtype=np.float64)
+    c = np.ascontiguousarray(full[np.ix_(i_idx, b_idx)], dtype=np.float64)
+    d = np.ascontiguousarray(full[np.ix_(i_idx, i_idx)], dtype=np.float64)
+
+    if op_kind is OperatorKind.LINEAR_SCHUR:
+        return lambda: np.asarray(a - b @ np.linalg.solve(d, c), dtype=np.float64)
+
+    if op_kind in (OperatorKind.MARKOV_ABSORBING, OperatorKind.DAG_PATH):
+        eye_minus_d = np.ascontiguousarray(np.eye(len(i_idx), dtype=np.float64) - d)
+        return lambda: np.asarray(a + b @ np.linalg.solve(eye_minus_d, c), dtype=np.float64)
+
+    raise ValueError(f"unsupported operator_kind for LAPACK benchmark: {op_kind}")
 
 
 def _prepare_scipy_solver(
@@ -266,7 +292,14 @@ def collect_env_metadata(
         pass
 
     pragmas = {}
-    for name in ("journal_mode", "synchronous", "cache_size", "temp_store", "foreign_keys"):
+    for name in (
+        "journal_mode",
+        "synchronous",
+        "cache_size",
+        "temp_store",
+        "foreign_keys",
+        "wal_autocheckpoint",
+    ):
         row = conn.execute(f"PRAGMA {name}").fetchone()
         pragmas[name] = row[0] if row else None
 
@@ -378,8 +411,11 @@ def run_benchmarks(
                     return reference_linear_schur(mat, _b, _i)
                 return reference_absorbing_reduction(mat, _b, _i)
 
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+            lapack_solver = _prepare_lapack_solver(preloaded, b_idx, i_idx, op_kind)
             scipy_solver = _prepare_scipy_solver(preloaded, b_idx, i_idx, op_kind, storage_mode)
             s_ref = _run_lapack(preloaded)
+            _checked_max_abs_err(lapack_solver(), s_ref, parity_tol, f"{dataset_id}/pure_lapack")
             scipy_err = _checked_max_abs_err(
                 scipy_solver(), s_ref, parity_tol, f"{dataset_id}/scipy"
             )
@@ -423,7 +459,7 @@ def run_benchmarks(
                 )
                 max_err = max(max_err, err)
                 _run_db_lapack_once()
-                _run_lapack(preloaded)
+                lapack_solver()
                 scipy_solver()
 
             # Calibrate fixed batch iteration counts ONCE per (dataset, engine).
@@ -431,7 +467,7 @@ def run_benchmarks(
             db_lap_iters = (
                 1 if cold_cache else _calibrate_iters(_run_db_lapack_once, min_sample_ms)
             )
-            pure_lap_iters = _calibrate_iters(lambda: _run_lapack(preloaded), min_sample_ms)
+            pure_lap_iters = _calibrate_iters(lapack_solver, min_sample_ms)
             pure_scipy_iters = _calibrate_iters(scipy_solver, min_sample_ms)
 
             sql_times: list[float] = []
@@ -453,9 +489,7 @@ def run_benchmarks(
                 max_err = max(max_err, err)
 
                 db_lapack_times.append(_run_fixed_batch_ms(_run_db_lapack_once, db_lap_iters))
-                pure_lapack_times.append(
-                    _run_fixed_batch_ms(lambda: _run_lapack(preloaded), pure_lap_iters)
-                )
+                pure_lapack_times.append(_run_fixed_batch_ms(lapack_solver, pure_lap_iters))
                 pure_scipy_times.append(_run_fixed_batch_ms(scipy_solver, pure_scipy_iters))
 
             sql_stats = _compute_stats(sql_times, sql_iters, seed=42)
