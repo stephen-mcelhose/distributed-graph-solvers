@@ -210,6 +210,11 @@ func (h *dijkstraMinHeap) Pop() any {
 // CapturingStates are settled, and does NOT relax outgoing edges from settled
 // CapturingStates — matching ReduceSemiringToCapturingStates (Y-internal paths
 // only) bit-for-bit.
+//
+// Note: uses stdlib container/heap (any-boxed pushes/pops), making this a
+// conservative sparse baseline — a specialized typed binary heap would further
+// reduce Dijkstra's latency and allocations. Rejects NaN and negative edge
+// weights up front to match TropicalMinPlusGuard.
 func dijkstraBoundaryMinPlus(g reducer.SemiringGraph[float64]) [][]float64 {
 	m := len(g.CapturingStates)
 	nodeToIdx := make(map[graph.NodeID]int, m+len(g.Edges))
@@ -217,6 +222,9 @@ func dijkstraBoundaryMinPlus(g reducer.SemiringGraph[float64]) [][]float64 {
 		nodeToIdx[id] = i
 	}
 	for _, e := range g.Edges {
+		if math.IsNaN(e.Weight) || e.Weight < 0 {
+			panic("dijkstraBoundaryMinPlus: non-negative non-NaN weights required")
+		}
 		if _, ok := nodeToIdx[e.SourceNode]; !ok {
 			nodeToIdx[e.SourceNode] = len(nodeToIdx)
 		}
