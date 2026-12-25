@@ -8,8 +8,8 @@ Rather than running downstream **Detectors** (Viterbi path decoders, HMM Forward
 
 Building on foundational work in Schur complement reduction ([Levitt 2021](https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf)), Kron reduction ([Dörfler & Bullo 2013](https://arxiv.org/abs/1102.2950)), stochastic complementation of Markov chains ([Meyer 1989](https://doi.org/10.1137/1031050)), semiring dynamic programming ([Goodman 1999](https://aclanthology.org/J99-4004/)), and provenance semirings ([Green et al. 2007](https://web.cs.ucdavis.edu/~green/papers/pods07.pdf); [Abo Khamis et al. 2016](https://arxiv.org/abs/1504.04044)), we demonstrate two empirically validated deployment modes:
 
-1. **Pure In-Database SQL Reduction (SQLite / PostgreSQL / DuckDB):** Using sparse-safe `UNION ALL` + `GROUP BY` passes with closed-form $2 \times 2$ and $1 \times 1$ pivots, relational SQL achieves `0.0` to `1.5e-13` max absolute error against LAPACK on well-conditioned SPD and Markov fixtures ($N \le 100$) with zero BLAS dependency. On file-backed SQLite (WAL, including full table cleanup and WAL commit), sparse SPD fixtures ($\text{nnz} \le 348$, $9.7\%$ density at $N = 60$) reduce in **`0.97–17.48 ms`** (denser sparse Markov fixtures at $N = 60$, $\text{nnz} = 974$, take `61.12 ms`).
-2. **Hybrid Operating Envelope (SQL Telemetry + Scatter-Gather, Local Go/LAPACK Elimination):** For larger or denser graphs ($N \ge 60$ dense or $N \ge 100$ sparse) targeting $10\text{–}100\text{ ms}$ real-time control loops, reading sparse edges from SQLite and reducing locally in Go or LAPACK/BLAS runs in **`0.31–0.44 ms` at sparse $N = 100$** (**34.6×–193.2× faster** than multi-pass SQL DDL across $N \ge 60$), while SQL remains the durable telemetry store and scatter-gather boundary coordinator over $X$.
+1. **Pure In-Database SQL Reduction (SQLite / PostgreSQL / DuckDB):** Using sparse-safe `UNION ALL` + `GROUP BY` passes with closed-form $2 \times 2$ and $1 \times 1$ pivots, relational SQL achieves `0.0` to `1.5e-13` max absolute error against LAPACK on well-conditioned SPD and Markov fixtures ($N \le 100$) with zero BLAS dependency. On file-backed SQLite (WAL, including full table cleanup and WAL commit), sparse SPD fixtures ($\text{nnz} \le 348$, $9.7\%$ density at $N = 60$) reduce in **`0.84–17.63 ms`** (denser sparse Markov fixtures at $N = 60$, $\text{nnz} = 974$, take `61.44 ms`).
+2. **Hybrid Operating Envelope (SQL Telemetry + Scatter-Gather, Local Go/LAPACK Elimination):** For larger or denser graphs ($N \ge 60$ dense or $N \ge 100$ sparse) targeting $10\text{–}100\text{ ms}$ real-time control loops, reading sparse edges from SQLite and reducing locally runs in **`0.303 ms` in Go** (**67.0×–285.2× faster** than multi-pass SQL DDL across $N \ge 60$) or **`0.452 ms` in Python/LAPACK** (**34.4×–191.1× faster** across $N \ge 60$) at sparse $N = 100$, while SQL remains the durable telemetry store and scatter-gather boundary coordinator over $X$.
 
 ---
 
@@ -276,8 +276,8 @@ Because $\kappa_F(\alpha \mathbf{D}) = \kappa_F(\mathbf{D})$, this check is inva
 
 ### 2. Telemetry Micro-Batching & Engine Selection
 Buffer high-frequency telemetry into discrete windows $T_{\text{window}}$. Use pre-flight hygiene diagnostics to pick the execution path based on matrix density (`nnz`), fill-in, and dimension:
-* **In-SQLite (`sqlite_in_db`):** Sparse SPD $N \le 60$ ($\text{nnz} \le 348$, `0.97–17.48 ms`), dense $N \le 20$ (`1.17–4.04 ms`), or offline analytics.
-* **Hybrid Local Worker (`hybrid_local_lapack`):** Dense $N > 20$, denser sparse graphs (e.g., `markov_n60_m12` with `nnz=974` takes `61.12 ms` in SQLite vs. `0.65 ms` in Python DB-read+LAPACK and `0.41 ms` in Go), or $N > 60$ (`0.31–0.44 ms` at sparse $N = 100$ including SQLite read).
+* **In-SQLite (`sqlite_in_db`):** Sparse SPD $N \le 60$ ($\text{nnz} \le 348$, `0.84–17.63 ms`), dense $N \le 20$ (`1.07–4.04 ms`), or offline analytics.
+* **Hybrid Local Worker (`hybrid_local_lapack`):** Dense $N > 20$, denser sparse graphs (e.g., `markov_n60_m12` with `nnz=974` takes `61.44 ms` in SQLite vs. `0.655 ms` in Python DB-read+LAPACK and `0.400 ms` in Go), or $N > 60$ (`0.303 ms` Go / `0.452 ms` Python at sparse $N = 100$ including SQLite read).
 
 ### 3. Production Risks
 * **Floating-Point Precision (`float32` Risk):** Executing $2 \times 2$ Schur elimination in 32-bit `float32` (PostgreSQL `REAL`) degrades $N = 15$ accuracy from $\sim 10^{-15}$ to $> 10^{-6}$. `DOUBLE PRECISION` (`float64`) is mandatory.
@@ -303,22 +303,22 @@ Buffer high-frequency telemetry into discrete windows $T_{\text{window}}$. Use p
 
 ## 9. Empirical Verification & Benchmark Matrix
 
-All results below were measured in a single sequential session on Apple M2 (`darwin/arm64`, single-threaded BLAS, file-backed SQLite WAL, 10 repeats + 3 warmup, deterministic seed `42`, full I/O, table cleanup, and WAL commit included) against LAPACK (`numpy.linalg.solve`) in `DOUBLE PRECISION`:
+All results below were measured in a single sequential session on Apple M2 (`darwin/arm64`, clean git SHA `7119e2a`, `openblas64` pinned to 1 thread, file-backed SQLite WAL, `repeats=30` + `warmup=3` with `min_sample_ms=200`, Go `-count=10`, deterministic seed `42`, full I/O, table cleanup, and WAL commit included; raw archive in `benchmarks/results/m2-7119e2a/`):
 
-| Dataset | $N$ | $M$ | Non-Zeros | SQLite Med ± IQR (ms) | SQLite p95 (ms) | DB-Read + LAPACK (ms) | Pure LAPACK (ms) | SQL / DB+LAP | Max Abs Error |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `sparse_spd_n10_m2` | 10 | 2 | 40 | 0.97 ± 0.04 | 1.46 | 0.043 | 0.015 | 22.4× | `0.00e+00` |
-| `sparse_spd_n20_m4` | 20 | 4 | 102 | 1.95 ± 0.12 | 2.17 | 0.083 | 0.019 | 23.4× | `4.44e-16` |
-| `sparse_spd_n40_m8` | 40 | 8 | 200 | 6.70 ± 0.25 | 6.95 | 0.152 | 0.029 | 43.9× | `8.88e-16` |
-| `sparse_spd_n60_m12` | 60 | 12 | 348 | 17.48 ± 0.21 | 18.22 | 0.254 | 0.044 | 68.9× | `4.44e-16` |
-| `sparse_spd_n100_m12` | 100 | 12 | 558 | 85.35 ± 1.24 | 86.71 | 0.442 | 0.104 | 193.2× | `8.88e-16` |
-| `dense_spd_n10_m2` | 10 | 2 | 100 | 1.17 ± 0.13 | 1.35 | 0.077 | 0.015 | 15.2× | `4.44e-15` |
-| `dense_spd_n20_m4` | 20 | 4 | 400 | 4.04 ± 0.05 | 4.14 | 0.264 | 0.018 | 15.3× | `1.78e-14` |
-| `dense_spd_n40_m8` | 40 | 8 | 1600 | 23.84 ± 0.33 | 24.71 | 0.977 | 0.028 | 24.4× | `3.20e-14` |
-| `dense_spd_n60_m12` | 60 | 12 | 3600 | 79.52 ± 0.73 | 80.82 | 2.297 | 0.044 | 34.6× | `4.97e-14` |
-| `dense_spd_n100_m12` | 100 | 12 | 10000 | 358.98 ± 1.78 | 360.87 | 6.680 | 0.103 | 53.7× | `1.49e-13` |
-| `markov_n20_m4` | 20 | 4 | 136 | 2.93 ± 0.12 | 3.09 | 0.107 | 0.020 | 27.4× | `3.33e-16` |
-| `markov_n60_m12` | 60 | 12 | 974 | 61.12 ± 0.86 | 68.14 | 0.648 | 0.047 | 94.3× | `6.73e-16` |
+| Dataset | $N$ | $M$ | Non-Zeros | SQLite Med ± IQR (p95) ms | Py DB+LAP Med ± IQR ms | Py Pure LAP ms | Py Pure SciPy ms | Go DB+Red Med ± IQR ms | Go Pure ms | SQL / PyDB | SQL / GoDB | Max Abs Error |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `sparse_spd_n10_m2` | 10 | 2 | 40 | 0.84 ± 0.01 (0.87) | 0.044 ± 0.000 | 0.015 | 0.019 | 0.057 ± 0.000 | 0.0016 | 19.3× | 14.7× | `0.00e+00` |
+| `sparse_spd_n20_m4` | 20 | 4 | 102 | 1.78 ± 0.03 (1.80) | 0.085 ± 0.001 | 0.019 | 0.022 | 0.085 ± 0.002 | 0.0048 | 21.0× | 20.9× | `4.44e-16` |
+| `sparse_spd_n40_m8` | 40 | 8 | 200 | 6.53 ± 0.07 (6.60) | 0.155 ± 0.002 | 0.029 | 0.037 | 0.127 ± 0.000 | 0.0120 | 42.2× | 51.4× | `8.88e-16` |
+| `sparse_spd_n60_m12` | 60 | 12 | 348 | 17.63 ± 0.16 (17.78) | 0.262 ± 0.003 | 0.045 | 0.059 | 0.190 ± 0.002 | 0.0267 | 67.4× | 92.7× | `4.44e-16` |
+| `sparse_spd_n100_m12` | 100 | 12 | 558 | 86.49 ± 1.30 (100.82) | 0.452 ± 0.005 | 0.102 | 0.140 | 0.303 ± 0.001 | 0.0749 | 191.1× | 285.2× | `8.88e-16` |
+| `dense_spd_n10_m2` | 10 | 2 | 100 | 1.07 ± 0.01 (1.08) | 0.079 ± 0.002 | 0.015 | 0.009 | 0.081 ± 0.000 | 0.0030 | 13.6× | 13.3× | `4.44e-15` |
+| `dense_spd_n20_m4` | 20 | 4 | 400 | 4.04 ± 0.04 (4.09) | 0.267 ± 0.003 | 0.019 | 0.011 | 0.183 ± 0.000 | 0.0125 | 15.2× | 22.1× | `1.78e-14` |
+| `dense_spd_n40_m8` | 40 | 8 | 1600 | 24.48 ± 0.25 (24.68) | 1.008 ± 0.012 | 0.029 | 0.018 | 0.567 ± 0.002 | 0.0505 | 24.3× | 43.1× | `3.20e-14` |
+| `dense_spd_n60_m12` | 60 | 12 | 3600 | 81.36 ± 0.95 (82.14) | 2.366 ± 0.018 | 0.045 | 0.028 | 1.214 ± 0.006 | 0.1299 | 34.4× | 67.0× | `4.97e-14` |
+| `dense_spd_n100_m12` | 100 | 12 | 10000 | 364.63 ± 6.38 (379.88) | 6.694 ± 0.064 | 0.104 | 0.063 | 3.334 ± 0.028 | 0.4107 | 54.5× | 109.4× | `1.49e-13` |
+| `markov_n20_m4` | 20 | 4 | 136 | 2.76 ± 0.06 (2.97) | 0.108 ± 0.001 | 0.020 | 0.022 | 0.098 ± 0.000 | 0.0059 | 25.6× | 28.1× | `3.33e-16` |
+| `markov_n60_m12` | 60 | 12 | 974 | 61.44 ± 0.96 (64.39) | 0.655 ± 0.007 | 0.048 | 0.064 | 0.400 ± 0.003 | 0.0549 | 93.8× | 153.5× | `6.73e-16` |
 
 **End-to-End Measurement Verification:**
 * **Gaussian Marginalization (`RidgePrecisionBuilder`):** 40 correlated samples × 8 nodes → SQLite Schur reduction matched $(\Sigma_{\text{ridge}}[X, X])^{-1}$ within `1e-10`.
@@ -342,7 +342,7 @@ This is a **domain-modeling smell, not a hard mathematical limit**:
 Subsequent ground-up implementation across Go (`go/`), relational SQLite (`migrations/`, `src/dgs/solvers/sql_semiring.py`), and Python (`src/dgs/solvers/semirings.py`) empirically verified the core thesis:
 
 1. **Unified 2×2 Star-Semiring Engine (`go/semiring/`, `go/reducer/`):** A single generic `Star2x2[T]` + in-place `workingMatrix[T]` engine with IEEE-754 pivot hazard guards eliminates interior states across 12 semirings (`TropicalMinPlus`, `TropicalMaxPlus`, `Bottleneck`, `LinearField`, `MaxProduct`, `SumProduct`, `Log`, `Boolean`, `Regexp`, `Provenance`, `Product`, `Lexicographic`) and 5 thin domain frontends (`routing`, `kron`, `netkat`, `factor`, `viterbi`) with zero duplicated elimination loops.
-2. **Hierarchical 2-Level Subsystem Breakout (`go/reducer/compose.go`, `hierarchical_test.go`):** On a 1,000-node 4-region shared-bus topology (Apple M2, single-session `-count=5 -cpu=1,4,8`), 2-level hierarchical reduction matched monolithic reduction within `1e-9` while achieving **`6.76×` (`-cpu=1`) / `7.77×` (`-cpu=4`)** speedup and **−88.9% cumulative `B/op`** (`17.3×` more `allocs/op`: `39 → 673`) on `TropicalMinPlus`, **`5.38×` / `5.55×`** on `SumProduct`, and **`4.71×` / `4.62×`** (`-72.0%` cumulative `B/op`) on `Boolean`. On static single-machine `TropicalMinPlus` alone, $M$-source absorbing-boundary Dijkstra (`0.305 ms`) remains `2.8×` faster than 2-level hierarchical (`0.861 ms`), underscoring that hierarchical semiring reduction's advantage is unified multi-semiring support and decoupled boundary summarization (`docs/experiment-log.md`).
+2. **Hierarchical 2-Level Subsystem Breakout (`go/reducer/compose.go`, `hierarchical_test.go`):** On a 1,000-node 4-region shared-bus topology (Apple M2, single-session `-count=10`, split `-cpu=1`/`-cpu=4`/`-cpu=8`, raw archive in `benchmarks/results/m2-7119e2a/`), 2-level hierarchical reduction matched monolithic reduction within `1e-9` while achieving **`6.87×` (`-cpu=1`) / `7.44×` (`-cpu=8`)** speedup and **−88.9% cumulative `B/op`** (`17.3×` as many `allocs/op`: `39 → 673`) on `TropicalMinPlus`, **`5.26×` / `5.32×`** on `SumProduct`, and **`4.72×` / `4.58×`** (`-72.0%` cumulative `B/op`) on `Boolean`. On static single-machine `TropicalMinPlus` alone, $M$-source absorbing-boundary Dijkstra (`0.302 ms` at `-cpu=8`, `0.330 ms` at `-cpu=1`) remains `2.9×–3.1×` faster than 2-level hierarchical (`0.885 ms` / `1.013 ms`), underscoring that hierarchical semiring reduction's advantage is unified multi-semiring support and decoupled boundary summarization (`docs/experiment-log.md`).
 3. **End-to-End Telemetry-to-Detector Loop (`go/adapter/otel/`, `go/measurement/`, `go/detector/`):** OpenTelemetry OTLP JSON spans (covering both microservices and LangChain/LangGraph agents) normalize deterministically into typed `TransitionEvent`s and non-negative interval-union `sojourn_ms` `NodeMetricEvent`s, feeding hygiene-gated `PathShiftDetector` and `RegimeShiftDetector` proposals directly into SQLite `suggested_optimizations`.
 4. **SQLite & Python Semiring Parity (`C-12`, `C-13`):** Relational SQLite `JOIN` ($\otimes$) + `GROUP BY` ($\oplus$) executes 2×2 Kleene-star elimination across all 6 scalar semirings (`migrations/0004_expand_semiring_operator_kinds.sql`) and matches Python and Go reference reductions within `1e-11`.
 
