@@ -7,9 +7,8 @@ Compile-time mathematical proof companion for `distributed-graph-solvers` (Issue
 Requires [`elan`](https://github.com/leanprover/elan) (Lean 4 version manager). The exact toolchain is pinned in [`lean-toolchain`](lean-toolchain).
 
 ```bash
-cd formal
-lake exe cache get   # download prebuilt Mathlib .olean cache (~1-2 min)
-lake build           # verify all proofs (must pass with zero `sorry`s)
+make lean-install    # install elan, pinned Lean 4 toolchain, and prebuilt Mathlib cache (~5-7 GiB)
+make verify-formal   # build proofs + dgs-oracle, check math-toolbox sync, and run Go rapid differential tests
 ```
 
 ## Module Map (Programmer-Friendly Trust Surface)
