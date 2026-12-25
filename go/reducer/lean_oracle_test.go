@@ -41,7 +41,10 @@ func resolveLeanOracleBinary(t *testing.T) string {
 	t.Helper()
 	bin := filepath.Join("..", "..", "formal", ".lake", "build", "bin", "dgs-oracle")
 	if _, err := os.Stat(bin); os.IsNotExist(err) {
-		t.Skipf("Lean 4 oracle binary not built (%s); run 'make verify-formal' with elan installed", bin)
+		if os.Getenv("DGS_REQUIRE_LEAN_ORACLE") == "1" {
+			t.Fatalf("Lean 4 oracle binary missing at %s (run 'make lean-install && make verify-formal')", bin)
+		}
+		t.Skipf("Lean 4 oracle binary not built (%s); run 'make lean-install && make verify-formal'", bin)
 	}
 	return bin
 }
