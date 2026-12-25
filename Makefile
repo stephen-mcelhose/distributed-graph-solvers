@@ -7,7 +7,7 @@ SPEC_DIR ?= docs/specs
 BLAS_ENV := OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 
 .PHONY: help sync test test-unit test-claims lint fmt fmt-check prose-check integration-check check \
-	specs specs-graph specs-semiring specs-reducer specs-measurement sql-doc py-doc \
+	specs specs-graph specs-semiring specs-reducer specs-measurement sql-doc py-doc verify-formal \
 	go-fmt go-fmt-check go-fix go-vet go-lint go-test go-doc go-check go-bench go-bench-reducer \
 	migrate db-reset seed bench bench-paper benchstat clean
 
@@ -58,6 +58,12 @@ sql-doc: ## Render SQLite semiring reducer specifications and verified primary w
 
 py-doc: ## Render Python generic star-semiring specifications and verified primary web links
 	PYTHONPATH=src python3 -m pydoc dgs.solvers.semirings
+
+verify-formal: ## Build Lean 4 proofs & dgs-oracle, check toolbox sync, and run Go rapid differential tests
+	@command -v lake >/dev/null 2>&1 || { echo "Missing 'lake' (Lean 4); install elan first."; exit 1; }
+	lake -d formal build
+	python3 scripts/check_formal_sync.py
+	cd go && go test -v -race -run TestLeanOracle ./reducer
 
 integration-check: ## Run Python -> SQLite -> Go cross-language parity test across all 9 OperatorFamilies
 	@tmpdir=$$(mktemp -d); \

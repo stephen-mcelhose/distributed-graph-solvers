@@ -1,6 +1,6 @@
 name = "dgs"
 version = "0.1.0"
-defaultTargets = ["DGS"]
+defaultTargets = ["DGS", "dgs-oracle"]
 
 [[require]]
 name = "mathlib"
@@ -9,3 +9,7 @@ rev = "v4.37.1"
 
 [[lean_lib]]
 name = "DGS"
+
+[[lean_exe]]
+name = "dgs-oracle"
+root = "DGS.Oracle"
