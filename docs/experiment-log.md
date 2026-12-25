@@ -184,27 +184,27 @@ Persistent record of empirical findings, measured benchmarks, gate decisions, an
 
 - **Honest I/O vs. Compute Takeaways:**
   - **Pure compute (symmetric pre-extracted blocks for LAPACK & SciPy):** On dense $N \ge 40$, BLAS/LAPACK DGESV (`0.010–0.049 ms`) is **`5.08×–8.41×` faster** and SciPy dense Cholesky (`assume_a="pos"`, `0.018–0.064 ms`) is **`2.78×–6.43×` faster** than Pure Go (`0.0505–0.4107 ms`). On sparse datasets, `Py Pure SciPy` uses pre-built CSC SuperLU (`spsolve`, not Cholesky), which trails dense LAPACK at $N \le 100$ (`0.019–0.139 ms`) because symbolic LU overhead exceeds tiny dense BLAS. Pure Go beats pre-sliced LAPACK only on tiny sparse graphs ($N \le 20$ sparse SPD: `0.0016–0.0048 ms` vs `0.003–0.005 ms`), while LAPACK wins on $N \ge 40$ sparse (`0.010–0.048 ms` vs `0.0120–0.0749 ms`) and `markov_n60_m12` (`0.018 ms` vs `0.0549 ms`).
-  - **End-to-end DB+Reduce:** Direct `Go DBRead` measurement confirms SQLite row scanning accounts for **`70.0%–96.1%` of Go's `DBReadAndReduce` time** (and subtracted `(DB+LAP - PureLAP) / DB+LAP` accounts for **`89.3%–99.3%` of Python's `DB+LAP`**). Go's `DBReadAndReduce` advantage at $N \ge 40$ is primarily faster typed row scanning than Python's `fetchall()` + `dict` loop, not faster linear algebra.
+  - **End-to-end DB+Reduce:** Direct `Go DBRead` measurement confirms SQLite row scanning accounts for **`70.0%–96.1%` of Go's `DBReadAndReduce` time** (and subtracted `(DB+LAP - PureLAP) / DB+LAP` accounts for **`89.3%–99.3%` of Python's `DB+LAP`**, which includes both SQLite row scanning and `np.ix_` block partitioning). Go's `DBReadAndReduce` advantage at $N \ge 40$ is primarily faster typed row scanning than Python's `fetchall()` + `dict` loop, not faster linear algebra.
   - **Pure SQLite (with full cleanup + WAL commit):** Practical for small sparse subdomains ($N \le 60 \implies 0.90\text{–}17.84\text{ ms}$), lagging `Py DB+LAP` by `13.6×–192.4×` (`35.5×–192.4×` at $N \ge 60$) and `Go DB+Red` by `13.3×–287.5×` (`67.8×–287.5×` at $N \ge 60$).
 
 ### 2. Generic Semiring Scatter-Gather Deconfounded (`go/reducer/semiring_bench_test.go`, `-count=10`, split `-cpu=1`, `-cpu=4`, `-cpu=8`)
 
-Total work scales as $K \cdot O((N/K)^3) = O(N^3 / K^2)$ vs. $O(N^3)$ monolithic (per-worker critical-path span is $O((N/K)^3)$). `p`-values are two-sided Mann-Whitney U (`-cpu=1` vs. `-cpu=8`, `n = 10` per series).
+Total work scales as $K \cdot O((N/K)^3) = O(N^3 / K^2)$ vs. $O(N^3)$ monolithic (per-worker critical-path span is $O((N/K)^3)$). `p`-values are exact two-sided Mann-Whitney U (`-cpu=1` vs. `-cpu=8`, `n = 10` per series; non-overlapping series have exact `p = 1.08e-5`, shown as `<0.0001`).
 
 | Semiring | Variant | `-cpu=1` med ± IQR ms | `-cpu=4` med ± IQR ms | `-cpu=8` med ± IQR ms | `p` (1 vs 8) | Cumulative `B/op` (`-cpu=1`) | `allocs/op` (`-cpu=1`) | vs Sequential (`-cpu=1` / `-cpu=4` / `B/op` / `allocs`) |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
-| `TropicalMinPlus` | Sequential (`104`) | 0.0983 ± 0.0012 | 0.0952 ± 0.0006 | 0.0960 ± 0.0008 | `0.0002` | 99,408 | 26 | baseline |
-| `TropicalMinPlus` | Parallel (4 sub) (`104`) | 0.0845 ± 0.0007 | 0.0938 ± 0.0003 | 0.0949 ± 0.0003 | `0.0002` | 53,968 | 129 | 1.16× / 1.02× / -45.7% B/op / 5.0× allocs |
-| `TropicalMinPlus` | Sequential (`264`) | 0.4635 ± 0.0037 | 0.4585 ± 0.0029 | 0.4711 ± 0.0039 | `0.0002` | 598,800 | 30 | baseline |
-| `TropicalMinPlus` | Parallel (4 sub) (`264`) | 0.2480 ± 0.0023 | 0.2038 ± 0.0022 | 0.2128 ± 0.0014 | `0.0002` | 248,336 | 137 | 1.87× / 2.25× / -58.5% B/op / 4.6× allocs |
-| `Boolean` | Sequential (`104`) | 0.0515 ± 0.0018 | 0.0486 ± 0.0002 | 0.0486 ± 0.0004 | `0.0006` | 19,728 | 26 | baseline |
-| `Boolean` | Parallel (4 sub) (`104`) | 0.0583 ± 0.0003 | 0.0651 ± 0.0006 | 0.0654 ± 0.0004 | `0.0002` | 23,088 | 131 | **0.88× / 0.75× / +17.0% B/op regression** / 5.0× allocs |
-| `Boolean` | Sequential (`264`) | 0.2360 ± 0.0017 | 0.2327 ± 0.0033 | 0.2325 ± 0.0016 | `0.0257` | 106,832 | 30 | baseline |
-| `Boolean` | Parallel (4 sub) (`264`) | 0.1564 ± 0.0016 | 0.1507 ± 0.0008 | 0.1521 ± 0.0005 | `0.0002` | 71,024 | 139 | 1.51× / 1.54× / -33.5% B/op / 4.6× allocs |
-| `SumProduct` | Sequential (`104`) | 0.0689 ± 0.0007 | 0.0669 ± 0.0008 | 0.0687 ± 0.0014 | `0.7337` | 99,408 | 26 | baseline |
-| `SumProduct` | Parallel (4 sub) (`104`) | 0.0741 ± 0.0009 | 0.0837 ± 0.0007 | 0.0856 ± 0.0005 | `0.0002` | 53,968 | 129 | **0.93× / 0.80×** / -45.7% B/op / 5.0× allocs |
-| `SumProduct` | Sequential (`264`) | 0.3279 ± 0.0083 | 0.3193 ± 0.0028 | 0.3305 ± 0.0026 | `0.0757` | 598,800 | 30 | baseline |
-| `SumProduct` | Parallel (4 sub) (`264`) | 0.2049 ± 0.0009 | 0.1897 ± 0.0005 | 0.1976 ± 0.0008 | `0.0002` | 248,336 | 137 | 1.60× / 1.68× / -58.5% B/op / 4.6× allocs |
+| `TropicalMinPlus` | Sequential (`104`) | 0.0983 ± 0.0012 | 0.0952 ± 0.0006 | 0.0960 ± 0.0008 | `<0.0001` | 99,408 | 26 | baseline |
+| `TropicalMinPlus` | Parallel (4 sub) (`104`) | 0.0845 ± 0.0007 | 0.0938 ± 0.0003 | 0.0949 ± 0.0003 | `<0.0001` | 53,968 | 129 | 1.16× / 1.02× / -45.7% B/op / 5.0× allocs |
+| `TropicalMinPlus` | Sequential (`264`) | 0.4635 ± 0.0037 | 0.4585 ± 0.0029 | 0.4711 ± 0.0039 | `<0.0001` | 598,800 | 30 | baseline |
+| `TropicalMinPlus` | Parallel (4 sub) (`264`) | 0.2480 ± 0.0023 | 0.2038 ± 0.0022 | 0.2128 ± 0.0014 | `<0.0001` | 248,336 | 137 | 1.87× / 2.25× / -58.5% B/op / 4.6× allocs |
+| `Boolean` | Sequential (`104`) | 0.0515 ± 0.0018 | 0.0486 ± 0.0002 | 0.0486 ± 0.0004 | `0.0001` | 19,728 | 26 | baseline |
+| `Boolean` | Parallel (4 sub) (`104`) | 0.0583 ± 0.0003 | 0.0651 ± 0.0006 | 0.0654 ± 0.0004 | `<0.0001` | 23,088 | 131 | **0.88× / 0.75× / +17.0% B/op regression** / 5.0× allocs |
+| `Boolean` | Sequential (`264`) | 0.2360 ± 0.0017 | 0.2327 ± 0.0033 | 0.2325 ± 0.0016 | `0.0232` | 106,832 | 30 | baseline |
+| `Boolean` | Parallel (4 sub) (`264`) | 0.1564 ± 0.0016 | 0.1507 ± 0.0008 | 0.1521 ± 0.0005 | `<0.0001` | 71,024 | 139 | 1.51× / 1.54× / -33.5% B/op / 4.6× allocs |
+| `SumProduct` | Sequential (`104`) | 0.0689 ± 0.0007 | 0.0669 ± 0.0008 | 0.0687 ± 0.0014 | `0.7394` | 99,408 | 26 | baseline |
+| `SumProduct` | Parallel (4 sub) (`104`) | 0.0741 ± 0.0009 | 0.0837 ± 0.0007 | 0.0856 ± 0.0005 | `<0.0001` | 53,968 | 129 | **0.93× / 0.80×** / -45.7% B/op / 5.0× allocs |
+| `SumProduct` | Sequential (`264`) | 0.3279 ± 0.0083 | 0.3193 ± 0.0028 | 0.3305 ± 0.0026 | `0.0753` | 598,800 | 30 | baseline |
+| `SumProduct` | Parallel (4 sub) (`264`) | 0.2049 ± 0.0009 | 0.1897 ± 0.0005 | 0.1976 ± 0.0008 | `<0.0001` | 248,336 | 137 | 1.60× / 1.68× / -58.5% B/op / 4.6× allocs |
 
 ### 3. 1,000-Node 2-Level Hierarchical vs. Flat 1-Level vs. Monolithic vs. $M$-Source Dijkstra (`go/reducer/hierarchical_test.go`, `-count=10`, split `-cpu=1`, `-cpu=4`, `-cpu=8`)
 
@@ -212,16 +212,16 @@ Eliminated nested `errgroup` oversubscription (`4×4 = 16` workers on 8 cores), 
 
 | Semiring | Variant | `-cpu=1` med ± IQR ms | `-cpu=4` med ± IQR ms | `-cpu=8` med ± IQR ms | `p` (1 vs 8) | Cumulative `B/op` (`-cpu=1`) | `allocs/op` (`-cpu=1`) | vs Monolithic (`-cpu=1` / `-cpu=8` / `B/op` / `allocs`) |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
-| `TropicalMinPlus` | `Monolithic` | 6.954 ± 0.350 | 6.860 ± 0.361 | 6.585 ± 0.282 | `0.0058` | 8,132,008 | 39 | baseline |
-| `TropicalMinPlus` | `Flat1Level4Regions` | 2.097 ± 0.032 | 1.086 ± 0.023 | 1.093 ± 0.009 | `0.0002` | 2,285,952 | 152 | 3.32× / 6.02× / -71.9% B/op / 3.9× allocs |
-| `TropicalMinPlus` | `Hierarchical2Level` | 1.013 ± 0.015 | 0.857 ± 0.005 | 0.885 ± 0.005 | `0.0002` | 906,232 | 673 | 6.87× / 7.44× / -88.9% B/op / 17.3× allocs |
-| `TropicalMinPlus` | `MSourceDijkstra` | 0.330 ± 0.003 | 0.307 ± 0.010 | 0.302 ± 0.002 | `0.0002` | 272,312 | 7,459 | 21.09× / 21.80× / -96.7% B/op / 191.3× allocs |
-| `SumProduct` | `Monolithic` | 4.447 ± 0.205 | 4.624 ± 0.130 | 4.351 ± 0.111 | `0.1041` | 8,132,008 | 39 | baseline |
-| `SumProduct` | `Flat1Level4Regions` | 1.533 ± 0.044 | 0.927 ± 0.009 | 0.935 ± 0.009 | `0.0002` | 2,285,952 | 152 | 2.90× / 4.65× / -71.9% B/op / 3.9× allocs |
-| `SumProduct` | `Hierarchical2Level` | 0.845 ± 0.011 | 0.806 ± 0.003 | 0.818 ± 0.007 | `0.0002` | 906,232 | 673 | 5.26× / 5.32× / -88.9% B/op / 17.3× allocs |
-| `Boolean` | `Monolithic` | 3.073 ± 0.033 | 3.020 ± 0.015 | 3.019 ± 0.022 | `0.0002` | 1,102,824 | 39 | baseline |
-| `Boolean` | `Flat1Level4Regions` | 1.141 ± 0.012 | 0.711 ± 0.010 | 0.716 ± 0.005 | `0.0002` | 448,736 | 154 | 2.69× / 4.22× / -59.3% B/op / 3.9× allocs |
-| `Boolean` | `Hierarchical2Level` | 0.651 ± 0.006 | 0.654 ± 0.003 | 0.659 ± 0.004 | `0.0022` | 308,504 | 683 | 4.72× / 4.58× / -72.0% B/op / 17.5× allocs |
+| `TropicalMinPlus` | `Monolithic` | 6.954 ± 0.350 | 6.860 ± 0.361 | 6.585 ± 0.282 | `0.0039` | 8,132,008 | 39 | baseline |
+| `TropicalMinPlus` | `Flat1Level4Regions` | 2.097 ± 0.032 | 1.086 ± 0.023 | 1.093 ± 0.009 | `<0.0001` | 2,285,952 | 152 | 3.32× / 6.02× / -71.9% B/op / 3.9× allocs |
+| `TropicalMinPlus` | `Hierarchical2Level` | 1.013 ± 0.015 | 0.857 ± 0.005 | 0.885 ± 0.005 | `<0.0001` | 906,232 | 673 | 6.87× / 7.44× / -88.9% B/op / 17.3× allocs |
+| `TropicalMinPlus` | `MSourceDijkstra` | 0.330 ± 0.003 | 0.307 ± 0.010 | 0.302 ± 0.002 | `<0.0001` | 272,312 | 7,459 | 21.09× / 21.80× / -96.7% B/op / 191.3× allocs |
+| `SumProduct` | `Monolithic` | 4.447 ± 0.205 | 4.624 ± 0.130 | 4.351 ± 0.111 | `0.1051` | 8,132,008 | 39 | baseline |
+| `SumProduct` | `Flat1Level4Regions` | 1.533 ± 0.044 | 0.927 ± 0.009 | 0.935 ± 0.009 | `<0.0001` | 2,285,952 | 152 | 2.90× / 4.65× / -71.9% B/op / 3.9× allocs |
+| `SumProduct` | `Hierarchical2Level` | 0.845 ± 0.011 | 0.806 ± 0.003 | 0.818 ± 0.007 | `<0.0001` | 906,232 | 673 | 5.26× / 5.32× / -88.9% B/op / 17.3× allocs |
+| `Boolean` | `Monolithic` | 3.073 ± 0.033 | 3.020 ± 0.015 | 3.019 ± 0.022 | `<0.0001` | 1,102,824 | 39 | baseline |
+| `Boolean` | `Flat1Level4Regions` | 1.141 ± 0.012 | 0.711 ± 0.010 | 0.716 ± 0.005 | `<0.0001` | 448,736 | 154 | 2.69× / 4.22× / -59.3% B/op / 3.9× allocs |
+| `Boolean` | `Hierarchical2Level` | 0.651 ± 0.006 | 0.654 ± 0.003 | 0.659 ± 0.004 | `0.0011` | 308,504 | 683 | 4.72× / 4.58× / -72.0% B/op / 17.5× allocs |
 
 - **Honest Operating-Regime Verdict:**
   - **Decomposition + L1 cache fit (`-cpu=1`) drives most of the hierarchical gain** (`4.72×–6.87×` speedup and `-72.0%` to `-88.9%` cumulative `B/op`, at the cost of `17.3×–17.5×` as many small allocations/op).
