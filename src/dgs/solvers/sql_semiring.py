@@ -104,9 +104,8 @@ class SqliteSemiringReducer:
         if binding is None:
             raise ValueError(f"unsupported SQL semiring operator_kind: {operator_kind}")
 
-        self._validate_dataset_header(dataset_id, operator_kind)
-
         start = time.perf_counter()
+        self._validate_dataset_header(dataset_id, operator_kind)
         all_nodes = self._discover_nodes(dataset_id, capturing_states)
         capturing_set = set(capturing_states)
         eliminable = [n for n in all_nodes if n not in capturing_set]

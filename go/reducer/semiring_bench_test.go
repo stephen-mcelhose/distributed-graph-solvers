@@ -136,6 +136,9 @@ func TestReduceSemiring_crossSubdomainIntegrationParity(t *testing.T) {
 	})
 }
 
+// Note: when sweeping GOMAXPROCS under Go 1.26+ with b.Loop(), invoke
+// -cpu=1, -cpu=4, and -cpu=8 as separate `go test` processes so sample 0 of
+// each -cpu level does not inherit the prior level's GOMAXPROCS setting.
 func BenchmarkReduceSemiring_TropicalMinPlus(b *testing.B) {
 	ctx := context.Background()
 	s := semiring.TropicalMinPlus{}
