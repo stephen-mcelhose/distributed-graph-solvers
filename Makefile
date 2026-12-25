@@ -117,13 +117,17 @@ bench-paper: db-reset seed ## Run full publication-grade benchmark sweep (30 Py 
 	  } | tee "data/bench/go_reducer_cpu$$cpu.txt"; \
 	done
 
-benchstat: ## Summarize Go benchmark files with benchstat (or offline Mann-Whitney U fallback)
+benchstat: ## Summarize Go benchmark files with benchstat (or offline exact Mann-Whitney U fallback)
 	@if command -v benchstat >/dev/null 2>&1; then \
-	  benchstat data/bench/go_sqlite.txt data/bench/go_reducer_cpu1.txt data/bench/go_reducer_cpu4.txt data/bench/go_reducer_cpu8.txt; \
+	  benchstat data/bench/go_sqlite.txt; \
+	  benchstat data/bench/go_reducer_cpu1.txt data/bench/go_reducer_cpu4.txt; \
+	  benchstat data/bench/go_reducer_cpu1.txt data/bench/go_reducer_cpu8.txt; \
 	else \
-	  python3 scripts/benchstat_summary.py data/bench/go_sqlite.txt data/bench/go_reducer_cpu1.txt data/bench/go_reducer_cpu4.txt data/bench/go_reducer_cpu8.txt; \
+	  $(UV) run python scripts/benchstat_summary.py data/bench/go_sqlite.txt data/bench/go_reducer_cpu1.txt data/bench/go_reducer_cpu4.txt data/bench/go_reducer_cpu8.txt; \
 	  echo ""; \
-	  python3 scripts/benchstat_summary.py --compare data/bench/go_reducer_cpu1.txt data/bench/go_reducer_cpu8.txt; \
+	  $(UV) run python scripts/benchstat_summary.py --compare data/bench/go_reducer_cpu1.txt data/bench/go_reducer_cpu4.txt; \
+	  echo ""; \
+	  $(UV) run python scripts/benchstat_summary.py --compare data/bench/go_reducer_cpu1.txt data/bench/go_reducer_cpu8.txt; \
 	fi
 
 migrate: ## Apply SQL migrations to DB_PATH (default: data/dgs.db)
