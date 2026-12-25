@@ -152,40 +152,73 @@ Persistent record of empirical findings, measured benchmarks, gate decisions, an
 
 ---
 
-## Phase 6 — Generic Semiring Scatter-Gather Benchmarks (`go/reducer/semiring_bench_test.go`)
+## Issue #40 — Single-Session Hardened Benchmarks (Apple M2, `darwin/arm64`, 8 Cores)
 
-Measured on Apple M2 (`darwin/arm64`, 8 cores) using deterministic seeded multi-subdomain graphs (`|X| = 8` Capturing States, $K = 4$ disjoint subdomains of $24$ or $64$ internal nodes each):
+> **Benchmarking Philosophy:** These tables characterize different implementations across their operating regimes — not to claim one engine "beats" another universally, but to show honest I/O vs. compute splits, single-core (`-cpu=1`) vs. multi-core (`-cpu=4,8`) scaling, cumulative `B/op` (not peak live heap), and regressions alongside wins.
 
-| Semiring | Graph Size (`|X| + K×|Y_k|`) | Mode | ns/op | B/op | allocs/op | Speedup / Heap Delta |
-| --- | --- | --- | ---: | ---: | ---: | --- |
-| `TropicalMinPlus` | 104 (`8 + 4×24`) | Sequential | `96,117` | `99,409` | `26` | baseline |
-| `TropicalMinPlus` | 104 (`8 + 4×24`) | Parallel (4 subdomains) | `94,818` | `53,980` | `129` | `1.01×` faster, `-46%` heap |
-| `TropicalMinPlus` | 264 (`8 + 4×64`) | Sequential | `466,151` | `598,803` | `30` | baseline |
-| `TropicalMinPlus` | 264 (`8 + 4×64`) | Parallel (4 subdomains) | `217,617` | `248,340` | `137` | **`2.14×` faster, `-59%` heap** |
-| `Boolean` | 104 (`8 + 4×24`) | Sequential | `50,597` | `19,728` | `26` | baseline |
-| `Boolean` | 104 (`8 + 4×24`) | Parallel (4 subdomains) | `65,869` | `23,089` | `131` | `0.77×` (goroutine overhead dominates at $N=104$) |
-| `SumProduct` | 104 (`8 + 4×24`) | Sequential | `70,687` | `99,408` | `26` | baseline |
-| `SumProduct` | 104 (`8 + 4×24`) | Parallel (4 subdomains) | `86,786` | `53,968` | `129` | `0.81×`, `-46%` heap |
-| `SumProduct` | 264 (`8 + 4×64`) | Sequential | `325,871` | `598,803` | `30` | baseline |
-| `SumProduct` | 264 (`8 + 4×64`) | Parallel (4 subdomains) | `206,556` | `248,338` | `137` | **`1.58×` faster, `-59%` heap** |
+- **Single-Session Environment Metadata:**
+  - **Host:** Apple M2 (`darwin/arm64`, 8 cores), git SHA `6bf28c0`, single-threaded BLAS (`OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1`).
+  - **Python/SQLite:** Python `3.12.0`, NumPy `1.26.4`, SciPy `1.12.0`, SQLite `3.42.0` (`journal_mode=wal`, `synchronous=2`, `cache_size=-2000`, `temp_store=0`), `repeats=10`, `warmup=3`, external wall-clock timing wrapping `DROP TABLE` + `commit()`, sub-ms batching (`>= 5 ms`), zero mid-loop `reduction_runs` writes.
+  - **Go:** `go1.26.5`, `-count=5 -benchmem`, `b.ReportAllocs()`, `for b.Loop()` (DCE-safe), strictly sequential execution (zero CPU contention between Python and Go sweeps).
 
-**Empirical takeaway:** At $N \approx 100$ nodes, single-domain in-place `workingMatrix[T]` elimination is already under $100\text{ }\mu\text{s}$ so goroutine dispatch overhead roughly breaks even (though disjoint subdomains still cut heap usage by `46%`). By $N = 264$ nodes, $O((N/K)^3)$ vs. $O(N^3)$ scaling delivers **1.58×–2.14× wall-clock speedup** and **59% lower heap allocation** with exact cross-subdomain numerical parity (`TestReduceSemiring_crossSubdomainIntegrationParity`).
+### 1. SQLite vs. Pure Go (`workingMatrix`) vs. Python/LAPACK/SciPy (Same Host, Same Session)
 
----
+| Dataset | N | M | nnz | SQLite med ± IQR (ms) | Go DB+Red med (ms) | Go Pure med (ms) | Py DB+LAP med (ms) | Py Pure LAP (ms) | Py SciPy (ms) | `max_err` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `dense_spd_n10_m2` | 10 | 2 | 100 | `1.17 ± 0.13` | `0.0818` | `0.0030` | `0.077` | `0.015` | `0.021` | `4.44e-15` |
+| `dense_spd_n20_m4` | 20 | 4 | 400 | `4.04 ± 0.05` | `0.1841` | `0.0126` | `0.264` | `0.018` | `0.025` | `1.78e-14` |
+| `dense_spd_n40_m8` | 40 | 8 | 1,600 | `23.84 ± 0.33` | `0.5824` | `0.0505` | `0.977` | `0.028` | `0.037` | `3.20e-14` |
+| `dense_spd_n60_m12` | 60 | 12 | 3,600 | `79.52 ± 0.73` | `1.2147` | `0.1309` | `2.297` | `0.044` | `0.054` | `4.97e-14` |
+| `dense_spd_n100_m12` | 100 | 12 | 10,000 | `358.98 ± 1.78` | `3.3000` | `0.4113` | `6.680` | `0.103` | `0.118` | `1.49e-13` |
+| `sparse_spd_n10_m2` | 10 | 2 | 40 | `0.97 ± 0.04` | `0.0581` | `0.0016` | `0.043` | `0.015` | `0.072` | `0.00e+00` |
+| `sparse_spd_n20_m4` | 20 | 4 | 102 | `1.95 ± 0.12` | `0.0857` | `0.0048` | `0.083` | `0.019` | `0.080` | `4.44e-16` |
+| `sparse_spd_n40_m8` | 40 | 8 | 200 | `6.70 ± 0.25` | `0.1285` | `0.0121` | `0.152` | `0.029` | `0.108` | `8.88e-16` |
+| `sparse_spd_n60_m12` | 60 | 12 | 348 | `17.48 ± 0.21` | `0.1914` | `0.0265` | `0.254` | `0.044` | `0.155` | `4.44e-16` |
+| `sparse_spd_n100_m12` | 100 | 12 | 558 | `85.35 ± 1.24` | `0.3059` | `0.0741` | `0.442` | `0.104` | `0.299` | `8.88e-16` |
+| `markov_n20_m4` | 20 | 4 | 136 | `2.93 ± 0.12` | `0.1001` | `0.0060` | `0.107` | `0.020` | `0.082` | `3.33e-16` |
+| `markov_n60_m12` | 60 | 12 | 974 | `61.12 ± 0.86` | `0.4081` | `0.0553` | `0.648` | `0.047` | `0.171` | `6.73e-16` |
 
-## Issue #31 — 1,000-Node 2-Level Hierarchical Decomposition Over Shared Bus (`go/reducer/hierarchical_test.go`)
+- **Honest I/O vs. Compute Takeaways:**
+  - **Pure compute:** On dense $N \ge 40$, BLAS/LAPACK (`0.028–0.103 ms`) and SciPy Cholesky (`0.037–0.118 ms`) are **`1.8×–4.0×` faster** than Pure Go (`0.0505–0.4113 ms`). On small/sparse matrices ($N \le 100$ sparse, $N \le 20$ dense), Pure Go (`0.0016–0.0741 ms`) is faster than Python/LAPACK (`0.015–0.104 ms`) because Python/NumPy call overhead dominates tiny solves.
+  - **End-to-end DB+Reduce:** SQLite row scanning accounts for **`76%–97%` of Go's time** and **`65%–98.5%` of Python's time**. Go's `DBReadAndReduce` advantage at $N \ge 40$ is primarily faster typed row scanning than Python's `fetchall()` + `dict` loop, not faster linear algebra.
+  - **Pure SQLite (with full cleanup + WAL commit):** Practical for small sparse subdomains ($N \le 60 \implies 0.97\text{–}17.48\text{ ms}$), lagging `Py DB+LAP` by `15.2×–193.2×`.
 
-Measured on Apple M2 (`darwin/arm64`, 8 cores) on a deterministic 1,000-node two-level network:
-- **Level 0 (Global Shared Bus $X_{\text{bus}}$):** `8` Capturing States ($|X| \le 12$)
-- **Level 1 (4 Regional Interfaces):** `4 × 8 = 32` border nodes
-- **Level 2 (16 Independent Leaf Networks):** `4 × 4 × 60 = 960` internal nodes (`68 × 68` per leaf matrix)
-- **Composition:** Level 1 parallel leaf reductions lifted via `reducer.MergeSemiringReductions` into a 40-node higher-order graph, then Level 2 parallel reduction onto `X_bus`.
+### 2. Generic Semiring Scatter-Gather Deconfounded (`go/reducer/semiring_bench_test.go`, `-count=5 -cpu=1,4,8`)
 
-| Semiring | Mode | ns/op | ms/op | B/op | allocs/op | Speedup / Heap Delta |
-| --- | --- | ---: | ---: | ---: | ---: | --- |
-| `TropicalMinPlus` | Monolithic 1,000-node | `6,733,863` | `6.73 ms` | `8,132,076` | `39` | baseline |
-| `TropicalMinPlus` | **2-Level Hierarchical** | **`519,895`** | **`0.52 ms`** | **`907,700`** | `688` | **`12.95×` faster, `-88.8%` heap** |
-| `SumProduct` | Monolithic 1,000-node | `4,497,604` | `4.50 ms` | `8,132,009` | `39` | baseline |
-| `SumProduct` | **2-Level Hierarchical** | **`462,688`** | **`0.46 ms`** | **`907,627`** | `688` | **`9.72×` faster, `-88.8%` heap** |
+Total work scales as $K \cdot O((N/K)^3) = O(N^3 / K^2)$ vs. $O(N^3)$ monolithic (per-worker critical-path span is $O((N/K)^3)$).
 
-Exact parity with the monolithic 1,000-node solve is verified in `TestHierarchical1000Node_matchesMonolithicSolve` (`≤ 1e-9` for `TropicalMinPlus` including `0.0` zero-cost edges and `SumProduct` preserving cyclic `(u, u)` self-loops; exact equality for `Boolean`), and backdoor edge detection is verified at both Level 1 and Level 2 (`TestHierarchical1000Node_rejectsCrossLeafAndCrossRegionBackdoors`).
+| Semiring | Nodes | Mode | `-cpu=1` med (ms) | `-cpu=4` med (ms) | `-cpu=8` med (ms) | Cumulative `B/op` | `allocs/op` | `-cpu=1` / `-cpu=4` Speedup & `B/op` Delta |
+| :--- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `TropicalMinPlus` | 104 | Sequential | `0.0979` | `0.0963` | `0.0968` | `99,408` | `26` | baseline |
+| `TropicalMinPlus` | 104 | Parallel (4 sub) | `0.0861` | `0.0959` | `0.0969` | `53,968` | `129` | `1.14×` / `1.00×`, `-45.7%` B/op (`+5.0×` allocs) |
+| `TropicalMinPlus` | 264 | Sequential | `0.4830` | `0.4655` | `0.4641` | `598,800` | `30` | baseline |
+| `TropicalMinPlus` | 264 | Parallel (4 sub) | `0.2640` | `0.2089` | `0.2243` | `248,336` | `137` | **`1.83×` / `2.23×`**, `-58.5%` B/op (`+4.6×` allocs) |
+| `Boolean` | 104 | Sequential | `0.0501` | `0.0503` | `0.0498` | `19,728` | `26` | baseline |
+| `Boolean` | 104 | Parallel (4 sub) | `0.0589` | `0.0653` | `0.0653` | `23,088` | `131` | **`0.85×` / `0.77×`**, **`+17.0%` B/op regression** |
+| `Boolean` | 264 | Sequential | `0.2338` | `0.2327` | `0.2332` | `106,832` | `30` | baseline |
+| `Boolean` | 264 | Parallel (4 sub) | `0.1569` | `0.1510` | `0.1524` | `71,024` | `139` | **`1.49×` / `1.54×`**, `-33.5%` B/op (`+4.6×` allocs) |
+| `SumProduct` | 104 | Sequential | `0.0692` | `0.0684` | `0.0691` | `99,408` | `26` | baseline |
+| `SumProduct` | 104 | Parallel (4 sub) | `0.0766` | `0.0851` | `0.0862` | `53,968` | `129` | `0.90×` / `0.80×`, `-45.7%` B/op (`+5.0×` allocs) |
+| `SumProduct` | 264 | Sequential | `0.3301` | `0.3196` | `0.3325` | `598,800` | `30` | baseline |
+| `SumProduct` | 264 | Parallel (4 sub) | `0.2080` | `0.1898` | `0.2001` | `248,336` | `137` | **`1.59×` / `1.68×`**, `-58.5%` B/op (`+4.6×` allocs) |
+
+### 3. 1,000-Node 2-Level Hierarchical vs. Flat 1-Level vs. Monolithic vs. $M$-Source Dijkstra (`go/reducer/hierarchical_test.go`, `-count=5 -cpu=1,4,8`)
+
+Eliminated nested `errgroup` oversubscription (`4×4 = 16` workers on 8 cores), added `Flat1Level4Regions` and exact $M$-source absorbing-boundary `MSourceDijkstra` baselines, and included `0.0` zero-cost edges.
+
+| Semiring | Mode | `-cpu=1` med (ms) | `-cpu=4` med (ms) | `-cpu=8` med (ms) | Cumulative `B/op` | `allocs/op` | vs. Monolithic (`-cpu=1` / `-cpu=4`) |
+| :--- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `TropicalMinPlus` | Monolithic 1,000-node | `6.872` | `6.691` | `6.520` | `8,132,008` | `39` | baseline |
+| `TropicalMinPlus` | Flat 1-Level (4 regions) | `2.098` | `1.104` | `1.097` | `2,285,952` | `152` | `3.28×` / `6.06×`, `-71.9%` B/op |
+| `TropicalMinPlus` | **2-Level Hierarchical** | `1.016` | `0.861` | `0.892` | `906,232` | `673` | **`6.76×` / `7.77×`**, `-88.9%` B/op (`17.3×` allocs) |
+| `TropicalMinPlus` | **$M$-Source Dijkstra** | `0.332` | **`0.305`** | **`0.305`** | `272,312` | `7,459` | **`20.7×` / `21.9×`** (`2.8×` faster than 2-Level) |
+| `SumProduct` | Monolithic 1,000-node | `4.526` | `4.577` | `4.204` | `8,132,008` | `39` | baseline |
+| `SumProduct` | Flat 1-Level (4 regions) | `1.534` | `0.947` | `0.935` | `2,285,952` | `152` | `2.95×` / `4.83×`, `-71.9%` B/op |
+| `SumProduct` | **2-Level Hierarchical** | `0.841` | `0.825` | `0.830` | `906,232` | `673` | **`5.38×` / `5.55×`**, `-88.9%` B/op (`17.3×` allocs) |
+| `Boolean` | Monolithic 1,000-node | `3.071` | `3.054` | `3.045` | `1,102,824` | `39` | baseline |
+| `Boolean` | Flat 1-Level (4 regions) | `1.133` | `0.716` | `0.729` | `448,736` | `154` | `2.71×` / `4.27×`, `-59.3%` B/op |
+| `Boolean` | **2-Level Hierarchical** | `0.653` | `0.661` | `0.663` | `308,504` | `683` | **`4.71×` / `4.62×`**, `-72.0%` B/op (`17.5×` allocs) |
+
+- **Honest Operating-Regime Verdict:**
+  - **Decomposition + L1 cache fit (`-cpu=1`) drives most of the hierarchical gain** (`4.71×–6.76×` speedup and `-72.0%` to `-88.9%` cumulative `B/op`, at the cost of `17.3×–17.5×` more small allocations/op).
+  - **For static single-machine shortest paths (`TropicalMinPlus`), $M$-source Dijkstra (`0.305 ms`) is `2.8×` faster** than 2-Level Hierarchical (`0.861 ms`). Hierarchical semiring reduction earns its keep when you need **non-Dijkstra semirings** (cyclic `SumProduct`, `LinearField`, `Kron`, `Boolean`, `Regexp`, `Provenance`) or **decoupled subsystem summarization** where leaf networks only publish compact `8×8` boundary operators without exposing internal topologies.
