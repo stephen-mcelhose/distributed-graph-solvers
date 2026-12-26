@@ -101,20 +101,22 @@ func (e *IntegerOverflowError) Error() string {
 	)
 }
 
-// DivisibilityGuard returns a SemiringGuard that rejects pivot pairs whose
-// 2x2 Star2x2 loop lcm(p01, p10) would overflow uint64.
-// For full end-to-end overflow safety across all Schur updates, ensure all
-// input periods divide a common macro-hyperperiod <= math.MaxUint64.
+// DivisibilityGuard returns a SemiringGuard that rejects 2x2 pivot pairs whose
+// Star2x2 loop lcm(p01, p10) would overflow uint64 (via semiring.WillLCMOverflow).
+// Note: pivot guards do not inspect 1x1 scalar pivots or B ⊗ D* ⊗ C Schur updates;
+// for full end-to-end overflow immunity, pre-check all edge periods with
+// semiring.MacroHyperperiodOverflows(periods...).
 func DivisibilityGuard() SemiringGuard[uint64] {
 	return SemiringGuard[uint64]{
 		CheckPair: checkDivisibilityPivotPair,
 	}
 }
 
-// DualDivisibilityGuard returns a SemiringGuard that rejects pivot pairs whose
-// 2x2 Star2x2 loop lcm(p00, gcd(p01, p10)) would overflow uint64.
-// For full end-to-end overflow safety across all Schur updates, ensure all
-// input periods divide a common macro-hyperperiod <= math.MaxUint64.
+// DualDivisibilityGuard returns a SemiringGuard that rejects 2x2 pivot pairs whose
+// Star2x2 loop lcm(p00, gcd(p01, p10)) would overflow uint64 (via semiring.WillLCMOverflow).
+// Note: pivot guards do not inspect 1x1 scalar pivots or parallel Plus lcm updates;
+// for full end-to-end overflow immunity, pre-check all edge periods with
+// semiring.MacroHyperperiodOverflows(periods...).
 func DualDivisibilityGuard() SemiringGuard[uint64] {
 	return SemiringGuard[uint64]{
 		CheckPair: checkDualDivisibilityPivotPair,

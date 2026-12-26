@@ -631,7 +631,7 @@ def expectationSemiring : StarSemiring ExpectationRat where
       ring
 
 -- ============================================================================
--- 9. Divisibility & DualDivisibility Conway Star-Semirings (`go/semiring/divisibility.go`)
+-- 8. Divisibility & DualDivisibility Conway Star-Semirings (`go/semiring/divisibility.go`)
 -- ============================================================================
 
 private theorem nat_lcm_gcd_distrib_left (a b c : ℕ) :

@@ -155,38 +155,41 @@ func TestDivisibilityGuard_MUST_reject_uint64_lcm_overflow_on_pivot_pair(t *test
 	const a uint64 = math.MaxUint64
 	const b uint64 = math.MaxUint64 - 1
 
-	t.Run("DivisibilityGuard", func(t *testing.T) {
-		_, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.Divisibility{}, reducer.SemiringGraph[uint64]{
-			CapturingStates: caps,
-			Edges: []reducer.SemiringEdge[uint64]{
-				{SourceNode: 1, TargetNode: 10, Weight: 2},
-				{SourceNode: 10, TargetNode: 11, Weight: a},
-				{SourceNode: 11, TargetNode: 10, Weight: b},
-				{SourceNode: 11, TargetNode: 2, Weight: 3},
-			},
-		}, reducer.DivisibilityGuard())
-		require.Error(t, err)
-		var overflowErr *reducer.IntegerOverflowError
-		require.True(t, errors.As(err, &overflowErr), "expected IntegerOverflowError, got %v", err)
-		require.Equal(t, "divisibility", overflowErr.Domain)
-	})
+	_, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.Divisibility{}, reducer.SemiringGraph[uint64]{
+		CapturingStates: caps,
+		Edges: []reducer.SemiringEdge[uint64]{
+			{SourceNode: 1, TargetNode: 10, Weight: 2},
+			{SourceNode: 10, TargetNode: 11, Weight: a},
+			{SourceNode: 11, TargetNode: 10, Weight: b},
+			{SourceNode: 11, TargetNode: 2, Weight: 3},
+		},
+	}, reducer.DivisibilityGuard())
+	require.Error(t, err)
+	var overflowErr *reducer.IntegerOverflowError
+	require.True(t, errors.As(err, &overflowErr), "expected IntegerOverflowError, got %v", err)
+	require.Equal(t, "divisibility", overflowErr.Domain)
+}
 
-	t.Run("DualDivisibilityGuard", func(t *testing.T) {
-		_, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.DualDivisibility{}, reducer.SemiringGraph[uint64]{
-			CapturingStates: caps,
-			Edges: []reducer.SemiringEdge[uint64]{
-				{SourceNode: 1, TargetNode: 10, Weight: 2},
-				{SourceNode: 10, TargetNode: 10, Weight: a},
-				{SourceNode: 10, TargetNode: 11, Weight: b},
-				{SourceNode: 11, TargetNode: 10, Weight: b},
-				{SourceNode: 11, TargetNode: 2, Weight: 3},
-			},
-		}, reducer.DualDivisibilityGuard())
-		require.Error(t, err)
-		var overflowErr *reducer.IntegerOverflowError
-		require.True(t, errors.As(err, &overflowErr), "expected IntegerOverflowError, got %v", err)
-		require.Equal(t, "dual_divisibility", overflowErr.Domain)
-	})
+func TestDualDivisibilityGuard_MUST_reject_uint64_lcm_overflow_on_pivot_pair(t *testing.T) {
+	ctx := context.Background()
+	caps := graph.CapturingStates{1, 2}
+	const a uint64 = math.MaxUint64
+	const b uint64 = math.MaxUint64 - 1
+
+	_, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.DualDivisibility{}, reducer.SemiringGraph[uint64]{
+		CapturingStates: caps,
+		Edges: []reducer.SemiringEdge[uint64]{
+			{SourceNode: 1, TargetNode: 10, Weight: 2},
+			{SourceNode: 10, TargetNode: 10, Weight: a},
+			{SourceNode: 10, TargetNode: 11, Weight: b},
+			{SourceNode: 11, TargetNode: 10, Weight: b},
+			{SourceNode: 11, TargetNode: 2, Weight: 3},
+		},
+	}, reducer.DualDivisibilityGuard())
+	require.Error(t, err)
+	var overflowErr *reducer.IntegerOverflowError
+	require.True(t, errors.As(err, &overflowErr), "expected IntegerOverflowError, got %v", err)
+	require.Equal(t, "dual_divisibility", overflowErr.Domain)
 }
 
 func TestDivisibility_Worked3NodeElimination(t *testing.T) {
@@ -263,15 +266,16 @@ func TestDivisibility_WorkedTwoBranchSDFPipeline(t *testing.T) {
 	require.Equal(t, semiring.Tuple[uint64, uint64]{First: 2, Second: 6}, prodRes.Values[0][1])
 
 	// Parallel barrier join of pre-reduced branch hyperperiods (4 and 6) via DualDivisibility:
-	// passthrough edge weight = DualDivisibility.One() (0) so gcd(period, 0) = period,
+	// passthrough edge weight = dual.One() (0) so gcd(period, 0) = period,
 	// yielding simultaneous barrier hyperperiod lcm(4, 6) = 12.
-	barrierRes, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.DualDivisibility{}, reducer.SemiringGraph[uint64]{
+	dual := semiring.DualDivisibility{}
+	barrierRes, err := reducer.ReduceSemiringToCapturingStates(ctx, dual, reducer.SemiringGraph[uint64]{
 		CapturingStates: caps,
 		Edges: []reducer.SemiringEdge[uint64]{
 			{SourceNode: source, TargetNode: branchA, Weight: 4},
-			{SourceNode: branchA, TargetNode: sink, Weight: 0},
+			{SourceNode: branchA, TargetNode: sink, Weight: dual.One()},
 			{SourceNode: source, TargetNode: branchB, Weight: 6},
-			{SourceNode: branchB, TargetNode: sink, Weight: 0},
+			{SourceNode: branchB, TargetNode: sink, Weight: dual.One()},
 		},
 	}, reducer.DualDivisibilityGuard())
 	require.NoError(t, err)
