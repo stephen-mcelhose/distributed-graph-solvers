@@ -96,12 +96,11 @@ func TestDualDivisibility_MUST_satisfy_conway_star_semiring_laws(t *testing.T) {
 }
 
 func TestDivisibility_Star2x2_MUST_satisfy_left_and_right_fixed_points(t *testing.T) {
-	t.Run("Divisibility", func(t *testing.T) {
-		assertStar2x2FixedPoints(t, semiring.Divisibility{})
-	})
-	t.Run("DualDivisibility", func(t *testing.T) {
-		assertStar2x2FixedPoints(t, semiring.DualDivisibility{})
-	})
+	assertStar2x2FixedPoints(t, semiring.Divisibility{})
+}
+
+func TestDualDivisibility_Star2x2_MUST_satisfy_left_and_right_fixed_points(t *testing.T) {
+	assertStar2x2FixedPoints(t, semiring.DualDivisibility{})
 }
 
 func TestDivisibility_Product_MUST_satisfy_semiring_laws(t *testing.T) {
@@ -150,4 +149,45 @@ func TestWillLCMOverflow_MUST_match_exact_uint64_overflow_boundary(t *testing.T)
 	require.False(t, semiring.WillLCMOverflow(math.MaxUint64, 1))
 	require.False(t, semiring.WillLCMOverflow(math.MaxUint64, math.MaxUint64))
 	require.True(t, semiring.WillLCMOverflow(math.MaxUint64, math.MaxUint64-1))
+}
+
+func TestMacroHyperperiodOverflows_MUST_detect_global_uint64_lcm_overflow(t *testing.T) {
+	maxU64 := new(big.Int).SetUint64(math.MaxUint64)
+
+	rapid.Check(t, func(rt *rapid.T) {
+		n := rapid.IntRange(0, 8).Draw(rt, "n")
+		periods := make([]uint64, n)
+		for i := range n {
+			// Mix small periods, zeros, and large uint64 values to exercise both overflow and non-overflow.
+			if rapid.Bool().Draw(rt, "large") {
+				periods[i] = rapid.Uint64().Draw(rt, "p_large")
+			} else {
+				periods[i] = rapid.Uint64Range(0, 1000).Draw(rt, "p_small")
+			}
+		}
+
+		// Exact arbitrary-precision lcm of all non-zero periods.
+		acc := big.NewInt(1)
+		for _, p := range periods {
+			if p == 0 {
+				continue
+			}
+			bp := new(big.Int).SetUint64(p)
+			g := new(big.Int).GCD(nil, nil, acc, bp)
+			acc = new(big.Int).Mul(new(big.Int).Quo(acc, g), bp)
+		}
+		wantOverflow := acc.Cmp(maxU64) > 0
+		require.Equal(t, wantOverflow, semiring.MacroHyperperiodOverflows(periods...), "periods=%v", periods)
+	})
+
+	// 3-way overflow where every pair fits in uint64: 10^7, 10^7+1, 10^7+3 are pairwise coprime
+	// with pairwise lcm ~10^14 < MaxUint64 (~1.84e19), but 3-way lcm ~10^21 > MaxUint64.
+	require.False(t, semiring.WillLCMOverflow(10_000_000, 10_000_001))
+	require.False(t, semiring.WillLCMOverflow(10_000_000, 10_000_003))
+	require.False(t, semiring.WillLCMOverflow(10_000_001, 10_000_003))
+	require.True(t, semiring.MacroHyperperiodOverflows(10_000_000, 10_000_001, 10_000_003))
+
+	// Empty and zero-only slices never overflow.
+	require.False(t, semiring.MacroHyperperiodOverflows())
+	require.False(t, semiring.MacroHyperperiodOverflows(0, 0, math.MaxUint64))
 }

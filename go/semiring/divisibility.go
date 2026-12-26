@@ -61,9 +61,15 @@ func (Divisibility) Star(uint64) uint64 {
 // Pairing Divisibility and DualDivisibility via Product[uint64, uint64] computes
 // exact lower (gcd) and upper (lcm) divisibility bounds in a single integer pass.
 //
+// Warning (Go zero-value footgun): Because DualDivisibility.Zero() is 1 (absent
+// edge) while DualDivisibility.One() is 0 (absorbing top: lcm(x, 0) = 0), an
+// omitted Weight field in a Go struct literal defaults to 0 and silently acts as
+// One() rather than an absent edge. Always initialize edges explicitly with
+// dual.One() / dual.Zero() instead of raw 0 / 1 literals.
+//
 // Overflow precondition: Plus computes lcm(a, b), which can overflow uint64
-// when WillLCMOverflow(a, b) is true. Ensure all input periods divide a common
-// macro-hyperperiod <= 2^64-1.
+// when WillLCMOverflow(a, b) is true. Pre-check all edge periods with
+// MacroHyperperiodOverflows before running reductions.
 type DualDivisibility struct{}
 
 // Plus returns the least common multiple lcm(a, b) across parallel branches,
@@ -101,6 +107,27 @@ func WillLCMOverflow(a, b uint64) bool {
 		return false
 	}
 	return a/gcdUint64(a, b) > math.MaxUint64/b
+}
+
+// MacroHyperperiodOverflows reports whether the combined least common multiple
+// of all non-zero periods exceeds math.MaxUint64.
+//
+// Because the divisors of any finite hyperperiod H <= math.MaxUint64 are closed
+// under both gcd and lcm, a false return certifies that all downstream
+// Divisibility and DualDivisibility reductions (including 1x1 pivots,
+// B ⊗ D* ⊗ C updates, and parallel Plus merges) cannot overflow uint64.
+func MacroHyperperiodOverflows(periods ...uint64) bool {
+	var acc uint64 = 1
+	for _, p := range periods {
+		if p == 0 {
+			continue
+		}
+		if WillLCMOverflow(acc, p) {
+			return true
+		}
+		acc = lcmUint64(acc, p)
+	}
+	return false
 }
 
 func gcdUint64(a, b uint64) uint64 {
