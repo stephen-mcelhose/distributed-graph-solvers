@@ -1,14 +1,17 @@
-"""Layer 4 Formal Verification Governance check (`make verify-formal` & `make check`).
+"""Layer 4 Formal Verification Governance check (`make verify-formal`, `make check`, & CI).
 
 Verifies:
-  1. Zero soundness escapes (`sorry`, `admit`, `axiom`, `unsafe`, `opaque`,
-     `native_decide`, `implemented_by`, `extern`, `partial`, `sorryAx`) exist
-     anywhere in `formal/DGS.lean` or `formal/DGS/**/*.lean` after stripping
-     Lean string literals, `--` line comments, and nested `/- ... -/` block comments.
-  2. Every proof module under `formal/DGS/` (except executable `Oracle.lean`) is
-     imported by `formal/DGS.lean` so no module can silently go uncompiled.
+  1. Zero soundness escapes (`sorry`, `sorryAx`, `admit`, `axiom`, `unsafe`, `opaque`,
+     `native_decide`, `implemented_by`, `extern`, `partial`, `ofReduceBool`,
+     `trustCompiler`, `skipKernelTC`, `elab`, `macro`, `run_cmd`) exist anywhere in
+     `formal/DGS.lean` or `formal/DGS/**/*.lean` after lexically stripping `--` line
+     comments, nested `/- ... -/` block comments, char literals (`'...'`), and non-code
+     segments of string / interpolated `s!"...{expr}..."` literals.
+  2. Every proof module under `formal/DGS/` (except executable `formal/DGS/Oracle.lean`)
+     is imported by `formal/DGS.lean` so no module can silently go uncompiled.
   3. Every math trick `T-01`..`T-XX` in `docs/math-toolbox.md` is explicitly mapped
-     either to verified Lean 4 theorem(s) or to an honest numeric/SQL/IO exemption.
+     either to non-empty verified Lean 4 theorem(s) or to a non-empty exemption, with
+     no stale keys.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 FORMAL_ROOT = REPO_ROOT / "formal"
 FORMAL_DIR = FORMAL_ROOT / "DGS"
 ROOT_MODULE = FORMAL_ROOT / "DGS.lean"
+ORACLE_MODULE = FORMAL_DIR / "Oracle.lean"
 TOOLBOX_PATH = REPO_ROOT / "docs/math-toolbox.md"
 
 FORBIDDEN_TOKENS: tuple[str, ...] = (
@@ -34,8 +38,18 @@ FORBIDDEN_TOKENS: tuple[str, ...] = (
     "implemented_by",
     "extern",
     "partial",
+    "ofReduceBool",
+    "trustCompiler",
+    "skipKernelTC",
+    "elab",
+    "macro",
+    "run_cmd",
 )
 FORBIDDEN_RE = re.compile(r"\b(" + "|".join(FORBIDDEN_TOKENS) + r")\b")
+THEOREM_RE = re.compile(
+    r"^\s*(?:@\[[^\]]+\]\s*)*theorem\s+([A-Za-z0-9_']+)",
+    re.MULTILINE,
+)
 
 # Authoritative mapping from docs/math-toolbox.md tricks to Lean 4 theorems (or exemptions).
 TRICK_TO_THEOREMS: dict[str, list[str] | str] = {
@@ -73,33 +87,23 @@ TRICK_TO_THEOREMS: dict[str, list[str] | str] = {
 
 
 def strip_lean_comments_and_strings(source: str) -> str:
-    """Strip `--` line comments, nested `/- ... -/` block comments, and string literals
-    while preserving newline counts so reported line numbers stay exact."""
+    """Strip `--` line comments, nested `/- ... -/` block comments, char literals (`'...'`),
+    and plain string text while preserving `{...}` code inside interpolated `s!"..."` strings
+    and preserving exact line numbers."""
     out: list[str] = []
     i = 0
     n = len(source)
     block_depth = 0
-    in_string = False
+    # Stack of active string modes: each entry is (is_interpolated, brace_depth_inside_interp).
+    # When top entry has brace_depth > 0, we are scanning live Lean code inside `{...}`!
+    str_stack: list[list[int]] = []  # [is_interp (0|1), brace_depth]
+
+    def in_string_text() -> bool:
+        return bool(str_stack) and str_stack[-1][1] == 0
 
     while i < n:
         ch = source[i]
         nxt = source[i + 1] if i + 1 < n else ""
-
-        if in_string:
-            if ch == "\\" and i + 1 < n:
-                out.append("  ")
-                i += 2
-            elif ch == '"':
-                in_string = False
-                out.append(" ")
-                i += 1
-            elif ch == "\n":
-                out.append("\n")
-                i += 1
-            else:
-                out.append(" ")
-                i += 1
-            continue
 
         if block_depth > 0:
             if ch == "/" and nxt == "-":
@@ -118,6 +122,40 @@ def strip_lean_comments_and_strings(source: str) -> str:
                 i += 1
             continue
 
+        if in_string_text():
+            is_interp = bool(str_stack[-1][0])
+            if ch == "\\" and i + 1 < n:
+                out.append("  ")
+                i += 2
+            elif is_interp and ch == "{":
+                str_stack[-1][1] = 1
+                out.append(" ")
+                i += 1
+            elif ch == '"':
+                str_stack.pop()
+                out.append(" ")
+                i += 1
+            elif ch == "\n":
+                out.append("\n")
+                i += 1
+            else:
+                out.append(" ")
+                i += 1
+            continue
+
+        # Live Lean code (top-level or inside `{...}` of an interpolated string):
+        if str_stack and str_stack[-1][1] > 0:
+            if ch == "{":
+                str_stack[-1][1] += 1
+                out.append(ch)
+                i += 1
+                continue
+            if ch == "}":
+                str_stack[-1][1] -= 1
+                out.append(" " if str_stack[-1][1] == 0 else ch)
+                i += 1
+                continue
+
         if ch == "/" and nxt == "-":
             block_depth = 1
             out.append("  ")
@@ -126,8 +164,34 @@ def strip_lean_comments_and_strings(source: str) -> str:
             while i < n and source[i] != "\n":
                 out.append(" ")
                 i += 1
+        elif ch == "'":
+            # Lean char literal: `'a'`, `'"'`, `'\''`, `'\n'`, `'\x41'`, etc.
+            # Guard against prime identifiers like `x'` by requiring a closing `'` on same line
+            # without unescaped newline and starting after non-identifier char.
+            prev_ch = source[i - 1] if i > 0 else " "
+            if not (prev_ch.isalnum() or prev_ch in "_'"):
+                j = i + 1
+                if j < n and source[j] == "\\" and j + 1 < n:
+                    j += 2
+                elif j < n and source[j] != "\n":
+                    j += 1
+                while j < n and source[j] not in ("'", "\n") and (j - i) <= 8:
+                    j += 1
+                if j < n and source[j] == "'":
+                    out.append(" " * (j - i + 1))
+                    i = j + 1
+                    continue
+            out.append(ch)
+            i += 1
         elif ch == '"':
-            in_string = True
+            # Detect interpolated string prefix like `s!"` or `m!"`.
+            is_interp = (
+                i >= 2
+                and source[i - 1] == "!"
+                and source[i - 2].isalpha()
+                and (i == 2 or not (source[i - 3].isalnum() or source[i - 3] == "_"))
+            )
+            str_stack.append([1 if is_interp else 0, 0])
             out.append(" ")
             i += 1
         else:
@@ -146,7 +210,7 @@ def main() -> int:
 
     scan_files = ([ROOT_MODULE] if ROOT_MODULE.exists() else []) + dgs_files
 
-    # 1. Check root module imports every proof module (except executable Oracle.lean).
+    # 1. Check root module imports every proof module (except executable formal/DGS/Oracle.lean).
     if not ROOT_MODULE.exists():
         errors.append(f"missing root Lean library file: {ROOT_MODULE}")
     else:
@@ -158,7 +222,7 @@ def main() -> int:
             )
         )
         for path in dgs_files:
-            if path.name == "Oracle.lean":
+            if path.resolve() == ORACLE_MODULE.resolve():
                 continue
             rel = path.relative_to(FORMAL_ROOT).with_suffix("")
             mod_name = ".".join(rel.parts)
@@ -178,10 +242,10 @@ def main() -> int:
                 errors.append(
                     f"{path.relative_to(REPO_ROOT)}:{idx}: forbidden soundness escape `{m.group(1)}`"
                 )
-        for m in re.finditer(r"^\s*theorem\s+([A-Za-z0-9_']+)", cleaned, re.MULTILINE):
+        for m in THEOREM_RE.finditer(cleaned):
             all_theorems.add(m.group(1))
 
-    # 3. Verify every trick in docs/math-toolbox.md is accounted for.
+    # 3. Verify every trick in docs/math-toolbox.md is accounted for (and no stale/empty entries).
     toolbox_text = TOOLBOX_PATH.read_text(encoding="utf-8")
     discovered_tricks = sorted(set(re.findall(r"### Trick (T-\d+)", toolbox_text)))
 
@@ -195,11 +259,23 @@ def main() -> int:
             continue
         mapping = TRICK_TO_THEOREMS[trick]
         if isinstance(mapping, list):
+            if not mapping:
+                errors.append(f"{trick}: TRICK_TO_THEOREMS entry must not be an empty list")
             for thm in mapping:
                 if thm not in all_theorems:
                     errors.append(
-                        f"{trick}: mapped theorem `{thm}` not found in {FORMAL_DIR.relative_to(REPO_ROOT)}"
+                        f"{trick}: mapped theorem `{thm}` not found in "
+                        f"{FORMAL_DIR.relative_to(REPO_ROOT)}"
                     )
+        elif not mapping.strip():
+            errors.append(f"{trick}: TRICK_TO_THEOREMS exemption string must not be empty")
+
+    stale = sorted(set(TRICK_TO_THEOREMS) - set(discovered_tricks))
+    for trick in stale:
+        errors.append(
+            f"TRICK_TO_THEOREMS contains stale key `{trick}` not found in "
+            f"{TOOLBOX_PATH.relative_to(REPO_ROOT)}"
+        )
 
     if errors:
         print("Formal verification sync FAILED:", file=sys.stderr)

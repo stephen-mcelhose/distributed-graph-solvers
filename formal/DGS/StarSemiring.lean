@@ -23,9 +23,10 @@ matching `go/reducer/guards.go`.
 
 We intentionally do NOT assume `plus` is idempotent (`a ⊕ a = a`) or `times` is commutative
 (`a ⊗ b = b ⊗ a`), so every theorem proved over `StarSemiring` holds for any valid instance
-(see `SemiringCatalog.lean` for instantiated types; note per `C-15` that Go `Regexp` and
-`Provenance` satisfy these laws modulo language/polynomial equivalence rather than raw `string`
-equality).
+(see `SemiringCatalog.lean` for instantiated types; per `C-15`, Go `Regexp` satisfies these
+laws modulo regular-language equivalence, while Go `Provenance` with `Star("1") = "1"` is
+a `StarSemiring` only under idempotent/absorptive provenance semantics and an acyclic semiring
+for non-idempotent bag polynomials `ℕ[X]`).
 -/
 structure StarSemiring (α : Type u) where
   zero : α
@@ -50,9 +51,9 @@ structure StarSemiring (α : Type u) where
 
 /--
 A `ConwayStarSemiring` adds Conway's sum-star and product-star identities on top of
-`StarSemiring` (total convergence `∀ a, isConvergent a`). These two axioms are required to
-prove that eliminating internal nodes `p1` then `p0` yields the same reduced matrix as
-eliminating `p0` then `p1` (`eliminate_one_node_is_order_invariant`).
+`StarSemiring`. Together with convergence (`hAllConv : ∀ x, c.isConvergent x`), these two
+axioms are required to prove that eliminating internal nodes `p1` then `p0` yields the same
+reduced matrix as eliminating `p0` then `p1` (`eliminate_one_node_is_order_invariant`).
 -/
 structure ConwayStarSemiring (α : Type u) extends StarSemiring α where
   star_sum : ∀ a b : α,
