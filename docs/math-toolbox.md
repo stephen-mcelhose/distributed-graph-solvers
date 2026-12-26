@@ -167,5 +167,5 @@ The paper's core bet is **problem-space reduction before inference**:
 - **Why it fails:** Over thousands of streaming updates — especially after a large transient weight spike (e.g., `+1e6` followed by `-1e6`) — IEEE-754 catastrophic cancellation destroys low-order mantissa bits and leaves permanent rounding drift in $\mathbf{S}$.
 - **Implemented formula:** Cache each subdomain's latest `BoundaryContribution` ($\mathbf{V}_k$) alongside `baseBoundary` ($\mathbf{A}$). Use the $O(M^2)$ incremental delta fast path for consecutive updates over any `SubtractiveSemiring[T]`, and trigger an exact full re-sum $\mathbf{S} = \mathbf{A} \oplus \bigoplus_{k=1}^K \mathbf{V}_k$ every `ResumInterval` updates (and whenever a sequence number is skipped/reordered), resetting accumulated floating-point drift back to machine epsilon.
 - **Verifiable References:**
+  - Higham, N. J. (2002). *Accuracy and Stability of Numerical Algorithms* (2nd ed., Ch. 4: Summation). SIAM — [https://doi.org/10.1137/1.9780898718027](https://doi.org/10.1137/1.9780898718027)
   - Wikipedia: *Catastrophic cancellation* — [https://en.wikipedia.org/wiki/Catastrophic_cancellation](https://en.wikipedia.org/wiki/Catastrophic_cancellation)
-  - Higham, N. J. (2002). *Accuracy and Stability of Numerical Algorithms* (2nd ed., Ch. 4: Summation). SIAM.
