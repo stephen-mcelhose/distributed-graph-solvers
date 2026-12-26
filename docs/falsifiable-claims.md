@@ -1,6 +1,16 @@
 # Falsifiable Claims Matrix
 
-Every critique from the adversarial review is formulated below as an **executable, falsifiable claim** with a concrete minimal test case, ground-truth reference, and pass/fail threshold. Nothing is accepted on trust—each claim is resolved by running its experiment against the imported artifacts.
+Every critique, boundary, and capability claim in this repository is formulated below as an **executable, falsifiable claim** with a concrete pass/fail threshold and a runnable command. Nothing is accepted on trust—each claim's status is updated only after running its executable test or benchmark.
+
+### Status Legend
+| Status Token | Meaning |
+| :--- | :--- |
+| `CONFIRMED (<target>)` | A **critique / failure-mode claim** was empirically reproduced on `<target>` (e.g., frozen `v5` sketch or naive formula). |
+| `FIXED (<target>)` | The reproduced failure mode was fixed in `<target>` and is now covered by regression / `rapid` tests. |
+| `VERIFIED (<target>)` | A **positive behavioral, equivalence, or performance claim** passed its executable test/benchmark against its falsification threshold on `<target>` (and has not been falsified). |
+| `RESOLVED (<method>)` | An open specification gap was resolved by defining and testing a concrete contract. |
+| `CONFIRMED (PRECONDITION)` / `CONFIRMED (DOCUMENTED BOUNDARY)` | The failure mode is inherent to the math when a precondition is violated; enforced by a runtime audit/guard or documented algebraic boundary. |
+| `FALSIFIED` | The claim failed its executable pass/fail threshold. |
 
 | ID | Target | Short Name | Status |
 | :--- | :--- | :--- | :--- |
@@ -19,6 +29,10 @@ Every critique from the adversarial review is formulated below as an **executabl
 | `C-13` | `go/reducer/guards.go`, `sql_semiring.py` | Unguarded Kleene-star diverges on negative/spectral-$\ge 1$ cycles; guarded SQLite↔Python parity | `VERIFIED (Python + SQLite + Go)` |
 | `C-14` | `go/reducer/guards.go` | `checkMaxProductPivotPair` checks `p01*p10 <= 1.0`, admitting off-diagonal weights `> 1.0` outside `[0, 1]` | `CONFIRMED / FIXED (go)` |
 | `C-15` | `go/semiring/{regexp,provenance}.go` | Go `string` equality on `Regexp`/`Provenance` fails commutativity & distributivity syntactically; laws hold only modulo language/polynomial equivalence | `CONFIRMED (DOCUMENTED BOUNDARY)` |
+| `C-16` | `go/streaming/` | Streaming `SubdomainWorker` + `BoundaryCoordinator` matches batch reduction across semirings | `VERIFIED (go)` |
+| `C-17` | `go/streaming/` | Single-subdomain streaming update ($N_k=60, K=8, M=12$) is $\ge 5\times$ faster than full batch | `VERIFIED (go)` |
+| `C-18` | `go/streaming/` | 10,000 sequential updates + `+1e6` spike stay drift-free via periodic re-sum (`T-12`) | `VERIFIED (go)` |
+| `C-19` | `go/streaming/` | Out-of-order, skipped, and duplicate `SubdomainDelta`s never corrupt coordinator state | `VERIFIED (go)` |
 
 ---
 
@@ -119,21 +133,26 @@ Every critique from the adversarial review is formulated below as an **executabl
   - Documented explicitly in `go/semiring/README.md`, `formal/README.md`, and `formal/DGS/StarSemiring.lean`.
 
 ### `C-16` — Streaming Batch–Stream Equivalence (`go/streaming/`)
-- **Status:** **CONFIRMED (go)**
-- **Claim:** Feeding any sequence of live `EdgeUpdate[T]` observations into $K$ isolated `SubdomainWorker[T]`s + `BoundaryCoordinator[T]` over `InMemoryTransport[T]` produces the exact same $M \times M$ boundary operator as batch `ReduceSemiringToCapturingStates` on the final edge set (`< 1e-11` for `LinearField`/`Expectation`/`TropicalMinPlus`, exact for `Boolean`).
-- **Verification:** `TestStreaming_MUST_match_batch_reduction_across_semirings` (`rapid`, 400 randomized tests in `go/streaming/streaming_test.go`).
+- **Status:** `VERIFIED (go)`
+- **Claim:** Feeding any sequence of live `EdgeUpdate[T]` observations into $K$ isolated `SubdomainWorker[T]`s + `BoundaryCoordinator[T]` over `InMemoryTransport[T]` produces the exact same $M \times M$ boundary operator as batch `ReduceSemiringToCapturingStates` on the final edge set.
+- **Falsified If:** `max_abs_err(S_stream, S_batch) >= 1e-11` on `LinearField`, `Expectation`, or `TropicalMinPlus`, or any entry differs on `Boolean`.
+- **How to Reproduce:** `cd go && go test -v -race -run TestStreaming_MUST_match_batch_reduction_across_semirings ./streaming` (400 randomized `rapid` tests in `go/streaming/streaming_test.go`).
 
 ### `C-17` — Sub-Millisecond Single-Subdomain Streaming Update Latency (`go/streaming/`)
-- **Status:** **CONFIRMED (go)**
+- **Status:** `VERIFIED (go)`
 - **Claim:** Updating 1 active subdomain ($N_k = 60, M = 12$) inside a $K = 8$ subdomain system ($N_{\text{total}} = 492$) is $\ge 5\times$ faster than full batch `ReduceSemiringAcrossSubdomains` across all 8 subdomains.
-- **Measured Evidence (Apple M2, `BenchmarkStreamingUpdate_vs_BatchReduce`):** `31.1 µs/op` (`70 KB/op`, `90 allocs/op`) vs. `377.1 µs/op` (`503 KB/op`, `288 allocs/op`) at `-cpu=1` (**`12.1×` faster**, **`-86.1%` B/op**), and `30.2 µs/op` vs. `338.6 µs/op` at `-cpu=8` (**`11.2×` faster**).
+- **Falsified If:** Single-subdomain streaming latency is $> 1\text{ ms}$ or speedup vs. full batch is $< 5\times$.
+- **Measured Evidence (Apple M2):** `31.1 µs/op` (`70 KB/op`, `90 allocs/op`) vs. `377.1 µs/op` (`503 KB/op`, `288 allocs/op`) at `-cpu=1` (**`12.1×` faster**, **`-86.1%` B/op**), and `30.2 µs/op` vs. `338.6 µs/op` at `-cpu=8` (**`11.2×` faster**).
+- **How to Reproduce:** `cd go && go test -run='^$' -bench=BenchmarkStreamingUpdate_vs_BatchReduce -benchmem -cpu=1,8 ./streaming` (`go/streaming/benchmark_test.go`).
 
 ### `C-18` — Zero Unbounded Drift Over Long Streaming Runs (`go/streaming/`, `T-12`)
-- **Status:** **CONFIRMED (go)**
+- **Status:** `VERIFIED (go)`
 - **Claim:** Over `10,000` sequential updates to the same subdomain (and after transient `+1e6` magnitude spikes), `BoundaryCoordinator.Snapshot()` stays within `1e-11` of a fresh batch solve and resets catastrophic cancellation drift to `< 1e-14` on periodic exact re-sum (`T-12`).
-- **Verification:** `TestStreaming_MUST_have_zero_unbounded_drift_over_10000_updates` (`go/streaming/streaming_test.go`).
+- **Falsified If:** `max_abs_err(Snapshot(), S_batch) >= 1e-11` after 10,000 updates, or post-spike re-anchored error is `>= 1e-14`.
+- **How to Reproduce:** `cd go && go test -v -race -run TestStreaming_MUST_have_zero_unbounded_drift_over_10000_updates ./streaming`.
 
 ### `C-19` — Out-of-Order & Duplicate Delta Safety (`go/streaming/`)
-- **Status:** **CONFIRMED (go)**
+- **Status:** `VERIFIED (go)`
 - **Claim:** Delivering `SubdomainDelta[T]` messages out of order, with skipped sequences, duplicated, or interleaved across subdomains never corrupts `BoundaryCoordinator[T]` state; stale/duplicate sequences (`Sequence <= lastSeq`) are dropped idempotently and skipped sequences fall back to exact re-sum.
-- **Verification:** `TestStreaming_MUST_handle_out_of_order_and_duplicate_deltas` (`rapid`, `go/streaming/streaming_test.go`).
+- **Falsified If:** Any stale/duplicate delta returns `applied == true`, or out-of-order/interleaved delivery differs from clean in-order delivery by `>= 1e-12`.
+- **How to Reproduce:** `cd go && go test -v -race -run TestStreaming_MUST_handle_out_of_order_and_duplicate_deltas ./streaming` (`rapid`).
