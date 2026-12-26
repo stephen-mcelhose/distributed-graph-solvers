@@ -117,3 +117,23 @@ Every critique from the adversarial review is formulated below as an **executabl
   - `Regexp` is a valid `ConwayStarSemiring` / Kleene algebra **modulo regular-language equivalence** $\mathcal{L}(e_1) = \mathcal{L}(e_2)$ (excluding literal `"∅"`).
   - `Provenance` is a valid **semiring** for acyclic/DAG lineage over $\mathbb{N}[X]$ (modulo commutative polynomial equivalence) and a valid **`StarSemiring`** under `Star("1") = "1"` only under idempotent/absorptive provenance semantics (cyclic non-idempotent bag provenance requires formal power series $\mathbb{N}^\infty[[X]]$ with $1^* = \infty$).
   - Documented explicitly in `go/semiring/README.md`, `formal/README.md`, and `formal/DGS/StarSemiring.lean`.
+
+### `C-16` — Streaming Batch–Stream Equivalence (`go/streaming/`)
+- **Status:** **CONFIRMED (go)**
+- **Claim:** Feeding any sequence of live `EdgeUpdate[T]` observations into $K$ isolated `SubdomainWorker[T]`s + `BoundaryCoordinator[T]` over `InMemoryTransport[T]` produces the exact same $M \times M$ boundary operator as batch `ReduceSemiringToCapturingStates` on the final edge set (`< 1e-11` for `LinearField`/`Expectation`/`TropicalMinPlus`, exact for `Boolean`).
+- **Verification:** `TestStreaming_MUST_match_batch_reduction_across_semirings` (`rapid`, 400 randomized tests in `go/streaming/streaming_test.go`).
+
+### `C-17` — Sub-Millisecond Single-Subdomain Streaming Update Latency (`go/streaming/`)
+- **Status:** **CONFIRMED (go)**
+- **Claim:** Updating 1 active subdomain ($N_k = 60, M = 12$) inside a $K = 8$ subdomain system ($N_{\text{total}} = 492$) is $\ge 5\times$ faster than full batch `ReduceSemiringAcrossSubdomains` across all 8 subdomains.
+- **Measured Evidence (Apple M2, `BenchmarkStreamingUpdate_vs_BatchReduce`):** `31.1 µs/op` (`70 KB/op`, `90 allocs/op`) vs. `377.1 µs/op` (`503 KB/op`, `288 allocs/op`) at `-cpu=1` (**`12.1×` faster**, **`-86.1%` B/op**), and `30.2 µs/op` vs. `338.6 µs/op` at `-cpu=8` (**`11.2×` faster**).
+
+### `C-18` — Zero Unbounded Drift Over Long Streaming Runs (`go/streaming/`, `T-12`)
+- **Status:** **CONFIRMED (go)**
+- **Claim:** Over `10,000` sequential updates to the same subdomain (and after transient `+1e6` magnitude spikes), `BoundaryCoordinator.Snapshot()` stays within `1e-11` of a fresh batch solve and resets catastrophic cancellation drift to `< 1e-14` on periodic exact re-sum (`T-12`).
+- **Verification:** `TestStreaming_MUST_have_zero_unbounded_drift_over_10000_updates` (`go/streaming/streaming_test.go`).
+
+### `C-19` — Out-of-Order & Duplicate Delta Safety (`go/streaming/`)
+- **Status:** **CONFIRMED (go)**
+- **Claim:** Delivering `SubdomainDelta[T]` messages out of order, with skipped sequences, duplicated, or interleaved across subdomains never corrupts `BoundaryCoordinator[T]` state; stale/duplicate sequences (`Sequence <= lastSeq`) are dropped idempotently and skipped sequences fall back to exact re-sum.
+- **Verification:** `TestStreaming_MUST_handle_out_of_order_and_duplicate_deltas` (`rapid`, `go/streaming/streaming_test.go`).
