@@ -176,13 +176,13 @@ def _noop_scalar(_p0: NodeID, _p00: float) -> None:
 def _nan_min(a: float, b: float) -> float:
     if math.isnan(a) or math.isnan(b):
         return math.nan
-    return a if a <= b else b
+    return min(a, b)
 
 
 def _nan_max(a: float, b: float) -> float:
     if math.isnan(a) or math.isnan(b):
         return math.nan
-    return a if a >= b else b
+    return max(a, b)
 
 
 def _tropical_add(a: float, b: float, zero: float) -> float:
