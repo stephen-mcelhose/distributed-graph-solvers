@@ -106,7 +106,7 @@ def test_sql_semiring_bottleneck_uses_zero_as_absent_and_matches_go(
         operator_kind=OperatorKind.BOTTLENECK,
     )
     repo.save_dataset(neg_bn)
-    with pytest.raises(ValueError, match=">= 0"):
+    with pytest.raises(ValueError, match="negative capacity"):
         reducer.reduce_to_capturing_states("sql-bn-neg", (1, 3), OperatorKind.BOTTLENECK)
 
 
