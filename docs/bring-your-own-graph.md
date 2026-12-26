@@ -23,7 +23,7 @@ type Semiring[T any] interface {
 	Plus(a, b T) T  // Merge parallel paths between the same two nodes
 	Times(a, b T) T // Chain two back-to-back steps together
 	Zero() T        // Identity for Plus (represents "no path exists")
-	One() T         // Identity for Times (represents a zero-cost / passthrough step)
+	One() T         // Identity for Times (represents a neutral / passthrough step)
 	Star(a T) T     // Kleene closure: collapses an internal self-loop / retry cycle
 }
 
