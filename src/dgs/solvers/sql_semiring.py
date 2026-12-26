@@ -85,9 +85,7 @@ def _check_tropical_min_plus_pair(
     if not (p11 >= 0.0):
         raise ValueError(f"tropical_min_plus negative self-loop on pivot ({p1}): {p11}")
     if not (p01 + p10 >= 0.0):
-        raise ValueError(
-            f"tropical_min_plus negative 2-cycle on pivots ({p0}, {p1}): {p01 + p10}"
-        )
+        raise ValueError(f"tropical_min_plus negative 2-cycle on pivots ({p0}, {p1}): {p01 + p10}")
 
 
 def _check_tropical_min_plus_scalar(p0: NodeID, p00: float) -> None:
@@ -103,9 +101,7 @@ def _check_tropical_max_plus_pair(
     if not (p11 <= 0.0):
         raise ValueError(f"tropical_max_plus positive self-loop on pivot ({p1}): {p11}")
     if not (p01 + p10 <= 0.0):
-        raise ValueError(
-            f"tropical_max_plus positive 2-cycle on pivots ({p0}, {p1}): {p01 + p10}"
-        )
+        raise ValueError(f"tropical_max_plus positive 2-cycle on pivots ({p0}, {p1}): {p01 + p10}")
 
 
 def _check_tropical_max_plus_scalar(p0: NodeID, p00: float) -> None:
@@ -135,9 +131,7 @@ def _check_sum_product_pair(
         raise ValueError(f"sum_product divergence hazard on pivot ({p1}): {p11}")
     loop00 = p00 + p01 * (1.0 / (1.0 - p11)) * p10
     if not (0.0 <= p01 and 0.0 <= p10 and loop00 < 1.0):
-        raise ValueError(
-            f"sum_product divergence hazard on pivots ({p0}, {p1}): loop={loop00}"
-        )
+        raise ValueError(f"sum_product divergence hazard on pivots ({p0}, {p1}): loop={loop00}")
 
 
 def _check_sum_product_scalar(p0: NodeID, p00: float) -> None:
@@ -153,9 +147,7 @@ def _check_max_product_pair(
     if not (0.0 <= p11 <= 1.0):
         raise ValueError(f"max_product weight out of [0, 1] on pivot ({p1}): {p11}")
     if not (0.0 <= p01 and 0.0 <= p10 and p01 * p10 <= 1.0):
-        raise ValueError(
-            f"max_product amplifying 2-cycle on pivots ({p0}, {p1}): {p01 * p10}"
-        )
+        raise ValueError(f"max_product amplifying 2-cycle on pivots ({p0}, {p1}): {p01 * p10}")
 
 
 def _check_max_product_scalar(p0: NodeID, p00: float) -> None:
@@ -545,9 +537,7 @@ class SqliteSemiringReducer:
         star_cte = " UNION ALL ".join(star_cte_parts)
 
         times_expr = self._sql_times_expr(spec.kind)
-        having_clause = (
-            f"HAVING {spec.sql_agg}(delta) != 0.0" if spec.zero == 0.0 else ""
-        )
+        having_clause = f"HAVING {spec.sql_agg}(delta) != 0.0" if spec.zero == 0.0 else ""
 
         self._connection.execute(
             f"""
