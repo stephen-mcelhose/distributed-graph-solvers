@@ -62,6 +62,10 @@ func TestPivotGuards_rejectHazards(t *testing.T) {
 		// Reject negative probabilities (both diagonal and paired off-diagonal)
 		require.ErrorAs(t, checkMaxProductScalarPivot(32, -0.1), &hazErr)
 		require.ErrorAs(t, checkMaxProductPivotPair(30, 31, 0.5, -0.5, -0.5, 0.5), &hazErr)
+
+		// C-14: Reject off-diagonal weights > 1.0 even when p01*p10 <= 1.0
+		require.ErrorAs(t, checkMaxProductPivotPair(30, 31, 0.5, 2.0, 0.5, 0.5), &hazErr)
+		require.ErrorAs(t, checkMaxProductPivotPair(30, 31, 0.5, 0.5, 2.0, 0.5), &hazErr)
 	})
 
 	t.Run("rejectsNaNInAllGuards", func(t *testing.T) {
