@@ -82,6 +82,47 @@ func ExpectationGuard() SemiringGuard[semiring.ExpectationValue] {
 	}
 }
 
+// IntegerOverflowError is returned when an integer semiring pivot operation
+// (such as lcm(a, b) in Divisibility or DualDivisibility) would overflow uint64.
+type IntegerOverflowError struct {
+	Domain     string
+	PivotNodes []graph.NodeID
+	Left       uint64
+	Right      uint64
+}
+
+func (e *IntegerOverflowError) Error() string {
+	return fmt.Sprintf(
+		"%s uint64 lcm overflow detected on internal pivot %v: left=%d right=%d",
+		e.Domain,
+		e.PivotNodes,
+		e.Left,
+		e.Right,
+	)
+}
+
+// DivisibilityGuard returns a SemiringGuard that rejects 2x2 pivot pairs whose
+// Star2x2 loop lcm(p01, p10) would overflow uint64 (via semiring.WillLCMOverflow).
+// Note: pivot guards do not inspect 1x1 scalar pivots or B ⊗ D* ⊗ C Schur updates;
+// for full end-to-end overflow immunity, pre-check all edge periods with
+// semiring.MacroHyperperiodOverflows(periods...).
+func DivisibilityGuard() SemiringGuard[uint64] {
+	return SemiringGuard[uint64]{
+		CheckPair: checkDivisibilityPivotPair,
+	}
+}
+
+// DualDivisibilityGuard returns a SemiringGuard that rejects 2x2 pivot pairs whose
+// Star2x2 loop lcm(p00, gcd(p01, p10)) would overflow uint64 (via semiring.WillLCMOverflow).
+// Note: pivot guards do not inspect 1x1 scalar pivots or parallel Plus lcm updates;
+// for full end-to-end overflow immunity, pre-check all edge periods with
+// semiring.MacroHyperperiodOverflows(periods...).
+func DualDivisibilityGuard() SemiringGuard[uint64] {
+	return SemiringGuard[uint64]{
+		CheckPair: checkDualDivisibilityPivotPair,
+	}
+}
+
 func checkTropicalMinPlusPivotPair(
 	p0ID, p1ID graph.NodeID,
 	p00, p01, p10, p11 float64,
@@ -247,6 +288,37 @@ func checkExpectationScalarPivot(p0ID graph.NodeID, p00 semiring.ExpectationValu
 	}
 	if !(p00.WeightedValue-p00.WeightedValue == 0.0) {
 		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.WeightedValue}
+	}
+	return nil
+}
+
+func checkDivisibilityPivotPair(
+	p0ID, p1ID graph.NodeID,
+	_, p01, p10, _ uint64,
+) error {
+	if semiring.WillLCMOverflow(p01, p10) {
+		return &IntegerOverflowError{
+			Domain:     "divisibility",
+			PivotNodes: []graph.NodeID{p0ID, p1ID},
+			Left:       p01,
+			Right:      p10,
+		}
+	}
+	return nil
+}
+
+func checkDualDivisibilityPivotPair(
+	p0ID, p1ID graph.NodeID,
+	p00, p01, p10, _ uint64,
+) error {
+	loop := (semiring.DualDivisibility{}).Times(p01, p10)
+	if semiring.WillLCMOverflow(p00, loop) {
+		return &IntegerOverflowError{
+			Domain:     "dual_divisibility",
+			PivotNodes: []graph.NodeID{p0ID, p1ID},
+			Left:       p00,
+			Right:      loop,
+		}
 	}
 	return nil
 }
