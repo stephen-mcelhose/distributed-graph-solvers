@@ -144,7 +144,7 @@ Every critique, boundary, and capability claim in this repository is formulated 
 
 ### `C-16` — Streaming Batch–Stream Equivalence (`go/streaming/`)
 - **Status:** `VERIFIED (go)`
-- **Claim:** Feeding any sequence of live `EdgeUpdate[T]` observations into $K$ isolated `SubdomainWorker[T]`s + `BoundaryCoordinator[T]` over `InMemoryTransport[T]` produces the exact same $M \times M$ boundary operator as batch `ReduceSemiringToCapturingStates` on the final edge set.
+- **Claim:** Feeding any sequence of live `EdgeUpdate[T]` observations into $K$ isolated `SubdomainWorker[T]`s and applying emitted `SubdomainDelta[T]`s to `BoundaryCoordinator[T]` produces the exact same $M \times M$ boundary operator as batch `ReduceSemiringToCapturingStates` on the final edge set.
 - **Falsified If:** `max_abs_err(S_stream, S_batch) >= 1e-11` on `LinearField`, `TropicalMinPlus`, or `ExpectationValue.Probability`; `>= 1e-10` on `ExpectationValue.WeightedValue`; or any entry differs on `Boolean`.
 - **How to Reproduce:** `cd go && go test -v -race -run TestStreaming_MUST_match_batch_reduction_across_semirings ./streaming` (400 randomized `rapid` tests in `go/streaming/streaming_test.go`).
 
@@ -152,13 +152,13 @@ Every critique, boundary, and capability claim in this repository is formulated 
 - **Status:** `VERIFIED (go)`
 - **Claim:** Updating 1 active subdomain ($N_k = 60, M = 12$) inside a $K = 8$ subdomain system ($N_{\text{total}} = 492$) is $\ge 5\times$ faster than full batch `ReduceSemiringAcrossSubdomains` across all 8 subdomains.
 - **Falsified If:** Single-subdomain streaming latency is $> 1\text{ ms}$ or speedup vs. full batch is $< 5\times$.
-- **Measured Evidence (Apple M2):** `31.1 µs/op` (`70 KB/op`, `90 allocs/op`) vs. `377.1 µs/op` (`503 KB/op`, `288 allocs/op`) at `-cpu=1` (**`12.1×` faster**, **`-86.1%` B/op**), and `30.2 µs/op` vs. `338.6 µs/op` at `-cpu=8` (**`11.2×` faster**).
+- **Measured Evidence (Apple M2):** `33.2 µs/op` (`68.6 KB/op`, `77 allocs/op`) vs. `365.2 µs/op` (`503 KB/op`, `288 allocs/op`) at `-cpu=1` (**`11.0×` faster**, **`-86.4%` B/op**), and `32.5 µs/op` vs. `339.3 µs/op` at `-cpu=8` (**`10.4×` faster**).
 - **How to Reproduce:** `cd go && go test -run='^$' -bench=BenchmarkStreamingUpdate_vs_BatchReduce -benchmem -cpu=1,8 ./streaming` (`go/streaming/benchmark_test.go`).
 
-### `C-18` — Zero Unbounded Drift Over Long Streaming Runs (`go/streaming/`, `T-12`)
+### `C-18` — Zero Unbounded Drift Over Long Streaming Runs (`go/streaming/`)
 - **Status:** `VERIFIED (go)`
-- **Claim:** Over `10,000` sequential updates to the same subdomain (and after transient `+1e6` magnitude spikes), `BoundaryCoordinator.Snapshot()` stays within `1e-11` of a fresh batch solve and resets catastrophic cancellation drift to `< 1e-14` on periodic exact re-sum (`T-12`).
-- **Falsified If:** `max_abs_err(Snapshot(), S_batch) >= 1e-11` after 10,000 updates, or post-spike re-anchored error is `>= 1e-14`.
+- **Claim:** Over `10,000` sequential updates to the same subdomain including alternating `+1e6` magnitude spikes, `BoundaryCoordinator.Snapshot()` stays within `1e-14` of a fresh batch solve (zero cancellation drift because exact gather recomputes $\mathbf{A} \oplus \bigoplus_k \mathbf{V}_k$ from cached contributions).
+- **Falsified If:** `max_abs_err(Snapshot(), S_batch) >= 1e-14` after 10,000 updates.
 - **How to Reproduce:** `cd go && go test -v -race -run TestStreaming_MUST_have_zero_unbounded_drift_over_10000_updates ./streaming`.
 
 ### `C-19` — Out-of-Order & Duplicate Delta Safety (`go/streaming/`)

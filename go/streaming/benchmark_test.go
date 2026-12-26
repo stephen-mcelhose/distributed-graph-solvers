@@ -21,6 +21,8 @@ func BenchmarkStreamingUpdate_vs_BatchReduce(b *testing.B) {
 		nodesPerSub = 60
 	)
 	ctx := context.Background()
+	s := semiring.LinearField{}
+	guard := reducer.SumProductGuard()
 
 	caps := make(graph.CapturingStates, m)
 	for i := range m {
@@ -32,19 +34,18 @@ func BenchmarkStreamingUpdate_vs_BatchReduce(b *testing.B) {
 	perSubUpdates := make([][]streaming.EdgeUpdate[float64], kSubs)
 
 	nextID := graph.NodeID(m + 1)
-	for s := range kSubs {
-		subID := graph.SubdomainID(fmt.Sprintf("sub-%d", s))
+	for idx := range kSubs {
+		subID := graph.SubdomainID(fmt.Sprintf("sub-%d", idx))
 		first := nextID
 		for local := range nodesPerSub {
 			u := first + graph.NodeID(local)
 			subMap[u] = subID
 			nextID++
 
-			// Sparse chain + ring + boundary couplings (strictly convergent).
 			v := first + graph.NodeID((local+1)%nodesPerSub)
 			e := reducer.SemiringEdge[float64]{SourceNode: u, TargetNode: v, Weight: 0.15}
 			allEdges = append(allEdges, e)
-			perSubUpdates[s] = append(perSubUpdates[s], streaming.EdgeUpdate[float64]{
+			perSubUpdates[idx] = append(perSubUpdates[idx], streaming.EdgeUpdate[float64]{
 				SourceNode: e.SourceNode, TargetNode: e.TargetNode, Weight: e.Weight,
 			})
 
@@ -52,7 +53,7 @@ func BenchmarkStreamingUpdate_vs_BatchReduce(b *testing.B) {
 				inE := reducer.SemiringEdge[float64]{SourceNode: caps[local], TargetNode: u, Weight: 0.1}
 				outE := reducer.SemiringEdge[float64]{SourceNode: u, TargetNode: caps[(local+1)%m], Weight: 0.1}
 				allEdges = append(allEdges, inE, outE)
-				perSubUpdates[s] = append(perSubUpdates[s],
+				perSubUpdates[idx] = append(perSubUpdates[idx],
 					streaming.EdgeUpdate[float64]{SourceNode: inE.SourceNode, TargetNode: inE.TargetNode, Weight: inE.Weight},
 					streaming.EdgeUpdate[float64]{SourceNode: outE.SourceNode, TargetNode: outE.TargetNode, Weight: outE.Weight},
 				)
@@ -60,35 +61,26 @@ func BenchmarkStreamingUpdate_vs_BatchReduce(b *testing.B) {
 		}
 	}
 
-	// Setup streaming coordinator + 8 pre-warmed workers.
-	coord, err := streaming.NewBoundaryCoordinator(streaming.CoordinatorConfig[float64]{
-		Semiring:        semiring.LinearField{},
-		CapturingStates: caps,
-		ResumInterval:   256,
-	})
+	coord, err := streaming.NewBoundaryCoordinator(s, caps)
 	if err != nil {
 		b.Fatal(err)
 	}
 	workers := make([]*streaming.SubdomainWorker[float64], kSubs)
-	for s := range kSubs {
-		w, err := streaming.NewSubdomainWorker(streaming.WorkerConfig[float64]{
-			SubdomainID:     graph.SubdomainID(fmt.Sprintf("sub-%d", s)),
-			Semiring:        semiring.LinearField{},
-			Guard:           reducer.SumProductGuard(),
-			CapturingStates: caps,
-			NodeSubdomains:  subMap,
-		})
+	for idx := range kSubs {
+		w, err := streaming.NewSubdomainWorker(
+			graph.SubdomainID(fmt.Sprintf("sub-%d", idx)), s, guard, caps,
+		)
 		if err != nil {
 			b.Fatal(err)
 		}
-		d, err := w.IngestBatch(ctx, perSubUpdates[s])
+		d, err := w.Ingest(ctx, perSubUpdates[idx]...)
 		if err != nil {
 			b.Fatal(err)
 		}
 		if _, err := coord.ApplyDelta(d); err != nil {
 			b.Fatal(err)
 		}
-		workers[s] = w
+		workers[idx] = w
 	}
 
 	fullGraph := reducer.SemiringGraph[float64]{
@@ -121,7 +113,7 @@ func BenchmarkStreamingUpdate_vs_BatchReduce(b *testing.B) {
 		b.ResetTimer()
 		for range b.N {
 			if _, err := reducer.ReduceSemiringAcrossSubdomains(
-				ctx, semiring.LinearField{}, fullGraph, reducer.SumProductGuard(),
+				ctx, s, fullGraph, guard,
 			); err != nil {
 				b.Fatal(err)
 			}
