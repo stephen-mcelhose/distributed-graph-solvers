@@ -61,8 +61,8 @@ def print_summary(paths: list[Path]) -> None:
     for name, metrics in parsed.items():
         ms = [v / 1e6 for v in metrics["ns"]]
         med, iqr, lo, hi = _median_ci95(ms)
-        b_op = int(round(float(np.median(metrics["bytes"])))) if metrics["bytes"] else 0
-        allocs = int(round(float(np.median(metrics["allocs"])))) if metrics["allocs"] else 0
+        b_op = round(float(np.median(metrics["bytes"]))) if metrics["bytes"] else 0
+        allocs = round(float(np.median(metrics["allocs"]))) if metrics["allocs"] else 0
         print(
             f"{name:<68} {len(ms):>3} {med:>9.4f} {iqr:>8.4f} "
             f"[{lo:>8.4f}, {hi:>8.4f}] {b_op:>10d} {allocs:>7d}"
@@ -73,7 +73,7 @@ def print_compare(base_path: Path, cand_path: Path) -> None:
     base = parse_go_bench([base_path])
     cand = parse_go_bench([cand_path])
     # Strip trailing -<cpu> suffix so -cpu=1 vs -cpu=4/-cpu=8 can be compared directly.
-    strip_cpu = lambda k: re.sub(r"-\d+$", "", k)  # noqa: E731
+    strip_cpu = lambda k: re.sub(r"-\d+$", "", k)
     base_norm = {strip_cpu(k): v for k, v in base.items()}
     cand_norm = {strip_cpu(k): v for k, v in cand.items()}
 

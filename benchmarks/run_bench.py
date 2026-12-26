@@ -24,7 +24,7 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -104,7 +104,7 @@ def _calibrate_iters(fn: Callable[[], Any], min_sample_ms: float) -> int:
     single_ms = (time.perf_counter() - t0) * 1000.0
     if single_ms >= min_sample_ms:
         return 1
-    iters = max(2, int(math.ceil(target_ms / max(single_ms, 1e-4))))
+    iters = max(2, math.ceil(target_ms / max(single_ms, 1e-4)))
     for _ in range(3):
         t1 = time.perf_counter()
         for _ in range(iters):
@@ -112,7 +112,7 @@ def _calibrate_iters(fn: Callable[[], Any], min_sample_ms: float) -> int:
         batch_ms = (time.perf_counter() - t1) * 1000.0
         if batch_ms >= min_sample_ms:
             break
-        iters = max(iters + 1, int(math.ceil(iters * (target_ms / max(batch_ms, 1e-4)))))
+        iters = max(iters + 1, math.ceil(iters * (target_ms / max(batch_ms, 1e-4))))
     return iters
 
 
@@ -304,7 +304,7 @@ def collect_env_metadata(
         pragmas[name] = row[0] if row else None
 
     return {
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": datetime.now(UTC).isoformat(),
         "platform": platform.platform(),
         "machine": platform.machine(),
         "cpu_brand": _detect_cpu_brand(),
