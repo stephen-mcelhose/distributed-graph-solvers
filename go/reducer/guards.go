@@ -26,7 +26,8 @@ func (e *CycleHazardError) Error() string {
 }
 
 // TropicalMinPlusGuard returns a SemiringGuard that rejects negative self-loops,
-// negative 2-cycles, and NaN weights during TropicalMinPlus elimination.
+// negative 2-cycles, and NaN weights on internal elimination pivots (D).
+// Note: pivot guards do not inspect boundary edges (A, B, C).
 func TropicalMinPlusGuard() SemiringGuard[float64] {
 	return SemiringGuard[float64]{
 		CheckPair:   checkTropicalMinPlusPivotPair,
@@ -61,8 +62,9 @@ func SumProductGuard() SemiringGuard[float64] {
 	}
 }
 
-// LogGuard returns a SemiringGuard that enforces strict convergence (log-loop < 0)
-// and rejects non-negative or NaN weights during Log-semiring elimination.
+// LogGuard returns a SemiringGuard that enforces valid non-positive log-probabilities
+// (<= 0.0) and strict convergence (log-loop < 0.0) on internal elimination pivots (D).
+// Note: pivot guards do not inspect boundary edges (A, B, C).
 func LogGuard() SemiringGuard[float64] {
 	return SemiringGuard[float64]{
 		CheckPair:   checkLogPivotPair,
@@ -230,8 +232,14 @@ func checkLogPivotPair(
 	if !(p11 < 0.0) {
 		return &CycleHazardError{Domain: "log", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
 	}
-	s := semiring.Log{}
-	loop00 := s.Plus(p00, s.Times(p01, s.Times(s.Star(p11), p10)))
+	if !(p01 <= 0.0) {
+		return &CycleHazardError{Domain: "log", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01}
+	}
+	if !(p10 <= 0.0) {
+		return &CycleHazardError{Domain: "log", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10}
+	}
+	logRig := semiring.Log{}
+	loop00 := logRig.Plus(p00, logRig.Times(p01, logRig.Times(logRig.Star(p11), p10)))
 	if !(loop00 < 0.0) {
 		return &CycleHazardError{Domain: "log", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: loop00}
 	}

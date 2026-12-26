@@ -72,6 +72,16 @@ func TestSynthesizePathExpressions_Properties(t *testing.T) {
 		require.False(t, ok)
 	})
 
+	t.Run("MUST reject reserved regex metacharacters in rule labels", func(t *testing.T) {
+		for _, bad := range []string{"a|b", "(a)", "a*", "a("} {
+			_, err := netkat.SynthesizePathExpressions(context.Background(), netkat.PolicyGraph{
+				BoundaryPorts: graph.CapturingStates{0, 1},
+				Rules:         []netkat.Rule{{Source: 0, Target: 1, Label: bad}},
+			})
+			require.ErrorIs(t, err, netkat.ErrInvalidRuleLabel, "label=%q", bad)
+		}
+	})
+
 	t.Run("MUST reject cross-zone backdoor forwarding rules with SemiringBackdoorEdgesError", func(t *testing.T) {
 		var bdErr *reducer.SemiringBackdoorEdgesError[bool]
 		_, err := netkat.VerifyReachability(context.Background(), netkat.PolicyGraph{

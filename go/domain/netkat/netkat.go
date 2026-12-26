@@ -2,12 +2,18 @@ package netkat
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
 )
+
+// ErrInvalidRuleLabel is returned when a Rule.Label uses the reserved empty-language
+// sentinel "∅" or contains unescaped regex metacharacters (|, (, ), *).
+var ErrInvalidRuleLabel = errors.New("invalid rule label")
 
 // Rule represents an active switch forwarding hop from Source to Target.
 // Label names the hop/predicate for symbolic path synthesis (e.g., "fw", "eth1");
@@ -102,7 +108,10 @@ func validateRuleLabels(rules []Rule) error {
 	emptyLang := semiring.Regexp{}.Zero()
 	for _, rule := range rules {
 		if rule.Label == emptyLang {
-			return fmt.Errorf("rule (%d -> %d) cannot use reserved empty-language sentinel %q", rule.Source, rule.Target, emptyLang)
+			return fmt.Errorf("%w: rule (%d -> %d) cannot use reserved empty-language sentinel %q", ErrInvalidRuleLabel, rule.Source, rule.Target, emptyLang)
+		}
+		if strings.ContainsAny(rule.Label, "|()*") {
+			return fmt.Errorf("%w: rule (%d -> %d) label %q contains reserved regex metacharacter", ErrInvalidRuleLabel, rule.Source, rule.Target, rule.Label)
 		}
 	}
 	return nil

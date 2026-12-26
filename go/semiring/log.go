@@ -52,8 +52,8 @@ func (s Log) One() float64 {
 //   - If a < 0.0: returns -ln(1 - exp(a)) using expm1 for precision near 0.
 //   - If a >= 0.0: returns +∞ (divergent loop probability >= 1.0).
 func (s Log) Star(a float64) float64 {
-	if a >= 0.0 {
-		return math.Inf(1)
+	if !(a < 0.0) {
+		return math.Inf(1) // Divergent loop probability >= 1.0 or NaN
 	}
 	if math.IsInf(a, -1) {
 		return 0.0

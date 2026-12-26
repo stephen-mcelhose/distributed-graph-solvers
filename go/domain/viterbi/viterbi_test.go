@@ -95,15 +95,31 @@ func TestLikelihoodTable_Properties(t *testing.T) {
 }
 
 func TestReduceLogMarginals_Properties(t *testing.T) {
-	t.Run("MUST reject positive or non-finite log-probabilities at entry", func(t *testing.T) {
-		for _, bad := range []float64{0.1, math.NaN(), math.Inf(1), math.Inf(-1)} {
+	t.Run("MUST reject positive, NaN, or +Inf log-probabilities at entry", func(t *testing.T) {
+		for _, bad := range []float64{0.1, math.NaN(), math.Inf(1)} {
 			tr := viterbi.Trellis{
 				CheckpointStates: graph.CapturingStates{0, 1},
 				Transitions:      []viterbi.Transition{{From: 0, To: 1, Weight: bad}},
 			}
 			_, err := viterbi.ReduceLogMarginals(context.Background(), tr)
-			require.ErrorContains(t, err, "log-probability must be finite and <= 0")
+			require.ErrorContains(t, err, "log-probability must be <= 0")
 		}
+	})
+
+	t.Run("MUST treat -Inf log-probability as absent edge (Log.Zero)", func(t *testing.T) {
+		tr := viterbi.Trellis{
+			CheckpointStates: graph.CapturingStates{0, 1},
+			Transitions: []viterbi.Transition{
+				{From: 0, To: 1, Weight: math.Inf(-1)},
+			},
+		}
+		var got viterbi.LogMarginalTable
+		var err error
+		got, err = viterbi.ReduceLogMarginals(context.Background(), tr)
+		require.NoError(t, err)
+		val, ok := got.At(0, 1)
+		require.True(t, ok)
+		require.True(t, math.IsInf(val, -1))
 	})
 
 	t.Run("MUST reject divergent zero-log-weight interior cycles with CycleHazardError", func(t *testing.T) {

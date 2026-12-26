@@ -42,6 +42,20 @@ func TestPivotGuards_rejectHazards(t *testing.T) {
 		require.NoError(t, checkTropicalMaxPlusPivotPair(20, 21, -2.0, 1.0, -1.0, 0.0))
 	})
 
+	t.Run("logPositiveOffDiagonalHazards", func(t *testing.T) {
+		var hazErr *CycleHazardError
+		// p01 + p10 = 5.0 + (-10.0) = -5.0 < 0, but p01 = +5.0 is invalid in Log domain (<= 0).
+		err := checkLogPivotPair(40, 41, -1.0, 5.0, -10.0, -1.0)
+		require.ErrorAs(t, err, &hazErr)
+		require.Equal(t, "log", hazErr.Domain)
+		require.Equal(t, []graph.NodeID{40, 41}, hazErr.PivotNodes)
+		require.Equal(t, 5.0, hazErr.CycleWeight)
+
+		err = checkLogPivotPair(40, 41, -1.0, -10.0, 5.0, -1.0)
+		require.ErrorAs(t, err, &hazErr)
+		require.Equal(t, 5.0, hazErr.CycleWeight)
+	})
+
 	t.Run("maxProductAmplificationHazards", func(t *testing.T) {
 		var hazErr *CycleHazardError
 		err := checkMaxProductPivotPair(30, 31, 1.2, 0.5, 0.5, 0.8)
