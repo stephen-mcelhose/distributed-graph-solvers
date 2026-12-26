@@ -48,11 +48,13 @@ _BLAS_ENV_KEYS = (
     "NUMEXPR_NUM_THREADS",
 )
 
-_SUPPORTED_KINDS = frozenset({
-    OperatorKind.LINEAR_SCHUR,
-    OperatorKind.MARKOV_ABSORBING,
-    OperatorKind.DAG_PATH,
-})
+_SUPPORTED_KINDS = frozenset(
+    {
+        OperatorKind.LINEAR_SCHUR,
+        OperatorKind.MARKOV_ABSORBING,
+        OperatorKind.DAG_PATH,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -464,9 +466,7 @@ def run_benchmarks(
 
             # Calibrate fixed batch iteration counts ONCE per (dataset, engine).
             sql_iters = 1 if cold_cache else _calibrate_iters(_run_sql_once, min_sample_ms)
-            db_lap_iters = (
-                1 if cold_cache else _calibrate_iters(_run_db_lapack_once, min_sample_ms)
-            )
+            db_lap_iters = 1 if cold_cache else _calibrate_iters(_run_db_lapack_once, min_sample_ms)
             pure_lap_iters = _calibrate_iters(lapack_solver, min_sample_ms)
             pure_scipy_iters = _calibrate_iters(scipy_solver, min_sample_ms)
 
