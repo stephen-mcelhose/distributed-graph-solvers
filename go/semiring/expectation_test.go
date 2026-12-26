@@ -23,7 +23,7 @@ func requireExpectationClose(t testing.TB, want, got semiring.ExpectationValue, 
 }
 
 func TestExpectation_MUST_satisfy_semiring_laws(t *testing.T) {
-	s := semiring.Expectation{}
+	rig := semiring.Expectation{}
 	const tol = 1e-9
 
 	rapid.Check(t, func(rt *rapid.T) {
@@ -32,34 +32,34 @@ func TestExpectation_MUST_satisfy_semiring_laws(t *testing.T) {
 		c := drawExpectationValue(rt, "c", 0.8)
 
 		// Additive commutative monoid
-		requireExpectationClose(t, s.Plus(s.Plus(a, b), c), s.Plus(a, s.Plus(b, c)), tol)
-		requireExpectationClose(t, s.Plus(a, b), s.Plus(b, a), tol)
-		requireExpectationClose(t, s.Plus(s.Zero(), a), a, tol)
-		requireExpectationClose(t, s.Plus(a, s.Zero()), a, tol)
+		requireExpectationClose(t, rig.Plus(rig.Plus(a, b), c), rig.Plus(a, rig.Plus(b, c)), tol)
+		requireExpectationClose(t, rig.Plus(a, b), rig.Plus(b, a), tol)
+		requireExpectationClose(t, rig.Plus(rig.Zero(), a), a, tol)
+		requireExpectationClose(t, rig.Plus(a, rig.Zero()), a, tol)
 
 		// Multiplicative commutative monoid
-		requireExpectationClose(t, s.Times(s.Times(a, b), c), s.Times(a, s.Times(b, c)), tol)
-		requireExpectationClose(t, s.Times(a, b), s.Times(b, a), tol)
-		requireExpectationClose(t, s.Times(s.One(), a), a, tol)
-		requireExpectationClose(t, s.Times(a, s.One()), a, tol)
+		requireExpectationClose(t, rig.Times(rig.Times(a, b), c), rig.Times(a, rig.Times(b, c)), tol)
+		requireExpectationClose(t, rig.Times(a, b), rig.Times(b, a), tol)
+		requireExpectationClose(t, rig.Times(rig.One(), a), a, tol)
+		requireExpectationClose(t, rig.Times(a, rig.One()), a, tol)
 
 		// Multiplicative annihilation by Zero
-		requireExpectationClose(t, s.Times(s.Zero(), a), s.Zero(), tol)
-		requireExpectationClose(t, s.Times(a, s.Zero()), s.Zero(), tol)
+		requireExpectationClose(t, rig.Times(rig.Zero(), a), rig.Zero(), tol)
+		requireExpectationClose(t, rig.Times(a, rig.Zero()), rig.Zero(), tol)
 
 		// Two-sided distributivity
-		requireExpectationClose(t, s.Times(a, s.Plus(b, c)), s.Plus(s.Times(a, b), s.Times(a, c)), tol)
-		requireExpectationClose(t, s.Times(s.Plus(a, b), c), s.Plus(s.Times(a, c), s.Times(b, c)), tol)
+		requireExpectationClose(t, rig.Times(a, rig.Plus(b, c)), rig.Plus(rig.Times(a, b), rig.Times(a, c)), tol)
+		requireExpectationClose(t, rig.Times(rig.Plus(a, b), c), rig.Plus(rig.Times(a, c), rig.Times(b, c)), tol)
 
-		// Left and right Kleene-star unfolding for convergent P in [0, 0.8]
-		st := s.Star(a)
-		requireExpectationClose(t, st, s.Plus(s.One(), s.Times(a, st)), tol)
-		requireExpectationClose(t, st, s.Plus(s.One(), s.Times(st, a)), tol)
+		// Left and right Kleene-star unfolding for convergent Probability in [0, 0.8]
+		st := rig.Star(a)
+		requireExpectationClose(t, st, rig.Plus(rig.One(), rig.Times(a, st)), tol)
+		requireExpectationClose(t, st, rig.Plus(rig.One(), rig.Times(st, a)), tol)
 	})
 }
 
 func TestExpectation_Star2x2_MUST_satisfy_left_and_right_fixed_points(t *testing.T) {
-	s := semiring.Expectation{}
+	rig := semiring.Expectation{}
 	const tol = 1e-8
 
 	rapid.Check(t, func(rt *rapid.T) {
@@ -69,32 +69,44 @@ func TestExpectation_Star2x2_MUST_satisfy_left_and_right_fixed_points(t *testing
 		d10 := drawExpectationValue(rt, "d10", 0.3)
 		d11 := drawExpectationValue(rt, "d11", 0.3)
 
-		s00, s01, s10, s11 := semiring.Star2x2(s, d00, d01, d10, d11)
+		s00, s01, s10, s11 := semiring.Star2x2(rig, d00, d01, d10, d11)
 
 		// Left unfolding: D* = I ⊕ D ⊗ D*
-		requireExpectationClose(t, s00, s.Plus(s.One(), s.Plus(s.Times(d00, s00), s.Times(d01, s10))), tol)
-		requireExpectationClose(t, s01, s.Plus(s.Times(d00, s01), s.Times(d01, s11)), tol)
-		requireExpectationClose(t, s10, s.Plus(s.Times(d10, s00), s.Times(d11, s10)), tol)
-		requireExpectationClose(t, s11, s.Plus(s.One(), s.Plus(s.Times(d10, s01), s.Times(d11, s11))), tol)
+		requireExpectationClose(t, s00, rig.Plus(rig.One(), rig.Plus(rig.Times(d00, s00), rig.Times(d01, s10))), tol)
+		requireExpectationClose(t, s01, rig.Plus(rig.Times(d00, s01), rig.Times(d01, s11)), tol)
+		requireExpectationClose(t, s10, rig.Plus(rig.Times(d10, s00), rig.Times(d11, s10)), tol)
+		requireExpectationClose(t, s11, rig.Plus(rig.One(), rig.Plus(rig.Times(d10, s01), rig.Times(d11, s11))), tol)
 
 		// Right unfolding: D* = I ⊕ D* ⊗ D
-		requireExpectationClose(t, s00, s.Plus(s.One(), s.Plus(s.Times(s00, d00), s.Times(s01, d10))), tol)
-		requireExpectationClose(t, s01, s.Plus(s.Times(s00, d01), s.Times(s01, d11)), tol)
-		requireExpectationClose(t, s10, s.Plus(s.Times(s10, d00), s.Times(s11, d10)), tol)
-		requireExpectationClose(t, s11, s.Plus(s.One(), s.Plus(s.Times(s10, d01), s.Times(s11, d11))), tol)
+		requireExpectationClose(t, s00, rig.Plus(rig.One(), rig.Plus(rig.Times(s00, d00), rig.Times(s01, d10))), tol)
+		requireExpectationClose(t, s01, rig.Plus(rig.Times(s00, d01), rig.Times(s01, d11)), tol)
+		requireExpectationClose(t, s10, rig.Plus(rig.Times(s10, d00), rig.Times(s11, d10)), tol)
+		requireExpectationClose(t, s11, rig.Plus(rig.One(), rig.Plus(rig.Times(s10, d01), rig.Times(s11, d11))), tol)
 	})
 }
 
-func TestExpectation_HelpersAndDivergenceSentinel(t *testing.T) {
-	e := semiring.NewExpectationEdge(0.25, 12.0)
-	require.InDelta(t, 0.25, e.Probability, 1e-12)
-	require.InDelta(t, 3.0, e.WeightedValue, 1e-12)
-	require.InDelta(t, 12.0, e.ConditionalMean(), 1e-12)
+func TestNewExpectationEdge_MUST_preserve_conditional_mean_invariant(t *testing.T) {
+	rapid.Check(t, func(rt *rapid.T) {
+		prob := rapid.Float64Range(1e-6, 1.0).Draw(rt, "probability")
+		stepVal := rapid.Float64Range(-1e4, 1e4).Draw(rt, "step_value")
 
-	zero := semiring.Expectation{}.Zero()
-	require.Equal(t, 0.0, zero.ConditionalMean())
+		edge := semiring.NewExpectationEdge(prob, stepVal)
+		require.Equal(t, prob, edge.Probability)
+		require.InDelta(t, prob*stepVal, edge.WeightedValue, 1e-9)
+		require.InDelta(t, stepVal, edge.ConditionalMean(), 1e-6)
+	})
 
-	div := semiring.Expectation{}.Star(semiring.ExpectationValue{Probability: 1.0, WeightedValue: 2.0})
-	require.True(t, math.IsInf(div.Probability, 1))
-	require.True(t, math.IsInf(div.WeightedValue, 1))
+	require.Equal(t, 0.0, semiring.Expectation{}.Zero().ConditionalMean())
+}
+
+func TestExpectation_Star_MUST_return_positive_infinity_when_probability_at_least_one(t *testing.T) {
+	rig := semiring.Expectation{}
+	rapid.Check(t, func(rt *rapid.T) {
+		prob := rapid.Float64Range(1.0, 1e6).Draw(rt, "divergent_probability")
+		weightedVal := rapid.Float64Range(-1e4, 1e4).Draw(rt, "weighted_value")
+
+		div := rig.Star(semiring.ExpectationValue{Probability: prob, WeightedValue: weightedVal})
+		require.True(t, math.IsInf(div.Probability, 1))
+		require.True(t, math.IsInf(div.WeightedValue, 1))
+	})
 }
