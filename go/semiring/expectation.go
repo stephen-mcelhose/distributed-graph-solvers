@@ -40,7 +40,8 @@ func (e ExpectationValue) ConditionalMean() float64 {
 //   - Kleene Star (a*): (1 / (1 - p), v / (1 - p)^2) for 0 <= p < 1
 //
 // Eliminating interior states over Expectation computes BOTH absorbing boundary
-// probabilities (SumProduct) AND expected interior cost/sojourn in one pass.
+// probabilities (SumProduct) AND expected interior latency, cost, or dwell time
+// (sojourn time) in one pass.
 // Because ⊕ is non-idempotent, 2x2 elimination uses our exact non-idempotent
 // Star2x2 formula (T-04, C-12) and requires reducer.ExpectationGuard() to enforce
 // spectral radius rho(D_P) < 1.
