@@ -1,4 +1,6 @@
-.agents/
+.agents/*
+!.agents/skills/
+!.agents/rules/
 __pycache__/
 *.pyc
 .venv/
