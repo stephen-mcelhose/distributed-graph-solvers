@@ -70,6 +70,16 @@ func LogGuard() SemiringGuard[float64] {
 	}
 }
 
+// ExpectationGuard returns a SemiringGuard that enforces strict probability-channel
+// convergence (0 <= P < 1, spectral radius rho(D_P) < 1) and finite expectation
+// accumulators V during Expectation-semiring elimination.
+func ExpectationGuard() SemiringGuard[semiring.ExpectationValue] {
+	return SemiringGuard[semiring.ExpectationValue]{
+		CheckPair:   checkExpectationPivotPair,
+		CheckScalar: checkExpectationScalarPivot,
+	}
+}
+
 func checkTropicalMinPlusPivotPair(
 	p0ID, p1ID graph.NodeID,
 	p00, p01, p10, p11 float64,
@@ -188,6 +198,37 @@ func checkLogPivotPair(
 func checkLogScalarPivot(p0ID graph.NodeID, p00 float64) error {
 	if !(p00 < 0.0) {
 		return &CycleHazardError{Domain: "log", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
+	}
+	return nil
+}
+
+func checkExpectationPivotPair(
+	p0ID, p1ID graph.NodeID,
+	p00, p01, p10, p11 semiring.ExpectationValue,
+) error {
+	// IEEE-754: x - x == 0.0 is true iff x is finite (rejects NaN and ±Inf).
+	if !(0.0 <= p00.P && p00.P < 1.0 && p00.V-p00.V == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.P}
+	}
+	if !(0.0 <= p11.P && p11.P < 1.0 && p11.V-p11.V == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11.P}
+	}
+	if !(0.0 <= p01.P && p01.V-p01.V == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01.P}
+	}
+	if !(0.0 <= p10.P && p10.V-p10.V == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10.P}
+	}
+	loop00P := p00.P + p01.P*(1.0/(1.0-p11.P))*p10.P
+	if !(loop00P < 1.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: loop00P}
+	}
+	return nil
+}
+
+func checkExpectationScalarPivot(p0ID graph.NodeID, p00 semiring.ExpectationValue) error {
+	if !(0.0 <= p00.P && p00.P < 1.0 && p00.V-p00.V == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.P}
 	}
 	return nil
 }
