@@ -173,8 +173,8 @@ The paper's core bet is **problem-space reduction before inference**:
 
 ---
 
-### Trick T-12 — Periodic Exact Re-Sum (Anti-Drift Re-Anchoring for Streaming Delta-Gather, `go/streaming/coordinator.go`)
-- **Status:** Implemented in `go/streaming/coordinator.go` (`BoundaryCoordinator.ApplyDelta`, `recomputeExactLiveBoundaryLocked`), algebraically certified in `formal/DGS/ScatterGather.lean` (`streaming_delta_update_equals_full_resum`), and empirically verified in `C-18` (`go/streaming/streaming_test.go`).
+### Trick T-12 — Periodic Exact Re-Sum (Anti-Drift Re-Anchoring for Streaming Delta-Gather, Reserve — Issue #56)
+- **Status:** **Reserve** (tracked in Issue #56 for $K \gg 100$ subdomains; algebraically certified in `formal/DGS/ScatterGather.lean` via `streaming_delta_update_equals_full_resum`). At $K = 8$, exact $O(K \cdot M^2)$ gather from cached `BoundaryContribution`s in `go/streaming/coordinator.go` is already `33.2 µs/op` (`11.0×` faster than batch, `77 allocs/op`) with **zero** floating-point cancellation drift (`C-18`).
 - **Naive baseline:** Applying incremental subtractive updates $\mathbf{S} \leftarrow \mathbf{S} + (\mathbf{V}_k^{\text{new}} - \mathbf{V}_k^{\text{old}})$ indefinitely in IEEE-754 `float64`.
 - **Why it fails:** Over thousands of streaming updates — especially after a large transient weight spike (e.g., `+1e6` followed by `-1e6`) — IEEE-754 catastrophic cancellation destroys low-order mantissa bits and leaves permanent rounding drift in $\mathbf{S}$.
 - **Implemented formula:** Cache each subdomain's latest `BoundaryContribution` ($\mathbf{V}_k$) alongside `baseBoundary` ($\mathbf{A}$). Use the $O(M^2)$ incremental delta fast path for consecutive updates over any `SubtractiveSemiring[T]`, and trigger an exact full re-sum $\mathbf{S} = \mathbf{A} \oplus \bigoplus_{k=1}^K \mathbf{V}_k$ every `ResumInterval` updates (and whenever a sequence number is skipped/reordered), resetting accumulated floating-point drift back to machine epsilon.
