@@ -66,6 +66,8 @@ private lemma rearrange_five_walks (w1 w2 w3 w4 w5 : α) :
           rw [s.plus_assoc w2 w4]
 
 /--
+Classical math: **Crabtree–Haynsworth Quotient Property of Schur Complements (1969)**
+generalized to arbitrary `StarSemiring`s (`M / (D₁ ∪ D₂) = (M / D₁) / D₂'`).
 Certifies `T-04` and `C-03`:
 Eliminating a 2×2 pivot pair `(p0, p1)` via `computeStar2x2` produces the EXACT same remaining
 matrix entries as eliminating `p1` first via `eliminateOneNode` and then eliminating `p0`.
@@ -189,6 +191,8 @@ private lemma star2x2_is_symmetric_under_pivot_swap (d : Matrix2x2 α)
   exact ⟨h00, h01, h10, h11⟩
 
 /--
+Classical math: **Elimination-Order Invariance / Commutativity of Gaussian–Kleene Pivoting**
+over `ConwayStarSemiring`s (Conway 1971).
 Certifies elimination-order invariance (`T-04`, `go/reducer/working_matrix.go`):
 Over any `ConwayStarSemiring`, eliminating internal node `p1` then `p0` yields the EXACT
 same reduced matrix entry as eliminating `p0` then `p1`.

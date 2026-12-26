@@ -45,6 +45,8 @@ def matrixTimes2x2 {α : Type u} (s : StarSemiring α) (a b : Matrix2x2 α) : Ma
     m11 := s.plus (s.times a.m10 b.m01) (s.times a.m11 b.m11) }
 
 /--
+Classical math: **Lehmann–Conway 2×2 Block Kleene-Star / Schur-Complement Matrix Closure**
+(non-idempotent, non-commutative).
 Exact 2×2 Kleene-star closure matching `go/semiring/schur.go:Star2x2`:
   star11 = d11*
   loop00 = d00 ⊕ d01 ⊗ star11 ⊗ d10

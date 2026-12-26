@@ -17,6 +17,7 @@ universe u
 namespace DGS
 
 /--
+Classical math: **Closed / Star-Semiring (Star-Rig)** (Lehmann 1977; Mohri 2002).
 A `StarSemiring` supplies the five scalar operations used by our generic elimination engine
 (`zero`, `one`, `plus`, `times`, `star`) together with a convergence guard `isConvergent`
 matching `go/reducer/guards.go`.
@@ -49,6 +50,7 @@ structure StarSemiring (α : Type u) where
   star_unfolds_right : ∀ a : α, isConvergent a → star a = plus one (times (star a) a)
 
 /--
+Classical math: **Conway Semiring** (Conway 1971 — sum-star & product-star axioms).
 A `ConwayStarSemiring` adds Conway's sum-star and product-star identities on top of
 `StarSemiring` (total convergence `∀ a, isConvergent a`). These two axioms are required to
 prove that eliminating internal nodes `p1` then `p0` yields the same reduced matrix as
