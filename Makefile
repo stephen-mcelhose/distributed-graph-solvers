@@ -102,7 +102,7 @@ go-bench-reducer: ## Run fast daily Go semiring scatter-gather and hierarchical 
 	cd go && go test -run='^$$' -bench='Benchmark(ReduceSemiring|Hierarchical1000Node)' -benchmem -cpu=1 ./reducer
 	cd go && go test -run='^$$' -bench='Benchmark(ReduceSemiring|Hierarchical1000Node)' -benchmem -cpu=4 ./reducer
 
-bench-paper: db-reset seed ## Run full publication-grade benchmark sweep (30 Py samples >=200ms + Go -count=10 split -cpu=1/4/8)
+bench-paper: db-reset seed ## Run full publication-grade sweep (~25-30 min on Apple M2: ~6m Py + ~7m Go SQLite + ~13m Go reducer)
 	@set -o pipefail; \
 	mkdir -p data/bench; \
 	sha=$$(git rev-parse --short HEAD 2>/dev/null || echo unknown); \
