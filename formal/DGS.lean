@@ -4,3 +4,6 @@ import DGS.StarSemiring
 import DGS.SemiringCatalog
 import DGS.BlockStar2x2
 import DGS.BlockElimination
+import DGS.FundamentalForm
+import DGS.ScatterGather
+import DGS.HierarchicalCompose
