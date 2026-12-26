@@ -29,12 +29,12 @@ func Example_concurrentDriver() {
 	)
 	ctx := context.Background()
 	caps := graph.CapturingStates{ingress, egress}
-	s := semiring.TropicalMinPlus{}
+	shortestPath := semiring.TropicalMinPlus{}
 	guard := reducer.TropicalMinPlusGuard()
 
-	usWorker, _ := streaming.NewSubdomainWorker("us-east", s, guard, caps)
-	euWorker, _ := streaming.NewSubdomainWorker("eu-west", s, guard, caps)
-	coord, _ := streaming.NewBoundaryCoordinator(s, caps)
+	usWorker, _ := streaming.NewSubdomainWorker("us-east", shortestPath, guard, caps)
+	euWorker, _ := streaming.NewSubdomainWorker("eu-west", shortestPath, guard, caps)
+	coord, _ := streaming.NewBoundaryCoordinator(shortestPath, caps)
 
 	// Thin concurrent driver: workers push compact deltas onto a plain Go channel.
 	deltas := make(chan streaming.SubdomainDelta[float64], 8)

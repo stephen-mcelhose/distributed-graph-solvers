@@ -18,7 +18,7 @@ import (
 type SubdomainWorker[T comparable] struct {
 	mu              sync.Mutex
 	subdomainID     graph.SubdomainID
-	semiring        semiring.Semiring[T]
+	rig             semiring.Semiring[T]
 	guard           reducer.SemiringGuard[T]
 	capturingStates graph.CapturingStates
 	capturingSet    map[graph.NodeID]struct{}
@@ -31,15 +31,15 @@ type SubdomainWorker[T comparable] struct {
 // constructs a pure, transport-agnostic SubdomainWorker[T].
 func NewSubdomainWorker[T comparable](
 	subdomainID graph.SubdomainID,
-	s semiring.Semiring[T],
+	rig semiring.Semiring[T],
 	guard reducer.SemiringGuard[T],
 	capturingStates graph.CapturingStates,
 ) (*SubdomainWorker[T], error) {
 	if subdomainID == "" {
 		return nil, fmt.Errorf("%w: subdomainID must be non-empty", ErrInvalidArgument)
 	}
-	if s == nil {
-		return nil, fmt.Errorf("%w: semiring must not be nil", ErrInvalidArgument)
+	if rig == nil {
+		return nil, fmt.Errorf("%w: rig must not be nil", ErrInvalidArgument)
 	}
 	if len(capturingStates) == 0 {
 		return nil, fmt.Errorf("%w: capturingStates must be non-empty", ErrInvalidArgument)
@@ -54,7 +54,7 @@ func NewSubdomainWorker[T comparable](
 
 	return &SubdomainWorker[T]{
 		subdomainID:     subdomainID,
-		semiring:        s,
+		rig:             rig,
 		guard:           guard,
 		capturingStates: slices.Clone(capturingStates),
 		capturingSet:    capSet,
@@ -113,7 +113,7 @@ func (w *SubdomainWorker[T]) Ingest(ctx context.Context, updates ...EdgeUpdate[T
 
 	res, err := reducer.ReduceSemiringToCapturingStates(
 		ctx,
-		w.semiring,
+		w.rig,
 		reducer.SemiringGraph[T]{
 			CapturingStates: w.capturingStates,
 			Edges:           localEdges,

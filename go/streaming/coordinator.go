@@ -14,7 +14,7 @@ import (
 // S = A ⊕ ⨁_k V_k from SubdomainDelta[T] messages delivered by any driver.
 type BoundaryCoordinator[T comparable] struct {
 	mu              sync.RWMutex
-	semiring        semiring.Semiring[T]
+	rig             semiring.Semiring[T]
 	capturingStates graph.CapturingStates
 	capIndex        map[graph.NodeID]int
 
@@ -27,11 +27,11 @@ type BoundaryCoordinator[T comparable] struct {
 // NewBoundaryCoordinator validates arguments once at the public boundary and
 // constructs a pure, transport-agnostic BoundaryCoordinator[T].
 func NewBoundaryCoordinator[T comparable](
-	s semiring.Semiring[T],
+	rig semiring.Semiring[T],
 	capturingStates graph.CapturingStates,
 ) (*BoundaryCoordinator[T], error) {
-	if s == nil {
-		return nil, fmt.Errorf("%w: semiring must not be nil", ErrInvalidArgument)
+	if rig == nil {
+		return nil, fmt.Errorf("%w: rig must not be nil", ErrInvalidArgument)
 	}
 	if len(capturingStates) == 0 {
 		return nil, fmt.Errorf("%w: capturingStates must be non-empty", ErrInvalidArgument)
@@ -45,10 +45,10 @@ func NewBoundaryCoordinator[T comparable](
 	}
 
 	m := len(capturingStates)
-	zero := s.Zero()
+	zero := rig.Zero()
 
 	return &BoundaryCoordinator[T]{
-		semiring:           s,
+		rig:                rig,
 		capturingStates:    slices.Clone(capturingStates),
 		capIndex:           capIndex,
 		baseBoundary:       newZeroMatrix(m, zero),
@@ -114,7 +114,7 @@ func (c *BoundaryCoordinator[T]) recomputeLiveBoundaryLocked() {
 	for _, contrib := range c.lastContribBySub {
 		for i := range m {
 			for j := range m {
-				next[i][j] = c.semiring.Plus(next[i][j], contrib[i][j])
+				next[i][j] = c.rig.Plus(next[i][j], contrib[i][j])
 			}
 		}
 	}
