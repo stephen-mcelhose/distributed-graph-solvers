@@ -1,6 +1,6 @@
 # Math Toolbox & Problem-Space Reduction Notes
 
-> **Discipline:** None of the tricks below are applied speculatively. We implement the **naive paper baseline first**, prove empirically where it fails via `tests/claims/` (`C-01`–`C-11`), and only activate a trick from this toolbox once a failing claim justifies it. This document explains *why* each candidate is in reserve.
+> **Discipline:** None of the tricks below are applied speculatively. We implement the **naive paper baseline first**, prove empirically where it fails via `tests/claims/` and `go/` (`C-01`–`C-19`), and only activate a trick from this toolbox once a failing claim justifies it. Every trick lists its current `Status`, Lean 4 certification (or explicit exemption in `scripts/check_formal_sync.py`), and verifiable primary references.
 
 ---
 
@@ -21,9 +21,10 @@ The paper's core bet is **problem-space reduction before inference**:
 
 ---
 
-## 2. Reserve Math Tricks (Dormant Until Proven Necessary)
+## 2. Math Tricks Catalog (Implemented & Reserve)
 
 ### Trick T-01 — Scale-Invariant $O(1)$ Frobenius Condition Number (`C-06`)
+- **Status:** Implemented in `go/reducer/leaves.go` (`evaluatePivotPairConditioning`) and `src/dgs/solvers/operators.py`; algebraic scale-invariance certified in `formal/DGS/FundamentalForm.lean` (`frobenius_condition_number_is_scale_invariant`).
 - **Naive baseline:** $|\det(\mathbf{D})| > \epsilon$ (`docs/paper.md` §6.1).
 - **Why it may fail:** Determinant scales as $\alpha^2$ under uniform rescaling $\alpha \mathbf{D}$, rejecting well-conditioned tiny blocks ($\alpha = 10^{-6}$) and accepting catastrophic-cancellation large blocks ($\kappa_2 \approx 10^{15}$).
 - **Reserve formula:** For any $2 \times 2$ pivot block $\mathbf{D}$,
@@ -38,6 +39,7 @@ The paper's core bet is **problem-space reduction before inference**:
 ---
 
 ### Trick T-02 — The $(\mathbf{I} - \mathbf{M})$ Shift Unification (`C-07`)
+- **Status:** Implemented in `go/reducer/leaves.go` (`shiftToFundamentalForm`, `recoverFromFundamentalForm`) and `src/dgs/solvers/sql_schur.py`; certified in `formal/DGS/FundamentalForm.lean` (`fundamental_shift_recovers_stochastic_complement`, `dag_nilpotent_fundamental_inverse`, `stochastic_complement_is_stochastic`).
 - **Naive baseline:** $\mathbf{S} = \mathbf{A} - \mathbf{B}\mathbf{D}^{-1}\mathbf{C}$ applied directly to any `system_matrix`.
 - **Why it may fail:** Acyclic DAG adjacency matrices are nilpotent ($\det(\mathbf{D}) = 0$); Markov transition matrices $\mathbf{P}$ require $\mathbf{P}_X = \mathbf{A} + \mathbf{B}(\mathbf{I} - \mathbf{D})^{-1}\mathbf{C}$, not $\mathbf{A} - \mathbf{B}\mathbf{D}^{-1}\mathbf{C}$.
 - **Reserve formula:** Form $\mathbf{L} = \mathbf{I} - \mathbf{M} = \begin{pmatrix} \mathbf{I} - \mathbf{A} & -\mathbf{B} \\ -\mathbf{C} & \mathbf{I} - \mathbf{D} \end{pmatrix}$ and run the **exact same linear Schur complement** on $\mathbf{L}$:
@@ -51,17 +53,20 @@ The paper's core bet is **problem-space reduction before inference**:
 ---
 
 ### Trick T-03 — Post-Processing Row Division / Survival Conditioning (`C-07`)
+- **Status:** Implemented in `go/reducer/reducer.go` (`ConditionOnBoundarySurvival`) and `src/dgs/solvers/operators.py`; certified in `formal/DGS/FundamentalForm.lean` (`survival_conditioning_is_stochastic`).
 - **Naive baseline:** Emit raw reduced matrix $\mathbf{S}$ without post-normalization.
-- **Reserve formula:** $\tilde{S}_{ij} = S_{ij} / \sum_{k \in X} S_{ik}$ (for rows with non-zero sum).
+- **Implemented formula:** $\tilde{S}_{ij} = S_{ij} / \sum_{k \in X} S_{ik}$ (for rows with non-zero sum).
 - **Exactness boundary to watch:**
   - **Exact** for conditioning a leaky/substochastic chain on eventual return to $X$ (survival probability renormalization) and for eliminating $10^{-15}$ floating-point drift on stochastic $\mathbf{P}_X$.
   - **Not exact** if used to avoid dividing by internal node out-degrees *before* eliminating $\mathbf{D}$ on raw edge-count graphs (unless internal out-degrees are uniform).
-- **Activation trigger:** `C-07` experiments distinguish leaky-chain renormalization vs. unnormalized count graphs.
+- **Verifiable References:**
+  - Meyer, C. D. (1989). *Stochastic Complementation, Uncoupling Markov Chains, and the Theory of Nearly Reducible Systems*. SIAM Review 31(2):240–272 — [https://doi.org/10.1137/1031050](https://doi.org/10.1137/1031050)
+  - Wikipedia: *Conditional probability* — [https://en.wikipedia.org/wiki/Conditional_probability](https://en.wikipedia.org/wiki/Conditional_probability)
 
 ---
 
-### Trick T-04 — Semiring $2 \times 2$ Kleene-Star Closure (`C-07`)
-- **Status:** Implemented in Go (`go/semiring/schur.go`, `go/reducer/working_matrix.go`, `go/reducer/semiring_scatter.go`, `go/reducer/tropical.go`) and Python (`reference_tropical_min_plus` in `src/dgs/solvers/operators.py`), verified via `make integration-check` and `rapid` property tests across 12 semirings.
+### Trick T-04 — Semiring $2 \times 2$ Kleene-Star Closure (`C-07`, `C-12`)
+- **Status:** Implemented in Go (`go/semiring/schur.go`, `go/reducer/working_matrix.go`, `go/reducer/semiring_scatter.go`, `go/reducer/tropical.go`), Python (`src/dgs/solvers/semirings.py:star_2x2`, `src/dgs/solvers/operators.py`), and SQLite (`src/dgs/solvers/sql_semiring.py`); certified in `formal/DGS/BlockStar2x2.lean` (`star2x2_satisfies_left_unfolding`, `star2x2_satisfies_right_unfolding`, `star2x2_naive_formula_double_counts_counterexample`) and `formal/DGS/BlockElimination.lean` (`eliminate_two_nodes_equals_two_single_steps`, `eliminate_one_node_is_order_invariant`).
 - **Naive baseline:** Real-field subtraction `-` and division `/`.
 - **Why it may fail:** Tropical min-plus ($\oplus = \min, \otimes = +$), Boolean, Regexp, Bottleneck, and Max-Product semirings have no additive or multiplicative inverses.
 - **General formula (`Star2x2[T]`):** For any closed star-semiring (without assuming commutativity of $\otimes$ or idempotency of $\oplus$), compute $\mathbf{D}^* = \begin{pmatrix} s_{00} & s_{01} \\ s_{10} & s_{11} \end{pmatrix}$ from $\mathbf{D} = \begin{pmatrix} d_{00} & d_{01} \\ d_{10} & d_{11} \end{pmatrix}$ by eliminating $d_{11}$ first:
@@ -76,27 +81,33 @@ The paper's core bet is **problem-space reduction before inference**:
 ---
 
 ### Trick T-05 — Pre-Flight Separator Audit + Low-Rank Woodbury Correction (`C-08`)
+- **Status:** Separator audit implemented in `go/reducer/reducer.go` (`AuditSubdomainBoundaries`) and `go/reducer/semiring_scatter.go`; block-diagonal scatter-gather decoupling certified in `formal/DGS/ScatterGather.lean` (`block_diagonal_star_unfolds`, `block_diagonal_inv`, `scatter_gather_equals_monolithic_when_separated`, `scatter_gather_over_star_semiring`, `backdoor_edge_breaks_scatter_gather_counterexample`). Low-rank Woodbury correction and Neumann error bound remain **reserve** (not yet implemented or Lean-formalized).
 - **Naive baseline:** Assume expert-defined `capturing_states` $X$ makes $\mathbf{D}$ block-diagonal ($\mathbf{D}_{ij} = 0$ for $i \neq j$).
 - **Why it may fail:** Even a single cross-subdomain edge $D_{uv} \neq 0$ ($u \in Y_1, v \in Y_2$) breaks independent scatter-gather exactness.
-- **Reserve tools:**
-  1. **Pre-flight SQL separator audit:** Single query listing edges `(u, v)` with `subdomain(u) != subdomain(v)` and `u, v NOT IN capturing_states`. Zero rows certifies exactness; non-zero rows tell the domain expert which boundary leaked so they can promote a state or re-model.
-  2. **Low-rank Woodbury correction:** If $r$ cross-edges exist ($\mathbf{D} = \mathbf{D}_{\text{block}} + \mathbf{U}\mathbf{V}^T$), keep parallel local $\mathbf{D}_i^{-1}$ solves and apply an $r \times r$ Woodbury update at gather without expanding $|X|$ past 12.
-  3. **Neumann error bound:** If $\|\mathbf{D}_{\text{block}}^{-1}\mathbf{E}\| < 1$, bound $\|\mathbf{S}_{\text{local}} - \mathbf{S}_{\text{global}}\|$ explicitly rather than accepting silent drift.
-- **Activation trigger:** `C-08` measures divergence when $D_{12} \neq 0$.
+- **Tools (active + reserve):**
+  1. **Pre-flight separator audit (implemented):** Lists edges `(u, v)` with `subdomain(u) != subdomain(v)` and `u, v NOT IN capturing_states`. Zero rows certifies exactness; non-zero rows tell the domain expert which boundary leaked so they can promote a state or re-model.
+  2. **Low-rank Woodbury correction (reserve):** If $r$ cross-edges exist ($\mathbf{D} = \mathbf{D}_{\text{block}} + \mathbf{U}\mathbf{V}^T$), keep parallel local $\mathbf{D}_i^{-1}$ solves and apply an $r \times r$ Woodbury update at gather without expanding $|X|$ past 12.
+  3. **Neumann error bound (reserve):** If $\|\mathbf{D}_{\text{block}}^{-1}\mathbf{E}\| < 1$, bound $\|\mathbf{S}_{\text{local}} - \mathbf{S}_{\text{global}}\|$ explicitly rather than accepting silent drift.
+- **Verifiable References:**
+  - Hager, W. W. (1989). *Updating the Inverse of a Matrix*. SIAM Review 31(2):221–239 (Woodbury matrix identity) — [https://doi.org/10.1137/1031049](https://doi.org/10.1137/1031049)
 
 ---
 
 ### Trick T-06 — Sparse-Safe SQL Projection & Minimum-Degree Ordering (`C-01`, `C-02`)
+- **Status:** Implemented in `src/dgs/solvers/sql_schur.py` and `src/dgs/solvers/sql_semiring.py` (`sql-only` exemption in `scripts/check_formal_sync.py`; verified via `C-01`/`C-02` and `make integration-check`).
 - **Naive baseline:** Section 3 `LEFT JOIN` and un-coalesced `MAX(CASE ...)`.
-- **Reserve tools:**
+- **Implemented tools:**
   - `COALESCE(MAX(CASE ...), 0.0)` in `pivot_block_elements` so absent sparse zeros never poison `det` with `NULL`.
   - `UNION ALL` + `GROUP BY row_idx, col_idx` (or `FULL OUTER JOIN`) so newly induced fill-in entries are emitted even when $A_{ij} = 0$.
-  - Minimum-degree pivot ordering inside $Y$ to minimize intermediate fill-in growth.
-- **Activation trigger:** `C-01` and `C-02` in Layer 3.
+  - Minimum-degree pivot ordering inside $Y$ (reserve for large sparse graphs, Issue #19/#26) to minimize intermediate fill-in growth.
+- **Verifiable References:**
+  - SQLite Core Functions: `coalesce(X, Y, ...)` — [https://www.sqlite.org/lang_corefunc.html#coalesce](https://www.sqlite.org/lang_corefunc.html#coalesce)
+  - George, A., & Liu, J. W. H. (1989). *The Evolution of the Minimum Degree Ordering Algorithm*. SIAM Review 31(1):1–19 — [https://doi.org/10.1137/1031001](https://doi.org/10.1137/1031001)
 
 ---
 
 ### Trick T-07 — Telemetry-to-Measurement Constructors (`C-11`)
+- **Status:** Implemented in `src/dgs/measurements/builder.py`, `go/measurement/`, and `go/graph/laplacian.go`; algebraic Kron & Gaussian precision-block Schur identities certified in `formal/DGS/FundamentalForm.lean` (`kron_reduction_preserves_zero_row_sums`, `gaussian_block_inverse_matches_schur_complement`).
 - **Naive baseline:** Unspecified mapping from `telemetry_stream(node_id, metric_val)` to `system_matrix(row_idx, col_idx, cell_value)`.
 - **Reserve constructors (domain-dependent):**
   - **Gaussian graphical model (continuous node metrics):** Windowed sample covariance $\hat{\Sigma}$ with Ridge/Ledoit–Wolf shrinkage → precision matrix $\Theta = (\hat{\Sigma} + \lambda \mathbf{I})^{-1}$ (naturally SPD; linear Schur $\Theta_{XX} - \Theta_{XY}\Theta_{YY}^{-1}\Theta_{YX}$ equals exact marginal precision $\Sigma_{XX}^{-1}$).
@@ -111,6 +122,7 @@ The paper's core bet is **problem-space reduction before inference**:
 ---
 
 ### Trick T-08 — Grassmann–Taksar–Heyman (GTH) Subtraction-Free Markov Elimination (`C-06`, `C-07`)
+- **Status:** **Reserve** (`numeric-only` exemption in `scripts/check_formal_sync.py`; not yet activated).
 - **Naive baseline:** Form $(\mathbf{I} - \mathbf{D})$ via floating-point subtraction $1 - d_{kk}$ and invert via standard Schur elimination.
 - **Why it may fail:** When an internal Markov state has a high self-loop probability ($d_{kk} \approx 1 - 10^{-12}$, e.g. slow-changing telemetry state), computing $1 - d_{kk}$ suffers catastrophic cancellation and wipes out rare-state transition probabilities.
 - **Reserve formula (Grassmann, Taksar, & Heyman 1985):** Exploit row-stochasticity ($\sum_j p_{kj} = 1$) to replace the diagonal subtraction $1 - p_{kk}$ with the pure non-negative off-diagonal sum:
@@ -138,7 +150,7 @@ The paper's core bet is **problem-space reduction before inference**:
 ---
 
 ### Trick T-10 — Fundamental-Matrix Expected Interior Sojourn (`go/measurement/semiring_builder.go`)
-- **Status:** Implemented in `go/measurement/semiring_builder.go` (`ExpectedInteriorSojourn`).
+- **Status:** Implemented in `go/measurement/semiring_builder.go` (`ExpectedInteriorSojourn`); uniqueness and non-negativity certified in `formal/DGS/FundamentalForm.lean` (`expected_sojourn_is_unique_and_nonnegative`).
 - **Naive baseline:** Eliminating interior states $Y$ via discrete-time Markov complementation $\mathbf{P}_X = \mathbf{A} + \mathbf{B}(\mathbf{I} - \mathbf{D})^{-1}\mathbf{C}$ preserves transition probabilities between Capturing States $X$, but collapses how much wall-clock time was spent dwelling inside $Y$.
 - **Implemented formula:** For a sub-stochastic interior transition block $\mathbf{P}_{YY}$ (with every interior outgoing row sum $\le 1$) and per-node mean holding-time vector $\mathbf{s}_Y$ (e.g., `"sojourn_ms"`), the expected total time spent in $Y$ before hitting $X$ satisfies the fundamental-matrix linear system:
   $$(\mathbf{I} - \mathbf{P}_{YY})\,\mathbf{t}_Y = \mathbf{s}_Y \iff \mathbf{t}_Y = \mathbf{N}\,\mathbf{s}_Y, \quad \mathbf{N} = (\mathbf{I} - \mathbf{P}_{YY})^{-1}$$
@@ -158,3 +170,14 @@ The paper's core bet is **problem-space reduction before inference**:
   Guarantees $0 \le \text{sojourn\_ms}(p) \le \text{duration\_ms}(p)$ unconditionally.
 - **Verifiable References:**
   - OpenTelemetry Collector Contrib — `spanmetricsconnector` (`histogram.self_time` / `duration_self_time`, total span duration minus merged child span durations) — [https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/connector/spanmetricsconnector/README.md](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/connector/spanmetricsconnector/README.md)
+
+---
+
+### Trick T-12 — Periodic Exact Re-Sum (Anti-Drift Re-Anchoring for Streaming Delta-Gather, Reserve — Issue #56)
+- **Status:** **Reserve** (tracked in Issue #56 for $K \gg 100$ subdomains; algebraically certified in `formal/DGS/ScatterGather.lean` via `streaming_delta_update_equals_full_resum`). At $K = 8$, exact $O(K \cdot M^2)$ gather from cached `BoundaryContribution`s in `go/streaming/coordinator.go` is already `33.2 µs/op` (`11.0×` faster than batch, `77 allocs/op`) with **zero** floating-point cancellation drift (`C-18`).
+- **Naive baseline:** Applying incremental subtractive updates $\mathbf{S} \leftarrow \mathbf{S} + (\mathbf{V}_k^{\text{new}} - \mathbf{V}_k^{\text{old}})$ indefinitely in IEEE-754 `float64`.
+- **Why it fails:** Over thousands of streaming updates — especially after a large transient weight spike (e.g., `+1e6` followed by `-1e6`) — IEEE-754 catastrophic cancellation destroys low-order mantissa bits and leaves permanent rounding drift in $\mathbf{S}$.
+- **Implemented formula:** Cache each subdomain's latest `BoundaryContribution` ($\mathbf{V}_k$) alongside `baseBoundary` ($\mathbf{A}$). Use the $O(M^2)$ incremental delta fast path for consecutive updates over any `SubtractiveSemiring[T]`, and trigger an exact full re-sum $\mathbf{S} = \mathbf{A} \oplus \bigoplus_{k=1}^K \mathbf{V}_k$ every `ResumInterval` updates (and whenever a sequence number is skipped/reordered), resetting accumulated floating-point drift back to machine epsilon.
+- **Verifiable References:**
+  - Higham, N. J. (2002). *Accuracy and Stability of Numerical Algorithms* (2nd ed., Ch. 4: Summation). SIAM — [https://doi.org/10.1137/1.9780898718027](https://doi.org/10.1137/1.9780898718027)
+  - Wikipedia: *Catastrophic cancellation* — [https://en.wikipedia.org/wiki/Catastrophic_cancellation](https://en.wikipedia.org/wiki/Catastrophic_cancellation)

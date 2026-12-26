@@ -298,6 +298,7 @@ Buffer high-frequency telemetry into discrete windows $T_{\text{window}}$. Use p
 * **Boundary Drift Audit:** Pre-flight SQL query verifying zero backdoor edges exist between parallel subdomains $Y_i$ and $Y_j$ outside Capturing States $X$.
 * **Measurement Constructor:** Transformation turning raw `telemetry_stream` (scalars → Ridge precision $\Theta$) or `transition_stream` (directed spans → stochastic $\mathbf{P}$) into a well-posed `system_matrix`.
 * **Detector:** Dynamic decoder (Viterbi, HMM Forward-Backward, RLS, GP-MPC) operating on the reduced $M \times M$ boundary operator to emit **Suggested Optimizations**.
+* **Rig (Star-Semiring):** A **ri**ng without **n**egation (additive inverses) — an exact synonym for a semiring `(T, Plus, Times, Zero, One)` extended with a Kleene closure `Star` for cycles; used as the generic parameter name `rig` across `Semiring[T]` solvers.
 
 ---
 

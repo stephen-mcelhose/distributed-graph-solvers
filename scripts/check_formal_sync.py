@@ -83,6 +83,7 @@ TRICK_TO_THEOREMS: dict[str, list[str] | str] = {
     "T-09": "numeric-only (IEEE-754 log1p/expm1 exponent underflow avoidance)",
     "T-10": ["expected_sojourn_is_unique_and_nonnegative"],
     "T-11": "io-only (OTLP child span interval-union clock clamping, tested via rapid)",
+    "T-12": ["streaming_delta_update_equals_full_resum"],
 }
 
 
