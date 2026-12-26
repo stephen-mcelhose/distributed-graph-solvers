@@ -49,12 +49,18 @@ func ReduceSemiringAcrossSubdomains[T comparable](
 Based on my answers below, generate a complete, runnable Go wrapper (`main.go`
 or package + `example_test.go`) plus a small `rapid` law test that:
 
-1. **Reuses a built-in rig first:** Check `go/semiring/README.md` (15 built-in
-   rigs, including `TropicalMinPlus`, `TropicalMaxPlus`, `Bottleneck`,
-   `LinearField`, `MaxProduct`, `SumProduct`, `Expectation`, `Log`, `Boolean`,
-   `Regexp`, `Provenance`, `Divisibility`, `DualDivisibility`, `Product`, and
-   `Lexicographic`) and their matching `reducer.*Guard()` helpers before
-   writing a custom `Semiring[T]`. Only define a custom rig if none fit.
+1. **Validate Q3/Q4 and reuse a built-in rig first:** Before writing code, check
+   whether my Q3/Q4 rules actually form a valid semiring (e.g., "average" or
+   "median" is not associative, so order of elimination would change the answer).
+   If a rule breaks associativity, distributivity, or loop convergence, flag it
+   in plain English up front and suggest the closest valid alternative (such as
+   `Expectation` for probability-weighted mean latency, or `TropicalMinPlus` for
+   fastest path). Then check `go/semiring/README.md` (15 built-in rigs,
+   including `TropicalMinPlus`, `TropicalMaxPlus`, `Bottleneck`, `LinearField`,
+   `MaxProduct`, `SumProduct`, `Expectation`, `Log`, `Boolean`, `Regexp`,
+   `Provenance`, `Divisibility`, `DualDivisibility`, `Product`, and
+   `Lexicographic`) and their matching `reducer.*Guard()` helpers before writing
+   a custom `Semiring[T]`. Only define a custom rig if none fit.
 2. **Defines idiomatic Go domain types:** Meaningful type aliases/structs for my
    domain (e.g., `ServiceID`, `RouteTable`, `PipelineDAG`, `AgentTrace`) — keep
    `T comparable`, avoid single-letter math struct fields (`P`, `V`), and name
