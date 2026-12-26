@@ -27,13 +27,13 @@ from dgs.types import FloatMatrix
 def _nan_min(a: float, b: float) -> float:
     if math.isnan(a) or math.isnan(b):
         return math.nan
-    return a if a <= b else b
+    return min(a, b)
 
 
 def _nan_max(a: float, b: float) -> float:
     if math.isnan(a) or math.isnan(b):
         return math.nan
-    return a if a >= b else b
+    return max(a, b)
 
 
 class StarSemiring(Protocol):
