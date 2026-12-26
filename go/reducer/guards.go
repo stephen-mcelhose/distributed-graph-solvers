@@ -70,9 +70,11 @@ func LogGuard() SemiringGuard[float64] {
 	}
 }
 
-// ExpectationGuard returns a SemiringGuard that enforces strict probability-channel
-// convergence (0 <= P < 1, spectral radius rho(D_P) < 1) and finite expectation
-// accumulators V during Expectation-semiring elimination.
+// ExpectationGuard returns a SemiringGuard that enforces strict convergence
+// (0 <= Probability < 1, spectral radius rho(D_P) < 1) and finite WeightedValue
+// accumulators on internal elimination pivots (D) during Expectation reduction.
+// Note: SemiringGuard inspects internal pivot blocks D; callers should validate
+// boundary edges (A, B, C) at ingestion if untrusted inputs are possible.
 func ExpectationGuard() SemiringGuard[semiring.ExpectationValue] {
 	return SemiringGuard[semiring.ExpectationValue]{
 		CheckPair:   checkExpectationPivotPair,
@@ -207,17 +209,30 @@ func checkExpectationPivotPair(
 	p00, p01, p10, p11 semiring.ExpectationValue,
 ) error {
 	// IEEE-754: x - x == 0.0 is true iff x is finite (rejects NaN and ±Inf).
-	if !(0.0 <= p00.Probability && p00.Probability < 1.0 && p00.WeightedValue-p00.WeightedValue == 0.0) {
+	// Check Probability and WeightedValue separately so CycleWeight reports the offending value.
+	if !(0.0 <= p00.Probability && p00.Probability < 1.0) {
 		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.Probability}
 	}
-	if !(0.0 <= p11.Probability && p11.Probability < 1.0 && p11.WeightedValue-p11.WeightedValue == 0.0) {
+	if !(p00.WeightedValue-p00.WeightedValue == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.WeightedValue}
+	}
+	if !(0.0 <= p11.Probability && p11.Probability < 1.0) {
 		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11.Probability}
 	}
-	if !(0.0 <= p01.Probability && p01.WeightedValue-p01.WeightedValue == 0.0) {
+	if !(p11.WeightedValue-p11.WeightedValue == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11.WeightedValue}
+	}
+	if !(0.0 <= p01.Probability) {
 		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01.Probability}
 	}
-	if !(0.0 <= p10.Probability && p10.WeightedValue-p10.WeightedValue == 0.0) {
+	if !(p01.WeightedValue-p01.WeightedValue == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01.WeightedValue}
+	}
+	if !(0.0 <= p10.Probability) {
 		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10.Probability}
+	}
+	if !(p10.WeightedValue-p10.WeightedValue == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10.WeightedValue}
 	}
 	loop00Prob := p00.Probability + p01.Probability*(1.0/(1.0-p11.Probability))*p10.Probability
 	if !(loop00Prob < 1.0) {
@@ -227,8 +242,11 @@ func checkExpectationPivotPair(
 }
 
 func checkExpectationScalarPivot(p0ID graph.NodeID, p00 semiring.ExpectationValue) error {
-	if !(0.0 <= p00.Probability && p00.Probability < 1.0 && p00.WeightedValue-p00.WeightedValue == 0.0) {
+	if !(0.0 <= p00.Probability && p00.Probability < 1.0) {
 		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.Probability}
+	}
+	if !(p00.WeightedValue-p00.WeightedValue == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.WeightedValue}
 	}
 	return nil
 }

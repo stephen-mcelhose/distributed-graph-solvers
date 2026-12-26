@@ -2,6 +2,8 @@ package reducer_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"math"
 	"testing"
 
@@ -151,7 +153,7 @@ func TestExpectation_ScatterGather_MUST_match_monolithic_reduction(t *testing.T)
 		// Boundary-to-boundary edges
 		addRand(1, 2, 0.2)
 		addRand(2, 1, 0.2)
-		// Subdomain 10 internal + boundary couplings (row sums < 0.7)
+		// Subdomain "sub-a" internal + boundary couplings (row sums < 0.7)
 		for _, u := range []graph.NodeID{1, 2} {
 			for _, v := range []graph.NodeID{3, 4} {
 				addRand(u, v, 0.2)
@@ -163,7 +165,7 @@ func TestExpectation_ScatterGather_MUST_match_monolithic_reduction(t *testing.T)
 				addRand(u, v, 0.2)
 			}
 		}
-		// Subdomain 20 internal + boundary couplings
+		// Subdomain "sub-b" internal + boundary couplings
 		for _, u := range []graph.NodeID{1, 2} {
 			for _, v := range []graph.NodeID{5, 6} {
 				addRand(u, v, 0.2)
@@ -214,9 +216,9 @@ func TestExpectation_AgentRetryLoop_WorkedExample(t *testing.T) {
 	// One cycle PlannerLLM -> ToolCall -> Verifier -> PlannerLLM has:
 	//   cycle prob q = 0.25, cycle latency = 100 + 200 + 50 = 350 ms.
 	// On each Verifier visit:
-	//   - 0.60 -> Resolved (total pass cost 350 + 10 = 360 ms; +350 ms per prior retry)
-	//   - 0.15 -> EscalatedToHuman (total pass cost 350 + 20 = 370 ms; +350 ms per prior retry)
-	//   - 0.25 -> PlannerLLM (retry loop, cost 50 ms)
+	//   - 0.60 -> Resolved (first-pass latency 100 + 200 + 60 = 360 ms; +350 ms per prior retry)
+	//   - 0.15 -> EscalatedToHuman (first-pass latency 100 + 200 + 70 = 370 ms; +350 ms per prior retry)
+	//   - 0.25 -> PlannerLLM (retry loop edge, cost 50 ms)
 	// Exact analytical values:
 	//   P(Resolved) = 0.60 / (1 - 0.25) = 0.80
 	//   P(Escalated) = 0.15 / (1 - 0.25) = 0.20
@@ -253,28 +255,91 @@ func TestExpectation_AgentRetryLoop_WorkedExample(t *testing.T) {
 	require.InDelta(t, 370.0+350.0/3.0, toEscalated.ConditionalMean(), 1e-9)
 }
 
+// Example_expectationAgentRetryLoop demonstrates single-pass absorbing probability
+// and conditional mean latency over a cyclic AI agent verification loop.
+func Example_expectationAgentRetryLoop() {
+	const (
+		promptIngress    graph.NodeID = 1
+		resolved         graph.NodeID = 2
+		escalatedToHuman graph.NodeID = 3
+		plannerLLM       graph.NodeID = 4
+		toolCall         graph.NodeID = 5
+		verifier         graph.NodeID = 6
+	)
+	expectedLatency := semiring.Expectation{}
+	res, _ := reducer.ReduceSemiringToCapturingStates(
+		context.Background(),
+		expectedLatency,
+		reducer.SemiringGraph[semiring.ExpectationValue]{
+			CapturingStates: graph.CapturingStates{promptIngress, resolved, escalatedToHuman},
+			Edges: []reducer.SemiringEdge[semiring.ExpectationValue]{
+				{SourceNode: promptIngress, TargetNode: plannerLLM, Weight: semiring.NewExpectationEdge(1.0, 0.0)},
+				{SourceNode: plannerLLM, TargetNode: toolCall, Weight: semiring.NewExpectationEdge(1.0, 100.0)},
+				{SourceNode: toolCall, TargetNode: verifier, Weight: semiring.NewExpectationEdge(1.0, 200.0)},
+				{SourceNode: verifier, TargetNode: resolved, Weight: semiring.NewExpectationEdge(0.60, 60.0)},
+				{SourceNode: verifier, TargetNode: escalatedToHuman, Weight: semiring.NewExpectationEdge(0.15, 70.0)},
+				{SourceNode: verifier, TargetNode: plannerLLM, Weight: semiring.NewExpectationEdge(0.25, 50.0)},
+			},
+		},
+		reducer.ExpectationGuard(),
+	)
+
+	fmt.Printf("Resolved: P=%.2f, E[latency]=%.1f ms\n", res.Values[0][1].Probability, res.Values[0][1].ConditionalMean())
+	fmt.Printf("Escalated: P=%.2f, E[latency]=%.1f ms\n", res.Values[0][2].Probability, res.Values[0][2].ConditionalMean())
+	// Output:
+	// Resolved: P=0.80, E[latency]=476.7 ms
+	// Escalated: P=0.20, E[latency]=486.7 ms
+}
+
 func TestExpectationGuard_MUST_reject_divergent_and_nonfinite_pivots(t *testing.T) {
+	ctx := context.Background()
 	guard := reducer.ExpectationGuard()
 	cases := []struct {
-		name string
-		val  semiring.ExpectationValue
+		name             string
+		val              semiring.ExpectationValue
+		expectNonFiniteW bool
 	}{
-		{"negative Probability", semiring.ExpectationValue{Probability: -0.1, WeightedValue: 0.0}},
-		{"Probability == 1.0", semiring.ExpectationValue{Probability: 1.0, WeightedValue: 0.0}},
-		{"Probability > 1.0", semiring.ExpectationValue{Probability: 1.2, WeightedValue: 1.0}},
-		{"NaN Probability", semiring.ExpectationValue{Probability: math.NaN(), WeightedValue: 0.0}},
-		{"NaN WeightedValue", semiring.ExpectationValue{Probability: 0.2, WeightedValue: math.NaN()}},
-		{"+Inf WeightedValue", semiring.ExpectationValue{Probability: 0.2, WeightedValue: math.Inf(1)}},
+		{"negative Probability", semiring.ExpectationValue{Probability: -0.1, WeightedValue: 0.0}, false},
+		{"Probability == 1.0", semiring.ExpectationValue{Probability: 1.0, WeightedValue: 0.0}, false},
+		{"Probability > 1.0", semiring.ExpectationValue{Probability: 1.2, WeightedValue: 1.0}, false},
+		{"NaN Probability", semiring.ExpectationValue{Probability: math.NaN(), WeightedValue: 0.0}, true},
+		{"NaN WeightedValue", semiring.ExpectationValue{Probability: 0.2, WeightedValue: math.NaN()}, true},
+		{"+Inf WeightedValue", semiring.ExpectationValue{Probability: 0.2, WeightedValue: math.Inf(1)}, true},
+		{"-Inf WeightedValue", semiring.ExpectationValue{Probability: 0.2, WeightedValue: math.Inf(-1)}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			err := guard.CheckScalar(4, tc.val)
 			require.Error(t, err)
+			var hazErr *reducer.CycleHazardError
+			require.True(t, errors.As(err, &hazErr), "expected CycleHazardError, got %v", err)
+			require.Equal(t, "expectation", hazErr.Domain)
+			if tc.expectNonFiniteW {
+				require.True(
+					t,
+					math.IsNaN(hazErr.CycleWeight) || math.IsInf(hazErr.CycleWeight, 0),
+					"expected CycleWeight to report non-finite offending value, got %g",
+					hazErr.CycleWeight,
+				)
+			}
 		})
 	}
 
-	// 2-cycle spectral radius >= 1 (0.5 * 1/(1-0.5) * 1.0 = 1.0)
+	// Non-finite WeightedValue on off-diagonal p01 MUST report the non-finite WeightedValue, not Probability.
 	err := guard.CheckPair(
+		4, 5,
+		semiring.ExpectationValue{Probability: 0.1, WeightedValue: 1.0},
+		semiring.ExpectationValue{Probability: 0.2, WeightedValue: math.Inf(-1)},
+		semiring.ExpectationValue{Probability: 0.2, WeightedValue: 1.0},
+		semiring.ExpectationValue{Probability: 0.1, WeightedValue: 1.0},
+	)
+	require.Error(t, err)
+	var offDiagErr *reducer.CycleHazardError
+	require.True(t, errors.As(err, &offDiagErr))
+	require.True(t, math.IsInf(offDiagErr.CycleWeight, -1), "expected -Inf CycleWeight, got %g", offDiagErr.CycleWeight)
+
+	// 2-cycle spectral radius >= 1 (0.5 * 1/(1-0.5) * 1.0 = 1.0)
+	err = guard.CheckPair(
 		4, 5,
 		semiring.ExpectationValue{Probability: 0.0, WeightedValue: 0.0},
 		semiring.ExpectationValue{Probability: 0.5, WeightedValue: 1.0},
@@ -282,6 +347,20 @@ func TestExpectationGuard_MUST_reject_divergent_and_nonfinite_pivots(t *testing.
 		semiring.ExpectationValue{Probability: 0.5, WeightedValue: 1.0},
 	)
 	require.Error(t, err)
+
+	// End-to-end guard enforcement through ReduceSemiringToCapturingStates.
+	_, err = reducer.ReduceSemiringToCapturingStates(ctx, semiring.Expectation{}, reducer.SemiringGraph[semiring.ExpectationValue]{
+		CapturingStates: graph.CapturingStates{1, 2},
+		Edges: []reducer.SemiringEdge[semiring.ExpectationValue]{
+			{SourceNode: 1, TargetNode: 10, Weight: semiring.NewExpectationEdge(1.0, 5.0)},
+			{SourceNode: 10, TargetNode: 10, Weight: semiring.ExpectationValue{Probability: 0.2, WeightedValue: math.NaN()}},
+			{SourceNode: 10, TargetNode: 2, Weight: semiring.NewExpectationEdge(0.8, 10.0)},
+		},
+	}, guard)
+	require.Error(t, err)
+	var e2eErr *reducer.CycleHazardError
+	require.True(t, errors.As(err, &e2eErr))
+	require.True(t, math.IsNaN(e2eErr.CycleWeight), "expected NaN CycleWeight, got %g", e2eErr.CycleWeight)
 }
 
 func solveSmallLinearSystem(a [][]float64, b []float64) []float64 {
