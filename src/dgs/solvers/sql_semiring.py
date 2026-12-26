@@ -323,9 +323,7 @@ class SqliteSemiringReducer:
         star_cte = " UNION ALL ".join(star_cte_parts)
 
         times_expr = self._sql_times_expr(binding.kind)
-        having_clause = (
-            f"HAVING {binding.sql_agg}(delta) != 0.0" if sr.zero == 0.0 else ""
-        )
+        having_clause = f"HAVING {binding.sql_agg}(delta) != 0.0" if sr.zero == 0.0 else ""
 
         self._connection.execute(
             f"""

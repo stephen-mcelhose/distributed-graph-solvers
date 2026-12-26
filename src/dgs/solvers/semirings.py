@@ -178,9 +178,7 @@ class Bottleneck:
         if not (p00 >= 0.0):
             raise ValueError(f"bottleneck negative capacity at {node_idx}: {p00}")
 
-    def check_pair(
-        self, p0: int, p1: int, p00: float, p01: float, p10: float, p11: float
-    ) -> None:
+    def check_pair(self, p0: int, p1: int, p00: float, p01: float, p10: float, p11: float) -> None:
         for val, idx in ((p00, p0), (p11, p1), (p01, p0), (p10, p1)):
             if not (val >= 0.0):
                 raise ValueError(f"bottleneck negative capacity at {idx}: {val}")
@@ -260,9 +258,7 @@ class MaxProduct:
         if not (0.0 <= p11 <= 1.0):
             raise ValueError(f"max_product weight out of [0, 1] at {p1_idx}: {p11}")
         if not (0.0 <= p01 and 0.0 <= p10 and p01 * p10 <= 1.0):
-            raise ValueError(
-                f"max_product amplifying 2-cycle at ({p0_idx}, {p1_idx}): {p01 * p10}"
-            )
+            raise ValueError(f"max_product amplifying 2-cycle at ({p0_idx}, {p1_idx}): {p01 * p10}")
 
 
 @dataclass(frozen=True, slots=True)
