@@ -158,3 +158,14 @@ The paper's core bet is **problem-space reduction before inference**:
   Guarantees $0 \le \text{sojourn\_ms}(p) \le \text{duration\_ms}(p)$ unconditionally.
 - **Verifiable References:**
   - OpenTelemetry Collector Contrib — `spanmetricsconnector` (`histogram.self_time` / `duration_self_time`, total span duration minus merged child span durations) — [https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/connector/spanmetricsconnector/README.md](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/connector/spanmetricsconnector/README.md)
+
+---
+
+### Trick T-12 — Periodic Exact Re-Sum (Anti-Drift Re-Anchoring for Streaming Delta-Gather, `go/streaming/coordinator.go`)
+- **Status:** Implemented in `go/streaming/coordinator.go` (`BoundaryCoordinator.ApplyDelta`, `recomputeExactLiveBoundaryLocked`), algebraically certified in `formal/DGS/ScatterGather.lean` (`streaming_delta_update_equals_full_resum`), and empirically verified in `C-18` (`go/streaming/streaming_test.go`).
+- **Naive baseline:** Applying incremental subtractive updates $\mathbf{S} \leftarrow \mathbf{S} + (\mathbf{V}_k^{\text{new}} - \mathbf{V}_k^{\text{old}})$ indefinitely in IEEE-754 `float64`.
+- **Why it fails:** Over thousands of streaming updates — especially after a large transient weight spike (e.g., `+1e6` followed by `-1e6`) — IEEE-754 catastrophic cancellation destroys low-order mantissa bits and leaves permanent rounding drift in $\mathbf{S}$.
+- **Implemented formula:** Cache each subdomain's latest `BoundaryContribution` ($\mathbf{V}_k$) alongside `baseBoundary` ($\mathbf{A}$). Use the $O(M^2)$ incremental delta fast path for consecutive updates over any `SubtractiveSemiring[T]`, and trigger an exact full re-sum $\mathbf{S} = \mathbf{A} \oplus \bigoplus_{k=1}^K \mathbf{V}_k$ every `ResumInterval` updates (and whenever a sequence number is skipped/reordered), resetting accumulated floating-point drift back to machine epsilon.
+- **Verifiable References:**
+  - Wikipedia: *Catastrophic cancellation* — [https://en.wikipedia.org/wiki/Catastrophic_cancellation](https://en.wikipedia.org/wiki/Catastrophic_cancellation)
+  - Higham, N. J. (2002). *Accuracy and Stability of Numerical Algorithms* (2nd ed., Ch. 4: Summation). SIAM.

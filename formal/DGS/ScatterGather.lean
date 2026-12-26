@@ -23,6 +23,7 @@ import DGS.StarSemiring
 import Mathlib.Data.Matrix.Block
 import Mathlib.Data.Matrix.Mul
 import Mathlib.Data.Rat.Defs
+import Mathlib.Tactic.Abel
 import Mathlib.Tactic.NormNum
 
 namespace DGS
@@ -152,5 +153,16 @@ theorem backdoor_edge_breaks_scatter_gather_counterexample :
         Matrix.mul_apply, Fintype.sum_sum_type]
   dsimp only [Sum.elim]
   simp
+
+/--
+Certifies `T-12` (`go/streaming/coordinator.go:ApplyDelta` over `SubtractiveSemiring[T]`):
+Updating one subdomain's boundary contribution from `V1` to `V1New` via incremental delta
+`(A + V1 + V2) + (V1New - V1)` equals a full exact re-sum `A + V1New + V2` over any `Ring R`.
+-/
+theorem streaming_delta_update_equals_full_resum
+    {m : Type*} [Fintype m] {R : Type*} [Ring R]
+    (A V1 V1New V2 : Matrix m m R) :
+    (A + V1 + V2) + (V1New - V1) = A + V1New + V2 := by
+  abel
 
 end DGS
