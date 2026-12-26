@@ -17,6 +17,8 @@ Every critique from the adversarial review is formulated below as an **executabl
 | `C-11` | `docs/paper.md` §5 | Telemetry stream → measurement matrix contract is undefined | `RESOLVED (Ridge + Markov)` |
 | `C-12` | `go/semiring/schur.go`, `src/dgs/solvers/` | Naive idempotent `Star2x2` double-counts cycles on non-idempotent semirings | `CONFIRMED (naive) / FIXED (T-04)` |
 | `C-13` | `go/reducer/guards.go`, `sql_semiring.py` | Unguarded Kleene-star diverges on negative/spectral-$\ge 1$ cycles; guarded SQLite↔Python parity | `VERIFIED (Python + SQLite + Go)` |
+| `C-14` | `go/reducer/guards.go` | `checkMaxProductPivotPair` checks `p01*p10 <= 1.0`, admitting off-diagonal weights `> 1.0` outside `[0, 1]` | `CONFIRMED / FIXED (go)` |
+| `C-15` | `go/semiring/{regexp,provenance}.go` | Go `string` equality on `Regexp`/`Provenance` fails commutativity & distributivity syntactically; laws hold only modulo language/polynomial equivalence | `CONFIRMED (DOCUMENTED BOUNDARY)` |
 
 ---
 
@@ -104,3 +106,11 @@ Every critique from the adversarial review is formulated below as an **executabl
 ### `C-13` — Semiring Divergence Guardrails & Cross-Engine Parity
 - **Critique Claim:** Unguarded Kleene-star elimination silently diverges on negative cycles in `TropicalMinPlus` and spectral-radius $\ge 1$ cycles in `SumProduct`.
 - **Resolution:** Pre-pivot hazard guards (`go/reducer/guards.go`, `src/dgs/solvers/semirings.py`, `src/dgs/solvers/sql_semiring.py`) reject negative/amplifying cycles before inversion, while valid cyclic graphs match across Python, SQLite, and Go within `1e-11`. Verified in `tests/claims/test_c12_c13_semirings.py`.
+
+### `C-14` — `MaxProduct` Off-Diagonal Probability Carrier Violation (Surfaced by Lean 4 Audit)
+- **Critique Claim:** Checking `0.0 <= p01 && 0.0 <= p10 && p01*p10 <= 1.0` in `checkMaxProductPivotPair` (`go/reducer/guards.go`) accepts invalid off-diagonal weights outside `[0, 1]` (e.g., `p01 = 2.0, p10 = 0.5`, where `p01*p10 = 1.0`), breaking the `[0, 1]` probability carrier enforced on diagonals (`p00`, `p11`).
+- **Resolution:** Tightened `checkMaxProductPivotPair` to require `0.0 <= p01 && p01 <= 1.0` and `0.0 <= p10 && p10 <= 1.0` (which automatically guarantees `0.0 <= p01*p10 <= 1.0` and rejects `NaN`/`Inf`). Verified in `go/reducer/guards_test.go`.
+
+### `C-15` — Syntactic String Non-Equivalence on `Regexp` & `Provenance` (Surfaced by Lean 4 Audit)
+- **Critique Claim:** In Go (`go/semiring/regexp.go`, `go/semiring/provenance.go`), `Plus` and `Times` concatenate literal strings (`"(a|b)" != "(b|a)"`, `"a(b|c)" != "(ab|ac)"`), so raw Go string equality `==` does **not** satisfy semiring commutativity or distributivity.
+- **Resolution (Documented Algebraic Boundary):** `Regexp` and `Provenance` satisfy the `StarSemiring` axioms strictly **modulo semantic equivalence** (regular-language equivalence $\mathcal{L}(e_1) = \mathcal{L}(e_2)$ and commutative-semiring polynomial equivalence), not raw syntax string equality. Documented explicitly in `go/semiring/README.md`, `formal/README.md`, and `formal/DGS/StarSemiring.lean`.
