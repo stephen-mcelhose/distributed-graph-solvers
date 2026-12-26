@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"math/big"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,22 +20,38 @@ import (
 )
 
 type leanOracleEdge struct {
-	U   int   `json:"u"`
-	V   int   `json:"v"`
-	Num int64 `json:"num"`
-	Den int64 `json:"den"`
+	Source int   `json:"source"`
+	Target int   `json:"target"`
+	Num    int64 `json:"num"`
+	Den    int64 `json:"den"`
 }
 
-type leanOracleReq struct {
-	Semiring string           `json:"semiring"`
-	N        int              `json:"n"`
-	M        int              `json:"m"`
-	Edges    []leanOracleEdge `json:"edges"`
+type leanOracleRequest struct {
+	Semiring       string           `json:"semiring"`
+	NodeCount      int              `json:"node_count"`
+	CapturingCount int              `json:"capturing_count"`
+	Edges          []leanOracleEdge `json:"edges"`
 }
 
+// leanRational decodes arbitrarily large exact Lean `ℚ` numerators/denominators
+// via json.Number -> math/big.Rat so int64 overflow can never silently corrupt checks.
 type leanRational struct {
-	Num int64 `json:"num"`
-	Den int64 `json:"den"`
+	Num json.Number `json:"num"`
+	Den json.Number `json:"den"`
+}
+
+func (q leanRational) toFloat64(t *testing.T) float64 {
+	t.Helper()
+	rat, ok := new(big.Rat).SetString(q.Num.String() + "/" + q.Den.String())
+	require.True(t, ok, "invalid rational %s/%s from Lean oracle", q.Num, q.Den)
+	f, _ := rat.Float64()
+	return f
+}
+
+func decodeJSONWithNumbers(raw []byte, dst any) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	return dec.Decode(dst)
 }
 
 func resolveLeanOracleBinary(t *testing.T) string {
@@ -49,19 +66,25 @@ func resolveLeanOracleBinary(t *testing.T) string {
 	return bin
 }
 
-func callLeanOracle(t *testing.T, bin string, req leanOracleReq) []byte {
-	t.Helper()
+func callLeanOracleRaw(bin string, req leanOracleRequest) ([]byte, []byte, error) {
 	payload, err := json.Marshal(req)
-	require.NoError(t, err)
-
+	if err != nil {
+		return nil, nil, err
+	}
 	cmd := exec.Command(bin)
 	cmd.Stdin = bytes.NewReader(payload)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err = cmd.Run()
-	require.NoError(t, err, "dgs-oracle failed: %s", stderr.String())
-	return stdout.Bytes()
+	return stdout.Bytes(), stderr.Bytes(), err
+}
+
+func callLeanOracle(t *testing.T, bin string, req leanOracleRequest) []byte {
+	t.Helper()
+	stdout, stderr, err := callLeanOracleRaw(bin, req)
+	require.NoError(t, err, "dgs-oracle failed: %s", string(stderr))
+	return stdout
 }
 
 // TestLeanOracle_DifferentialParity verifies that Go's floating-point and boolean
@@ -94,7 +117,7 @@ func TestLeanOracle_DifferentialParity(t *testing.T) {
 							TargetNode: graph.NodeID(v + 1),
 							Weight:     float64(num) / float64(den),
 						})
-						leanEdges = append(leanEdges, leanOracleEdge{U: u, V: v, Num: num, Den: den})
+						leanEdges = append(leanEdges, leanOracleEdge{Source: u, Target: v, Num: num, Den: den})
 					}
 				}
 			}
@@ -107,24 +130,27 @@ func TestLeanOracle_DifferentialParity(t *testing.T) {
 			)
 			require.NoError(t, err)
 
-			raw := callLeanOracle(t, bin, leanOracleReq{
-				Semiring: "tropical_min_plus", N: n, M: m, Edges: leanEdges,
+			raw := callLeanOracle(t, bin, leanOracleRequest{
+				Semiring: "tropical_min_plus", NodeCount: n, CapturingCount: m, Edges: leanEdges,
 			})
 			var resp struct {
+				Error  string              `json:"error"`
 				Values [][]json.RawMessage `json:"values"`
 			}
-			require.NoError(t, json.Unmarshal(raw, &resp))
+			require.NoError(t, decodeJSONWithNumbers(raw, &resp))
+			require.Empty(t, resp.Error)
 			require.Len(t, resp.Values, m)
 
 			for i := range m {
+				require.Len(t, resp.Values[i], m)
 				for j := range m {
 					var s string
 					if err := json.Unmarshal(resp.Values[i][j], &s); err == nil && s == "inf" {
 						require.True(t, math.IsInf(res.Values[i][j], 1), "expected +Inf at (%d,%d)", i, j)
 					} else {
 						var q leanRational
-						require.NoError(t, json.Unmarshal(resp.Values[i][j], &q))
-						want := float64(q.Num) / float64(q.Den)
+						require.NoError(t, decodeJSONWithNumbers(resp.Values[i][j], &q))
+						want := q.toFloat64(t)
 						require.InDelta(t, want, res.Values[i][j], 1e-9, "mismatch at (%d,%d)", i, j)
 					}
 				}
@@ -153,7 +179,7 @@ func TestLeanOracle_DifferentialParity(t *testing.T) {
 							TargetNode: graph.NodeID(v + 1),
 							Weight:     true,
 						})
-						leanEdges = append(leanEdges, leanOracleEdge{U: u, V: v, Num: 1, Den: 1})
+						leanEdges = append(leanEdges, leanOracleEdge{Source: u, Target: v, Num: 1, Den: 1})
 					}
 				}
 			}
@@ -166,14 +192,85 @@ func TestLeanOracle_DifferentialParity(t *testing.T) {
 			)
 			require.NoError(t, err)
 
-			raw := callLeanOracle(t, bin, leanOracleReq{
-				Semiring: "boolean", N: n, M: m, Edges: leanEdges,
+			raw := callLeanOracle(t, bin, leanOracleRequest{
+				Semiring: "boolean", NodeCount: n, CapturingCount: m, Edges: leanEdges,
 			})
 			var resp struct {
+				Error  string   `json:"error"`
 				Values [][]bool `json:"values"`
 			}
 			require.NoError(t, json.Unmarshal(raw, &resp))
+			require.Empty(t, resp.Error)
+			require.Len(t, resp.Values, m)
 			require.Equal(t, resp.Values, res.Values)
+		})
+	})
+
+	t.Run("MarkovAbsorbing_MUST_match_exact_Lean_oracle", func(t *testing.T) {
+		stateReducer, err := reducer.NewStateReducer(reducer.DefaultConditioningPolicy())
+		require.NoError(t, err)
+
+		rapid.Check(t, func(rt *rapid.T) {
+			m := rapid.IntRange(2, 3).Draw(rt, "m")
+			k := rapid.IntRange(1, 5).Draw(rt, "k")
+			n := m + k
+
+			caps := make(graph.CapturingStates, m)
+			for i := range m {
+				caps[i] = graph.NodeID(i + 1)
+			}
+
+			// Build strictly sub-stochastic rational rows (row sum <= 3/4 < 1) so
+			// (I - D) is strictly diagonally dominant and invertible with no closed traps.
+			var goEdges []graph.Edge
+			var leanEdges []leanOracleEdge
+			for u := range n {
+				rowNums := make([]int64, n)
+				rowSum := int64(0)
+				for v := range n {
+					w := rapid.Int64Range(0, 3).Draw(rt, "w")
+					rowNums[v] = w
+					rowSum += w
+				}
+				den := rowSum + 4 // guarantees row sum <= rowSum / (rowSum + 4) < 1
+				for v := range n {
+					if rowNums[v] > 0 {
+						goEdges = append(goEdges, graph.Edge{
+							SourceNode: graph.NodeID(u + 1),
+							TargetNode: graph.NodeID(v + 1),
+							Weight:     float64(rowNums[v]) / float64(den),
+						})
+						leanEdges = append(leanEdges, leanOracleEdge{
+							Source: u, Target: v, Num: rowNums[v], Den: den,
+						})
+					}
+				}
+			}
+
+			op, err := stateReducer.ReduceToCapturingStates(ctx, graph.SystemGraph{
+				OperatorFamily:  graph.OperatorFamilyMarkovTransition,
+				CapturingStates: caps,
+				Edges:           goEdges,
+			})
+			require.NoError(t, err)
+
+			raw := callLeanOracle(t, bin, leanOracleRequest{
+				Semiring: "markov_absorbing", NodeCount: n, CapturingCount: m, Edges: leanEdges,
+			})
+			var resp struct {
+				Error  string           `json:"error"`
+				Values [][]leanRational `json:"values"`
+			}
+			require.NoError(t, decodeJSONWithNumbers(raw, &resp))
+			require.Empty(t, resp.Error)
+			require.Len(t, resp.Values, m)
+			for i := range m {
+				require.Len(t, resp.Values[i], m)
+				for j := range m {
+					want := resp.Values[i][j].toFloat64(t)
+					require.InDelta(t, want, op.Values[i][j], 1e-9, "mismatch at (%d,%d)", i, j)
+				}
+			}
 		})
 	})
 
@@ -183,7 +280,7 @@ func TestLeanOracle_DifferentialParity(t *testing.T) {
 
 		rapid.Check(t, func(rt *rapid.T) {
 			m := rapid.IntRange(2, 3).Draw(rt, "m")
-			k := rapid.IntRange(1, 4).Draw(rt, "k")
+			k := rapid.IntRange(1, 5).Draw(rt, "k")
 			n := m + k
 
 			caps := make(graph.CapturingStates, m)
@@ -220,7 +317,7 @@ func TestLeanOracle_DifferentialParity(t *testing.T) {
 							TargetNode: graph.NodeID(j + 1),
 							Weight:     float64(off[i][j]) / 4.0,
 						})
-						leanEdges = append(leanEdges, leanOracleEdge{U: i, V: j, Num: off[i][j], Den: 4})
+						leanEdges = append(leanEdges, leanOracleEdge{Source: i, Target: j, Num: off[i][j], Den: 4})
 					}
 				}
 				diag := rowAbs + 4
@@ -229,7 +326,7 @@ func TestLeanOracle_DifferentialParity(t *testing.T) {
 					TargetNode: graph.NodeID(i + 1),
 					Weight:     float64(diag) / 4.0,
 				})
-				leanEdges = append(leanEdges, leanOracleEdge{U: i, V: i, Num: diag, Den: 4})
+				leanEdges = append(leanEdges, leanOracleEdge{Source: i, Target: i, Num: diag, Den: 4})
 			}
 
 			op, err := stateReducer.ReduceToCapturingStates(ctx, graph.SystemGraph{
@@ -239,19 +336,89 @@ func TestLeanOracle_DifferentialParity(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			raw := callLeanOracle(t, bin, leanOracleReq{
-				Semiring: "equilibrium_linear_schur", N: n, M: m, Edges: leanEdges,
+			raw := callLeanOracle(t, bin, leanOracleRequest{
+				Semiring: "equilibrium_linear_schur", NodeCount: n, CapturingCount: m, Edges: leanEdges,
 			})
 			var resp struct {
+				Error  string           `json:"error"`
 				Values [][]leanRational `json:"values"`
 			}
-			require.NoError(t, json.Unmarshal(raw, &resp))
+			require.NoError(t, decodeJSONWithNumbers(raw, &resp))
+			require.Empty(t, resp.Error)
+			require.Len(t, resp.Values, m)
 			for i := range m {
+				require.Len(t, resp.Values[i], m)
 				for j := range m {
-					want := float64(resp.Values[i][j].Num) / float64(resp.Values[i][j].Den)
+					want := resp.Values[i][j].toFloat64(t)
 					require.InDelta(t, want, op.Values[i][j], 1e-9, "mismatch at (%d,%d)", i, j)
 				}
 			}
 		})
+	})
+
+	t.Run("Oracle_MUST_reject_invalid_and_nonconvergent_inputs", func(t *testing.T) {
+		cases := []struct {
+			name string
+			req  leanOracleRequest
+		}{
+			{
+				name: "tropical negative self-loop",
+				req: leanOracleRequest{
+					Semiring: "tropical_min_plus", NodeCount: 2, CapturingCount: 1,
+					Edges: []leanOracleEdge{{Source: 1, Target: 1, Num: -1, Den: 1}},
+				},
+			},
+			{
+				name: "tropical negative 2-cycle",
+				req: leanOracleRequest{
+					Semiring: "tropical_min_plus", NodeCount: 3, CapturingCount: 1,
+					Edges: []leanOracleEdge{
+						{Source: 1, Target: 2, Num: -2, Den: 1},
+						{Source: 2, Target: 1, Num: 1, Den: 1},
+					},
+				},
+			},
+			{
+				name: "markov closed absorbing internal trap (1 - a == 0)",
+				req: leanOracleRequest{
+					Semiring: "markov_absorbing", NodeCount: 2, CapturingCount: 1,
+					Edges: []leanOracleEdge{{Source: 1, Target: 1, Num: 1, Den: 1}},
+				},
+			},
+			{
+				name: "singular equilibrium pivot (D == 0)",
+				req: leanOracleRequest{
+					Semiring: "equilibrium_linear_schur", NodeCount: 2, CapturingCount: 1,
+					Edges: []leanOracleEdge{{Source: 0, Target: 0, Num: 1, Den: 1}},
+				},
+			},
+			{
+				name: "unsupported semiring",
+				req: leanOracleRequest{
+					Semiring: "does_not_exist", NodeCount: 1, CapturingCount: 1,
+				},
+			},
+			{
+				name: "capturing_count exceeds node_count",
+				req: leanOracleRequest{
+					Semiring: "boolean", NodeCount: 1, CapturingCount: 2,
+				},
+			},
+			{
+				name: "out of range edge index",
+				req: leanOracleRequest{
+					Semiring: "boolean", NodeCount: 2, CapturingCount: 1,
+					Edges: []leanOracleEdge{{Source: 0, Target: 5, Num: 1, Den: 1}},
+				},
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				_, stderr, err := callLeanOracleRaw(bin, tc.req)
+				require.Error(t, err, "expected non-zero exit for %s", tc.name)
+				require.NotEmpty(t, stderr, "expected diagnostic error on stderr for %s", tc.name)
+			})
+		}
 	})
 }
