@@ -1,18 +1,12 @@
 package semiring
 
-// Lexicographic implements the lexicographic product semiring over a primary selective
-// semiring Semiring[A] and a secondary tie-breaking semiring Semiring[B].
-//
-// Metadata & Domain Classification:
-//   - Value Domain: Tuple[A, B] (Ordered pairs over domains A × B where A is comparable)
-//   - Target Domain: Multi-criteria path optimization with coupled tie-breaking (e.g., shortest path cost first, tie-broken by minimum hop count or path witness tracing).
-//   - Special Properties:
-//   - Selectivity & Cancellativity Requirement: SemiringA MUST be selective (a ⊕ b ∈ {a, b}) and cancellative under ⊗ (such as TropicalMinPlus or TropicalMaxPlus, NOT Bottleneck) so distributivity holds across tied tuples.
-//   - Coupled Path Preservation: Unlike direct Product[A, B], Plus selects the winning Tuple as an atomic unit, preventing phantom combinations of First from one path and Second from another.
-//   - Idempotent Addition: Yes, when both SemiringA and SemiringB are idempotent.
-//   - Additive Inverses: No (Selective semirings lack additive inverses).
-//   - Fundamental Form Shifting: Unsupported.
-//   - Star Behavior: Evaluates closure on First; if a.First == SemiringA.One() (0-cost cycle), accumulates loop iterations via SemiringB.Star(a.Second).
+// Lexicographic implements the coupled lexicographic product semiring over a primary
+// selective, cancellative semiring Semiring[A] (such as TropicalMinPlus or TropicalMaxPlus,
+// NOT Bottleneck) and a secondary tie-breaking semiring Semiring[B].
+//   - Addition (⊕): selects the entire Tuple winning on First; resolves exact ties via B.Plus
+//   - Multiplication (⊗): component-wise (A.Times, B.Times) with Zero() annihilation
+//   - Additive Identity (0): (A.Zero(), B.Zero())
+//   - Multiplicative Identity (1): (A.One(), B.One())
 type Lexicographic[A comparable, B any] struct {
 	SemiringA Semiring[A]
 	SemiringB Semiring[B]
