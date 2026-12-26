@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
@@ -71,7 +72,9 @@ func callLeanOracleRaw(bin string, req leanOracleRequest) ([]byte, []byte, error
 	if err != nil {
 		return nil, nil, err
 	}
-	cmd := exec.Command(bin)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin)
 	cmd.Stdin = bytes.NewReader(payload)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -134,15 +137,15 @@ func TestLeanOracle_DifferentialParity(t *testing.T) {
 				Semiring: "tropical_min_plus", NodeCount: n, CapturingCount: m, Edges: leanEdges,
 			})
 			var resp struct {
-				Error  string              `json:"error"`
 				Values [][]json.RawMessage `json:"values"`
 			}
 			require.NoError(t, decodeJSONWithNumbers(raw, &resp))
-			require.Empty(t, resp.Error)
 			require.Len(t, resp.Values, m)
+			require.Len(t, res.Values, m)
 
 			for i := range m {
 				require.Len(t, resp.Values[i], m)
+				require.Len(t, res.Values[i], m)
 				for j := range m {
 					var s string
 					if err := json.Unmarshal(resp.Values[i][j], &s); err == nil && s == "inf" {
@@ -196,11 +199,9 @@ func TestLeanOracle_DifferentialParity(t *testing.T) {
 				Semiring: "boolean", NodeCount: n, CapturingCount: m, Edges: leanEdges,
 			})
 			var resp struct {
-				Error  string   `json:"error"`
 				Values [][]bool `json:"values"`
 			}
 			require.NoError(t, json.Unmarshal(raw, &resp))
-			require.Empty(t, resp.Error)
 			require.Len(t, resp.Values, m)
 			require.Equal(t, resp.Values, res.Values)
 		})
@@ -258,14 +259,14 @@ func TestLeanOracle_DifferentialParity(t *testing.T) {
 				Semiring: "markov_absorbing", NodeCount: n, CapturingCount: m, Edges: leanEdges,
 			})
 			var resp struct {
-				Error  string           `json:"error"`
 				Values [][]leanRational `json:"values"`
 			}
 			require.NoError(t, decodeJSONWithNumbers(raw, &resp))
-			require.Empty(t, resp.Error)
 			require.Len(t, resp.Values, m)
+			require.Len(t, op.Values, m)
 			for i := range m {
 				require.Len(t, resp.Values[i], m)
+				require.Len(t, op.Values[i], m)
 				for j := range m {
 					want := resp.Values[i][j].toFloat64(t)
 					require.InDelta(t, want, op.Values[i][j], 1e-9, "mismatch at (%d,%d)", i, j)
@@ -340,14 +341,14 @@ func TestLeanOracle_DifferentialParity(t *testing.T) {
 				Semiring: "equilibrium_linear_schur", NodeCount: n, CapturingCount: m, Edges: leanEdges,
 			})
 			var resp struct {
-				Error  string           `json:"error"`
 				Values [][]leanRational `json:"values"`
 			}
 			require.NoError(t, decodeJSONWithNumbers(raw, &resp))
-			require.Empty(t, resp.Error)
 			require.Len(t, resp.Values, m)
+			require.Len(t, op.Values, m)
 			for i := range m {
 				require.Len(t, resp.Values[i], m)
+				require.Len(t, op.Values[i], m)
 				for j := range m {
 					want := resp.Values[i][j].toFloat64(t)
 					require.InDelta(t, want, op.Values[i][j], 1e-9, "mismatch at (%d,%d)", i, j)

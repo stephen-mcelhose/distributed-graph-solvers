@@ -24,8 +24,8 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
-      - name: Run lint, format check, prose anchor check, and tests
-        run: make lint fmt-check prose-check test
+      - name: Run lint, format check, prose anchor check, formal sync, and tests
+        run: make lint fmt-check prose-check formal-sync test
 
   go-check:
     runs-on: ubuntu-latest

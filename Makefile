@@ -79,15 +79,10 @@ lean-install: ## Install elan (Lean 4), pinned formal/lean-toolchain, and prebui
 	"$$LAKE_BIN" -d formal update; \
 	"$$LAKE_BIN" -d formal exe cache get
 
-verify-formal: ## Build Lean 4 proofs & dgs-oracle, check toolbox sync, and run Go rapid differential tests
+verify-formal: formal-sync ## Build Lean 4 proofs & dgs-oracle, check toolbox sync, and run Go rapid differential tests
 	@LAKE_BIN="$$(command -v lake 2>/dev/null || ([ -x "$$HOME/.elan/bin/lake" ] && echo "$$HOME/.elan/bin/lake"))"; \
 	test -n "$$LAKE_BIN" || { echo "Missing 'lake' (Lean 4); run 'make lean-install' first."; exit 1; }; \
 	"$$LAKE_BIN" -d formal build
-	@if command -v $(UV) >/dev/null 2>&1; then \
-	  $(UV) run python scripts/check_formal_sync.py; \
-	else \
-	  python3 scripts/check_formal_sync.py; \
-	fi
 	cd go && DGS_REQUIRE_LEAN_ORACLE=1 go test -v -race -run TestLeanOracle ./reducer
 
 integration-check: ## Run Python -> SQLite -> Go cross-language parity test across all 9 OperatorFamilies
