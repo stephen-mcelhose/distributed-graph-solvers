@@ -8,6 +8,7 @@ Algebraic **state reduction** over operational graphs (microservice meshes, agen
 - **[Adversarial Review](docs/adversarial-review.md)** — Initial adversarial critique of the paper and frozen `v5` prototype sketches.
 - **[Falsifiable Claims Matrix](docs/falsifiable-claims.md)** — Executable claim tests (`C-01`–`C-13`) verifying/falsifying every critique.
 - **[Math Toolbox](docs/math-toolbox.md)** — Reserve numerical & algebraic techniques (`T-01`–`T-11`) with primary literature links.
+- **[Formal Verification Companion (`formal/`)](formal/README.md)** — Lean 4 + Mathlib algebraic proofs (`StarSemiring`, `ConwayStarSemiring`, `Star2x2`, scatter-gather, hierarchical composition, Fundamental Form) and exact differential oracle (`dgs-oracle`).
 - **[Experiment Log](docs/experiment-log.md)** — Persistent record of Layers 1–5 empirical findings and measured benchmarks.
 
 ## Quickstart
@@ -21,6 +22,7 @@ make db-reset  # create fresh migrated SQLite DB at data/dgs.db
 make seed      # populate deterministic dense, sparse, and Markov benchmark datasets
 make bench     # run SQLite (WAL) vs. LAPACK benchmarks with full I/O
 make go-bench  # run pure-Go StateReducer benchmarks against data/dgs.db
+make verify-formal # build Lean 4 proofs & dgs-oracle, check math-toolbox sync, run Go differential tests
 ```
 
 ## Domain Prose Read-Alouds (`go/`)
@@ -65,3 +67,4 @@ Each domain adapter has its own Domain Prose Read-Aloud and source-backed `examp
 - `benchmarks/` — repeatable benchmark seeder & runner
 - `sketches/` — frozen `v5` Python and Go prototype baselines
 - `go/` — Go 1.27 in-memory state reducer, concurrent scatter-gather, and telemetry builders (`C-04`)
+- `formal/` — Lean 4 + Mathlib compile-time formal algebraic proofs and exact `dgs-oracle` differential-test binary (Issue #35)
