@@ -57,11 +57,23 @@ func (t LikelihoodTable) At(src, dst graph.NodeID) (float64, bool) {
 //
 //	next[j] = max_i (belief[i] * Values[i][j])
 //
-// It returns an error if len(belief) != len(t.CheckpointStates).
+// It returns an error if len(belief) != len(t.CheckpointStates), Values is
+// malformed, or any belief entry is negative or non-finite.
 func (t LikelihoodTable) StepMAP(belief []float64) ([]float64, error) {
 	m := len(t.CheckpointStates)
 	if len(belief) != m {
 		return nil, fmt.Errorf("belief length %d does not match checkpoint count %d", len(belief), m)
+	}
+	if len(t.Values) < m {
+		return nil, fmt.Errorf("likelihood table has %d rows, need %d", len(t.Values), m)
+	}
+	for i, b := range belief {
+		if !(0.0 <= b && b < math.Inf(1)) {
+			return nil, fmt.Errorf("belief[%d] must be finite and non-negative, got %v", i, b)
+		}
+		if len(t.Values[i]) < m {
+			return nil, fmt.Errorf("likelihood table row %d has %d columns, need %d", i, len(t.Values[i]), m)
+		}
 	}
 	next := make([]float64, m)
 	for j := range m {
@@ -131,7 +143,7 @@ func validateProbabilities(transitions []Transition) error {
 
 func validateLogProbabilities(transitions []Transition) error {
 	for _, tr := range transitions {
-		if math.IsNaN(tr.Weight) || math.IsInf(tr.Weight, 0) || tr.Weight > 0.0 {
+		if !(math.Inf(-1) < tr.Weight && tr.Weight <= 0.0) {
 			return fmt.Errorf("transition (%d -> %d) log-probability must be finite and <= 0, got %v", tr.From, tr.To, tr.Weight)
 		}
 	}

@@ -149,3 +149,24 @@ Persistent record of empirical findings, measured benchmarks, gate decisions, an
    - Design Capturing States $X$ as true vertex separators between subdomains; treat $|X| \le 12$ as a **SHOULD** (a domain-modeling smell signaling "you probably don't understand your domain boundary well enough yet" rather than a hard math cap). Run the pre-flight separator audit and re-model or promote leaking nodes when cross-edges appear.
    - Satisfy structural invertibility preconditions (SPD / diagonally dominant for Equilibrium; no closed trapping loops inside $Y$, $\rho(\mathbf{D}) < 1$, for Markov; acyclic for DAGs).
    - Map raw telemetry streams into well-posed measurement matrices (`C-11`) before invoking state reduction, and choose post-processing row division only when conditioning on survival/absorption into $X$.
+
+---
+
+## Phase 6 — Generic Semiring Scatter-Gather Benchmarks (`go/reducer/semiring_bench_test.go`)
+
+Measured on Apple M2 (`darwin/arm64`, 8 cores) using deterministic seeded multi-subdomain graphs (`|X| = 8` Capturing States, $K = 4$ disjoint subdomains of $24$ or $64$ internal nodes each):
+
+| Semiring | Graph Size (`|X| + K×|Y_k|`) | Mode | ns/op | B/op | allocs/op | Speedup / Heap Delta |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| `TropicalMinPlus` | 104 (`8 + 4×24`) | Sequential | `96,117` | `99,409` | `26` | baseline |
+| `TropicalMinPlus` | 104 (`8 + 4×24`) | Parallel (4 subdomains) | `94,818` | `53,980` | `129` | `1.01×` faster, `-46%` heap |
+| `TropicalMinPlus` | 264 (`8 + 4×64`) | Sequential | `466,151` | `598,803` | `30` | baseline |
+| `TropicalMinPlus` | 264 (`8 + 4×64`) | Parallel (4 subdomains) | `217,617` | `248,340` | `137` | **`2.14×` faster, `-59%` heap** |
+| `Boolean` | 104 (`8 + 4×24`) | Sequential | `50,597` | `19,728` | `26` | baseline |
+| `Boolean` | 104 (`8 + 4×24`) | Parallel (4 subdomains) | `65,869` | `23,089` | `131` | `0.77×` (goroutine overhead dominates at $N=104$) |
+| `SumProduct` | 104 (`8 + 4×24`) | Sequential | `70,687` | `99,408` | `26` | baseline |
+| `SumProduct` | 104 (`8 + 4×24`) | Parallel (4 subdomains) | `86,786` | `53,968` | `129` | `0.81×`, `-46%` heap |
+| `SumProduct` | 264 (`8 + 4×64`) | Sequential | `325,871` | `598,803` | `30` | baseline |
+| `SumProduct` | 264 (`8 + 4×64`) | Parallel (4 subdomains) | `206,556` | `248,338` | `137` | **`1.58×` faster, `-59%` heap** |
+
+**Empirical takeaway:** At $N \approx 100$ nodes, single-domain in-place `workingMatrix[T]` elimination is already under $100\text{ }\mu\text{s}$ so goroutine dispatch overhead roughly breaks even (though disjoint subdomains still cut heap usage by `46%`). By $N = 264$ nodes, $O((N/K)^3)$ vs. $O(N^3)$ scaling delivers **1.58×–2.14× wall-clock speedup** and **59% lower heap allocation** with exact cross-subdomain numerical parity (`TestReduceSemiring_crossSubdomainIntegrationParity`).
