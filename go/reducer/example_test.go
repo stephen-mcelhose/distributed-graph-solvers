@@ -6,6 +6,7 @@ import (
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
 )
 
 func ExampleStateReducer_ReduceToCapturingStates() {
@@ -105,4 +106,140 @@ func ExampleConditionOnBoundarySurvival() {
 	fmt.Printf("P[1->1|survive]=%.1f P[1->2|survive]=%.1f\n", p11, p12)
 	// Output:
 	// P[1->1|survive]=0.5 P[1->2|survive]=0.5
+}
+
+// Example_hierarchicalAbileneBackbone demonstrates 2-level hierarchical state
+// reduction on the real 11-PoP, 14-link Internet2 Abilene US national research
+// backbone (Orlowski et al., SNDlib 1.0, Networks 2010; uniform OC-192 10 Gbps
+// inverse-capacity IGP link cost = 1 hop per optical link):
+//
+//	[West Region]              [Central Spine]           [East Region]
+//	STTL (Seattle) ───┐                               ┌── CHIN (Chicago) ─── NYCM (New York)
+//	  │               ├── DNVR ── KSCY (Kansas City) ─┤                        │
+//	SNVA (Sunnyvale) ─┘             │                 └── IPLS (Indianapolis)  │
+//	  │                             │                       │                  │
+//	LOSA (Los Angeles) ────────── HSTN (Houston) ──────── ATLA (Atlanta) ─── WASH (D.C.)
+//
+// Level 1 reduces the West and East regional rings independently down to their
+// gateway and border PoPs. Level 2 lifts those regional summaries onto the
+// shared {KSCY, HSTN} central spine with MustMergeSemiringReductions and
+// eliminates the four regional border PoPs {DNVR, LOSA} and {IPLS, ATLA} in
+// parallel via ReduceSemiringAcrossSubdomains. Finally, lifting the 4-node
+// spine operator with MustSemiringReductionResultToSemiringGraph and
+// eliminating {KSCY, HSTN} yields the exact coast-to-coast hop count STTL -> NYCM.
+func Example_hierarchicalAbileneBackbone() {
+	const (
+		// West regional PoPs.
+		sttlSeattle    graph.NodeID = 1
+		snvaSunnyvale  graph.NodeID = 2
+		losaLosAngeles graph.NodeID = 3
+		dnvrDenver     graph.NodeID = 4
+
+		// Central transit spine hubs (shared bus separating West and East).
+		kscyKansasCity graph.NodeID = 5
+		hstnHouston    graph.NodeID = 6
+
+		// East regional PoPs.
+		iplsIndianapolis graph.NodeID = 7
+		chinChicago      graph.NodeID = 8
+		atlaAtlanta      graph.NodeID = 9
+		washWashingtonDC graph.NodeID = 10
+		nycmNewYork      graph.NodeID = 11
+	)
+
+	const oc192HopCost = 1.0
+
+	opticalLink := func(popA, popB graph.NodeID) []reducer.SemiringEdge[float64] {
+		return []reducer.SemiringEdge[float64]{
+			{SourceNode: popA, TargetNode: popB, Weight: oc192HopCost},
+			{SourceNode: popB, TargetNode: popA, Weight: oc192HopCost},
+		}
+	}
+
+	tropical := semiring.TropicalMinPlus{}
+	guard := reducer.TropicalMinPlusGuard()
+	ctx := context.Background()
+
+	// Level 1a: West regional ring — eliminate interior PoP SNVA (Sunnyvale),
+	// preserving gateway STTL and border PoPs {DNVR, LOSA}.
+	var westLinks []reducer.SemiringEdge[float64]
+	westLinks = append(westLinks, opticalLink(sttlSeattle, snvaSunnyvale)...)
+	westLinks = append(westLinks, opticalLink(sttlSeattle, dnvrDenver)...)
+	westLinks = append(westLinks, opticalLink(snvaSunnyvale, dnvrDenver)...)
+	westLinks = append(westLinks, opticalLink(snvaSunnyvale, losaLosAngeles)...)
+
+	westRegion := reducer.SemiringGraph[float64]{
+		CapturingStates: graph.CapturingStates{sttlSeattle, dnvrDenver, losaLosAngeles},
+		Edges:           westLinks,
+	}
+	westSummary, err := reducer.ReduceSemiringToCapturingStates(ctx, tropical, westRegion, guard)
+	if err != nil {
+		panic(err)
+	}
+
+	// Level 1b: East regional ring — eliminate interior PoPs {CHIN, WASH},
+	// preserving gateway NYCM and border PoPs {IPLS, ATLA}.
+	var eastLinks []reducer.SemiringEdge[float64]
+	eastLinks = append(eastLinks, opticalLink(iplsIndianapolis, chinChicago)...)
+	eastLinks = append(eastLinks, opticalLink(chinChicago, nycmNewYork)...)
+	eastLinks = append(eastLinks, opticalLink(nycmNewYork, washWashingtonDC)...)
+	eastLinks = append(eastLinks, opticalLink(washWashingtonDC, atlaAtlanta)...)
+	eastLinks = append(eastLinks, opticalLink(atlaAtlanta, iplsIndianapolis)...)
+
+	eastRegion := reducer.SemiringGraph[float64]{
+		CapturingStates: graph.CapturingStates{nycmNewYork, iplsIndianapolis, atlaAtlanta},
+		Edges:           eastLinks,
+	}
+	eastSummary, err := reducer.ReduceSemiringToCapturingStates(ctx, tropical, eastRegion, guard)
+	if err != nil {
+		panic(err)
+	}
+
+	// Level 2: Lift regional summaries onto the shared {KSCY, HSTN} central spine
+	// and eliminate regional border PoPs {DNVR, LOSA} and {IPLS, ATLA} in parallel.
+	var centralSpineLinks []reducer.SemiringEdge[float64]
+	centralSpineLinks = append(centralSpineLinks, opticalLink(kscyKansasCity, hstnHouston)...)
+	centralSpineLinks = append(centralSpineLinks, opticalLink(dnvrDenver, kscyKansasCity)...)
+	centralSpineLinks = append(centralSpineLinks, opticalLink(losaLosAngeles, hstnHouston)...)
+	centralSpineLinks = append(centralSpineLinks, opticalLink(iplsIndianapolis, kscyKansasCity)...)
+	centralSpineLinks = append(centralSpineLinks, opticalLink(atlaAtlanta, hstnHouston)...)
+
+	backboneEndpoints := graph.CapturingStates{
+		sttlSeattle, kscyKansasCity, hstnHouston, nycmNewYork,
+	}
+	transcontinentalGraph := reducer.MustMergeSemiringReductions(
+		tropical,
+		backboneEndpoints,
+		[]reducer.SemiringReductionResult[float64]{westSummary, eastSummary},
+		centralSpineLinks,
+		[]graph.SubdomainID{"west_region", "east_region"},
+	)
+
+	backboneSummary, err := reducer.ReduceSemiringAcrossSubdomains(ctx, tropical, transcontinentalGraph, guard)
+	if err != nil {
+		panic(err)
+	}
+
+	// CapturingStates order: [0]=STTL, [1]=KSCY, [2]=HSTN, [3]=NYCM.
+	seattleToKansasCity := backboneSummary.Values[0][1]
+	kansasCityToNewYork := backboneSummary.Values[1][3]
+
+	// Level 3: Chain the 4-node spine operator into a final reduction over
+	// {STTL, NYCM} to eliminate the {KSCY, HSTN} spine hubs.
+	coastToCoastGraph := reducer.MustSemiringReductionResultToSemiringGraph(tropical, backboneSummary, nil)
+	coastToCoastGraph.CapturingStates = graph.CapturingStates{sttlSeattle, nycmNewYork}
+
+	coastToCoast, err := reducer.ReduceSemiringToCapturingStates(ctx, tropical, coastToCoastGraph, guard)
+	if err != nil {
+		panic(err)
+	}
+	seattleToNewYork := coastToCoast.Values[0][1]
+
+	fmt.Printf("STTL -> KSCY: %.0f hops\n", seattleToKansasCity)
+	fmt.Printf("KSCY -> NYCM: %.0f hops\n", kansasCityToNewYork)
+	fmt.Printf("STTL -> NYCM: %.0f hops\n", seattleToNewYork)
+	// Output:
+	// STTL -> KSCY: 2 hops
+	// KSCY -> NYCM: 3 hops
+	// STTL -> NYCM: 5 hops
 }

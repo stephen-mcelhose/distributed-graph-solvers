@@ -170,3 +170,22 @@ Measured on Apple M2 (`darwin/arm64`, 8 cores) using deterministic seeded multi-
 | `SumProduct` | 264 (`8 + 4×64`) | Parallel (4 subdomains) | `206,556` | `248,338` | `137` | **`1.58×` faster, `-59%` heap** |
 
 **Empirical takeaway:** At $N \approx 100$ nodes, single-domain in-place `workingMatrix[T]` elimination is already under $100\text{ }\mu\text{s}$ so goroutine dispatch overhead roughly breaks even (though disjoint subdomains still cut heap usage by `46%`). By $N = 264$ nodes, $O((N/K)^3)$ vs. $O(N^3)$ scaling delivers **1.58×–2.14× wall-clock speedup** and **59% lower heap allocation** with exact cross-subdomain numerical parity (`TestReduceSemiring_crossSubdomainIntegrationParity`).
+
+---
+
+## Issue #31 — 1,000-Node 2-Level Hierarchical Decomposition Over Shared Bus (`go/reducer/hierarchical_test.go`)
+
+Measured on Apple M2 (`darwin/arm64`, 8 cores) on a deterministic 1,000-node two-level network:
+- **Level 0 (Global Shared Bus $X_{\text{bus}}$):** `8` Capturing States ($|X| \le 12$)
+- **Level 1 (4 Regional Interfaces):** `4 × 8 = 32` border nodes
+- **Level 2 (16 Independent Leaf Networks):** `4 × 4 × 60 = 960` internal nodes (`68 × 68` per leaf matrix)
+- **Composition:** Level 1 parallel leaf reductions lifted via `reducer.MergeSemiringReductions` into a 40-node higher-order graph, then Level 2 parallel reduction onto `X_bus`.
+
+| Semiring | Mode | ns/op | ms/op | B/op | allocs/op | Speedup / Heap Delta |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| `TropicalMinPlus` | Monolithic 1,000-node | `6,733,863` | `6.73 ms` | `8,132,076` | `39` | baseline |
+| `TropicalMinPlus` | **2-Level Hierarchical** | **`519,895`** | **`0.52 ms`** | **`907,700`** | `688` | **`12.95×` faster, `-88.8%` heap** |
+| `SumProduct` | Monolithic 1,000-node | `4,497,604` | `4.50 ms` | `8,132,009` | `39` | baseline |
+| `SumProduct` | **2-Level Hierarchical** | **`462,688`** | **`0.46 ms`** | **`907,627`** | `688` | **`9.72×` faster, `-88.8%` heap** |
+
+Exact parity with the monolithic 1,000-node solve is verified in `TestHierarchical1000Node_matchesMonolithicSolve` (`≤ 1e-9` for `TropicalMinPlus` including `0.0` zero-cost edges and `SumProduct` preserving cyclic `(u, u)` self-loops; exact equality for `Boolean`), and backdoor edge detection is verified at both Level 1 and Level 2 (`TestHierarchical1000Node_rejectsCrossLeafAndCrossRegionBackdoors`).
