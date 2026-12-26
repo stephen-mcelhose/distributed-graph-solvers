@@ -91,10 +91,10 @@ func TestExpectation_MUST_match_SumProduct_and_two_pass_sojourn(t *testing.T) {
 		)
 		require.NoError(t, err)
 
-		// 1. P-channel MUST match SumProduct absorbing probabilities.
+		// 1. Probability channel MUST match SumProduct absorbing probabilities.
 		for i := range m {
 			for j := range m {
-				require.InDelta(t, spRes.Values[i][j], expRes.Values[i][j].P, 1e-10)
+				require.InDelta(t, spRes.Values[i][j], expRes.Values[i][j].Probability, 1e-10)
 			}
 		}
 
@@ -122,7 +122,7 @@ func TestExpectation_MUST_match_SumProduct_and_two_pass_sojourn(t *testing.T) {
 			}
 			gotExpectedSojourn := 0.0
 			for j := range m {
-				gotExpectedSojourn += expRes.Values[i][j].V
+				gotExpectedSojourn += expRes.Values[i][j].WeightedValue
 			}
 			require.InDelta(t, wantExpectedSojourn, gotExpectedSojourn, 1e-9, "sojourn mismatch for boundary %d", i)
 		}
@@ -190,8 +190,8 @@ func TestExpectation_ScatterGather_MUST_match_monolithic_reduction(t *testing.T)
 
 		for i := range 2 {
 			for j := range 2 {
-				require.InDelta(t, mono.Values[i][j].P, sg.Values[i][j].P, 1e-10)
-				require.InDelta(t, mono.Values[i][j].V, sg.Values[i][j].V, 1e-10)
+				require.InDelta(t, mono.Values[i][j].Probability, sg.Values[i][j].Probability, 1e-10)
+				require.InDelta(t, mono.Values[i][j].WeightedValue, sg.Values[i][j].WeightedValue, 1e-10)
 			}
 		}
 	})
@@ -245,11 +245,11 @@ func TestExpectation_AgentRetryLoop_WorkedExample(t *testing.T) {
 
 	// CapturingStates order: [0]=promptIngress, [1]=resolved, [2]=escalatedToHuman.
 	toResolved := res.Values[0][1]
-	require.InDelta(t, 0.80, toResolved.P, 1e-12)
+	require.InDelta(t, 0.80, toResolved.Probability, 1e-12)
 	require.InDelta(t, 360.0+350.0/3.0, toResolved.ConditionalMean(), 1e-9)
 
 	toEscalated := res.Values[0][2]
-	require.InDelta(t, 0.20, toEscalated.P, 1e-12)
+	require.InDelta(t, 0.20, toEscalated.Probability, 1e-12)
 	require.InDelta(t, 370.0+350.0/3.0, toEscalated.ConditionalMean(), 1e-9)
 }
 
@@ -259,12 +259,12 @@ func TestExpectationGuard_MUST_reject_divergent_and_nonfinite_pivots(t *testing.
 		name string
 		val  semiring.ExpectationValue
 	}{
-		{"negative P", semiring.ExpectationValue{P: -0.1, V: 0.0}},
-		{"P == 1.0", semiring.ExpectationValue{P: 1.0, V: 0.0}},
-		{"P > 1.0", semiring.ExpectationValue{P: 1.2, V: 1.0}},
-		{"NaN P", semiring.ExpectationValue{P: math.NaN(), V: 0.0}},
-		{"NaN V", semiring.ExpectationValue{P: 0.2, V: math.NaN()}},
-		{"+Inf V", semiring.ExpectationValue{P: 0.2, V: math.Inf(1)}},
+		{"negative Probability", semiring.ExpectationValue{Probability: -0.1, WeightedValue: 0.0}},
+		{"Probability == 1.0", semiring.ExpectationValue{Probability: 1.0, WeightedValue: 0.0}},
+		{"Probability > 1.0", semiring.ExpectationValue{Probability: 1.2, WeightedValue: 1.0}},
+		{"NaN Probability", semiring.ExpectationValue{Probability: math.NaN(), WeightedValue: 0.0}},
+		{"NaN WeightedValue", semiring.ExpectationValue{Probability: 0.2, WeightedValue: math.NaN()}},
+		{"+Inf WeightedValue", semiring.ExpectationValue{Probability: 0.2, WeightedValue: math.Inf(1)}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -276,10 +276,10 @@ func TestExpectationGuard_MUST_reject_divergent_and_nonfinite_pivots(t *testing.
 	// 2-cycle spectral radius >= 1 (0.5 * 1/(1-0.5) * 1.0 = 1.0)
 	err := guard.CheckPair(
 		4, 5,
-		semiring.ExpectationValue{P: 0.0, V: 0.0},
-		semiring.ExpectationValue{P: 0.5, V: 1.0},
-		semiring.ExpectationValue{P: 1.0, V: 1.0},
-		semiring.ExpectationValue{P: 0.5, V: 1.0},
+		semiring.ExpectationValue{Probability: 0.0, WeightedValue: 0.0},
+		semiring.ExpectationValue{Probability: 0.5, WeightedValue: 1.0},
+		semiring.ExpectationValue{Probability: 1.0, WeightedValue: 1.0},
+		semiring.ExpectationValue{Probability: 0.5, WeightedValue: 1.0},
 	)
 	require.Error(t, err)
 }
