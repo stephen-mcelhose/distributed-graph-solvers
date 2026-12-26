@@ -409,6 +409,43 @@ func TestStreaming_MUST_handle_out_of_order_and_duplicate_deltas(t *testing.T) {
 	})
 }
 
+func TestStreaming_MUST_evict_zero_weight_edges_and_replace_existing_weights(t *testing.T) {
+	ctx := context.Background()
+	caps := graph.CapturingStates{1, 2}
+	rig := semiring.TropicalMinPlus{}
+
+	worker, err := streaming.NewSubdomainWorker("sub-a", rig, reducer.TropicalMinPlusGuard(), caps)
+	require.NoError(t, err)
+	require.Equal(t, 0, worker.ActiveEdgeCount())
+
+	// Build internal path 1 --(10)--> 10 --(5)--> 2 dynamically (cost = 15).
+	d1, err := worker.Ingest(ctx,
+		streaming.EdgeUpdate[float64]{SourceNode: 1, TargetNode: 10, Weight: 10},
+		streaming.EdgeUpdate[float64]{SourceNode: 10, TargetNode: 2, Weight: 5},
+	)
+	require.NoError(t, err)
+	require.Equal(t, 2, worker.ActiveEdgeCount())
+	require.InDelta(t, 15.0, d1.BoundaryContribution[0][1], 1e-12)
+
+	// Replace semantics: overwriting (1 -> 10) with 20 replaces 10 (cost = 25, not min(10, 20)+5).
+	d2, err := worker.Ingest(ctx,
+		streaming.EdgeUpdate[float64]{SourceNode: 1, TargetNode: 10, Weight: 20},
+	)
+	require.NoError(t, err)
+	require.Equal(t, 2, worker.ActiveEdgeCount())
+	require.InDelta(t, 25.0, d2.BoundaryContribution[0][1], 1e-12)
+
+	// Evicting both edges with rig.Zero() (+Inf) MUST delete them from activeEdges
+	// and restore the unreachable boundary contribution (+Inf).
+	d3, err := worker.Ingest(ctx,
+		streaming.EdgeUpdate[float64]{SourceNode: 1, TargetNode: 10, Weight: rig.Zero()},
+		streaming.EdgeUpdate[float64]{SourceNode: 10, TargetNode: 2, Weight: rig.Zero()},
+	)
+	require.NoError(t, err)
+	require.Equal(t, 0, worker.ActiveEdgeCount())
+	require.True(t, math.IsInf(d3.BoundaryContribution[0][1], 1))
+}
+
 func TestStreaming_MUST_reject_invalid_inputs_without_mutating_state(t *testing.T) {
 	ctx := context.Background()
 	caps := graph.CapturingStates{1, 2}

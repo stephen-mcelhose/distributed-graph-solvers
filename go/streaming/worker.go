@@ -74,9 +74,38 @@ func (w *SubdomainWorker[T]) Sequence() uint64 {
 	return w.sequence
 }
 
+// ActiveEdgeCount returns the number of live non-zero directed edges currently
+// stored in this worker's subdomain.
+func (w *SubdomainWorker[T]) ActiveEdgeCount() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.activeEdges)
+}
+
 // Ingest atomically applies one or more live edge updates, re-eliminates only
 // this isolated subdomain onto CapturingStates, and returns the resulting
 // compact M x M SubdomainDelta[T].
+//
+// Replace-vs-Accumulate Contract:
+//   - Ingest uses LAST-WRITE-WINS (replace) semantics per directed edge
+//     (SourceNode, TargetNode): each EdgeUpdate overwrites that edge's current
+//     weight rather than adding into it with rig.Plus. This matches live-state
+//     domains such as current link latency (TropicalMinPlus), link capacity
+//     (Bottleneck), or SDF firing periods (Divisibility).
+//   - If your domain requires ACCUMULATION over a stream of raw events — for
+//     example, counting microservice RPC transitions or LLM tool calls over a
+//     sliding window to build a Markov transition matrix (SumProduct) or
+//     accumulating lineage provenance across multiple observed queries
+//     (Provenance) — the caller (or upstream go/adapter / go/measurement
+//     windowing layer) is responsible for maintaining the windowed running
+//     tally/aggregate and passing the resulting edge weight to Ingest.
+//
+// Dynamic Graph Construction & Deletion:
+//   - Internal nodes do not need to be declared up front; any new internal
+//     NodeID referenced by an EdgeUpdate enters the subdomain automatically.
+//   - Passing Weight == rig.Zero() deletes the directed edge from activeEdges
+//     (rather than storing a tombstoned Zero entry), freeing memory when
+//     ephemeral internal nodes or links disappear.
 func (w *SubdomainWorker[T]) Ingest(ctx context.Context, updates ...EdgeUpdate[T]) (SubdomainDelta[T], error) {
 	if ctx == nil {
 		return SubdomainDelta[T]{}, fmt.Errorf("%w: context must not be nil", ErrInvalidArgument)
@@ -98,8 +127,16 @@ func (w *SubdomainWorker[T]) Ingest(ctx context.Context, updates ...EdgeUpdate[T
 
 	// Stage into a candidate edge map so guard failures leave live state untouched.
 	nextEdges := maps.Clone(w.activeEdges)
+	zero := w.rig.Zero()
 	for _, upd := range updates {
-		nextEdges[directedEdgeKey{source: upd.SourceNode, target: upd.TargetNode}] = upd.Weight
+		key := directedEdgeKey{source: upd.SourceNode, target: upd.TargetNode}
+		if upd.Weight == zero {
+			// Evict Zero weights instead of keeping tombstones so ephemeral
+			// internal nodes/edges do not cause unbounded map growth.
+			delete(nextEdges, key)
+			continue
+		}
+		nextEdges[key] = upd.Weight
 	}
 
 	localEdges := make([]reducer.SemiringEdge[T], 0, len(nextEdges))
