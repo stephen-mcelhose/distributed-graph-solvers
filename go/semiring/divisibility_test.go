@@ -1,0 +1,153 @@
+package semiring_test
+
+import (
+	"math"
+	"math/big"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
+
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
+)
+
+// drawSafePeriod draws uint64 values in [0, 1000] so lcm of up to 3 values
+// never overflows uint64 (1000^3 = 1e9 << 1.84e19).
+func drawSafePeriod(rt *rapid.T, label string) uint64 {
+	return rapid.Uint64Range(0, 1000).Draw(rt, label)
+}
+
+func assertConwayStarSemiringLaws(t *testing.T, rig semiring.Semiring[uint64]) {
+	t.Helper()
+	rapid.Check(t, func(rt *rapid.T) {
+		a := drawSafePeriod(rt, "a")
+		b := drawSafePeriod(rt, "b")
+		c := drawSafePeriod(rt, "c")
+
+		// Additive commutative idempotent monoid
+		require.Equal(t, rig.Plus(rig.Plus(a, b), c), rig.Plus(a, rig.Plus(b, c)))
+		require.Equal(t, rig.Plus(a, b), rig.Plus(b, a))
+		require.Equal(t, rig.Plus(a, a), a)
+		require.Equal(t, rig.Plus(rig.Zero(), a), a)
+		require.Equal(t, rig.Plus(a, rig.Zero()), a)
+
+		// Multiplicative commutative idempotent monoid
+		require.Equal(t, rig.Times(rig.Times(a, b), c), rig.Times(a, rig.Times(b, c)))
+		require.Equal(t, rig.Times(a, b), rig.Times(b, a))
+		require.Equal(t, rig.Times(a, a), a)
+		require.Equal(t, rig.Times(rig.One(), a), a)
+		require.Equal(t, rig.Times(a, rig.One()), a)
+
+		// Multiplicative annihilation by Zero
+		require.Equal(t, rig.Times(rig.Zero(), a), rig.Zero())
+		require.Equal(t, rig.Times(a, rig.Zero()), rig.Zero())
+
+		// Two-sided distributivity
+		require.Equal(t, rig.Times(a, rig.Plus(b, c)), rig.Plus(rig.Times(a, b), rig.Times(a, c)))
+		require.Equal(t, rig.Times(rig.Plus(a, b), c), rig.Plus(rig.Times(a, c), rig.Times(b, c)))
+
+		// Left and right Kleene-star unfolding
+		st := rig.Star(a)
+		require.Equal(t, st, rig.Plus(rig.One(), rig.Times(a, st)))
+		require.Equal(t, st, rig.Plus(rig.One(), rig.Times(st, a)))
+
+		// Conway sum-star: (a ⊕ b)* = a* ⊗ (b ⊗ a*)*
+		lhsSum := rig.Star(rig.Plus(a, b))
+		rhsSum := rig.Times(rig.Star(a), rig.Star(rig.Times(b, rig.Star(a))))
+		require.Equal(t, lhsSum, rhsSum)
+
+		// Conway product-star: (a ⊗ b)* = 1 ⊕ a ⊗ (b ⊗ a)* ⊗ b
+		lhsProd := rig.Star(rig.Times(a, b))
+		rhsProd := rig.Plus(rig.One(), rig.Times(a, rig.Times(rig.Star(rig.Times(b, a)), b)))
+		require.Equal(t, lhsProd, rhsProd)
+	})
+}
+
+func assertStar2x2FixedPoints(t *testing.T, rig semiring.Semiring[uint64]) {
+	t.Helper()
+	rapid.Check(t, func(rt *rapid.T) {
+		d00 := drawSafePeriod(rt, "d00")
+		d01 := drawSafePeriod(rt, "d01")
+		d10 := drawSafePeriod(rt, "d10")
+		d11 := drawSafePeriod(rt, "d11")
+
+		s00, s01, s10, s11 := semiring.Star2x2(rig, d00, d01, d10, d11)
+
+		// Left unfolding: D* = I ⊕ D ⊗ D*
+		require.Equal(t, s00, rig.Plus(rig.One(), rig.Plus(rig.Times(d00, s00), rig.Times(d01, s10))))
+		require.Equal(t, s01, rig.Plus(rig.Times(d00, s01), rig.Times(d01, s11)))
+		require.Equal(t, s10, rig.Plus(rig.Times(d10, s00), rig.Times(d11, s10)))
+		require.Equal(t, s11, rig.Plus(rig.One(), rig.Plus(rig.Times(d10, s01), rig.Times(d11, s11))))
+
+		// Right unfolding: D* = I ⊕ D* ⊗ D
+		require.Equal(t, s00, rig.Plus(rig.One(), rig.Plus(rig.Times(s00, d00), rig.Times(s01, d10))))
+		require.Equal(t, s01, rig.Plus(rig.Times(s00, d01), rig.Times(s01, d11)))
+		require.Equal(t, s10, rig.Plus(rig.Times(s10, d00), rig.Times(s11, d10)))
+		require.Equal(t, s11, rig.Plus(rig.One(), rig.Plus(rig.Times(s10, d01), rig.Times(s11, d11))))
+	})
+}
+
+func TestDivisibility_MUST_satisfy_conway_star_semiring_laws(t *testing.T) {
+	assertConwayStarSemiringLaws(t, semiring.Divisibility{})
+}
+
+func TestDualDivisibility_MUST_satisfy_conway_star_semiring_laws(t *testing.T) {
+	assertConwayStarSemiringLaws(t, semiring.DualDivisibility{})
+}
+
+func TestDivisibility_Star2x2_MUST_satisfy_left_and_right_fixed_points(t *testing.T) {
+	t.Run("Divisibility", func(t *testing.T) {
+		assertStar2x2FixedPoints(t, semiring.Divisibility{})
+	})
+	t.Run("DualDivisibility", func(t *testing.T) {
+		assertStar2x2FixedPoints(t, semiring.DualDivisibility{})
+	})
+}
+
+func TestDivisibility_Product_MUST_satisfy_semiring_laws(t *testing.T) {
+	rig := semiring.Product[uint64, uint64]{
+		SemiringA: semiring.Divisibility{},
+		SemiringB: semiring.DualDivisibility{},
+	}
+
+	rapid.Check(t, func(rt *rapid.T) {
+		a := semiring.Tuple[uint64, uint64]{First: drawSafePeriod(rt, "a1"), Second: drawSafePeriod(rt, "a2")}
+		b := semiring.Tuple[uint64, uint64]{First: drawSafePeriod(rt, "b1"), Second: drawSafePeriod(rt, "b2")}
+		c := semiring.Tuple[uint64, uint64]{First: drawSafePeriod(rt, "c1"), Second: drawSafePeriod(rt, "c2")}
+
+		require.Equal(t, rig.Plus(rig.Plus(a, b), c), rig.Plus(a, rig.Plus(b, c)))
+		require.Equal(t, rig.Plus(a, b), rig.Plus(b, a))
+		require.Equal(t, rig.Times(rig.Times(a, b), c), rig.Times(a, rig.Times(b, c)))
+		require.Equal(t, rig.Times(a, rig.Plus(b, c)), rig.Plus(rig.Times(a, b), rig.Times(a, c)))
+		require.Equal(t, rig.Star(a), rig.Plus(rig.One(), rig.Times(a, rig.Star(a))))
+	})
+}
+
+func TestWillLCMOverflow_MUST_match_exact_uint64_overflow_boundary(t *testing.T) {
+	maxU64 := new(big.Int).SetUint64(math.MaxUint64)
+
+	rapid.Check(t, func(rt *rapid.T) {
+		a := rapid.Uint64().Draw(rt, "a")
+		b := rapid.Uint64().Draw(rt, "b")
+
+		gotOverflow := semiring.WillLCMOverflow(a, b)
+
+		if a == 0 || b == 0 {
+			require.False(t, gotOverflow)
+			return
+		}
+		ba := new(big.Int).SetUint64(a)
+		bb := new(big.Int).SetUint64(b)
+		g := new(big.Int).GCD(nil, nil, ba, bb)
+		lcm := new(big.Int).Mul(new(big.Int).Quo(ba, g), bb)
+		wantOverflow := lcm.Cmp(maxU64) > 0
+		require.Equal(t, wantOverflow, gotOverflow, "a=%d b=%d", a, b)
+	})
+
+	// Explicit boundary cases: shared factor prevents overflow even when a*b > MaxUint64.
+	require.False(t, semiring.WillLCMOverflow(0, math.MaxUint64))
+	require.False(t, semiring.WillLCMOverflow(math.MaxUint64, 0))
+	require.False(t, semiring.WillLCMOverflow(math.MaxUint64, 1))
+	require.False(t, semiring.WillLCMOverflow(math.MaxUint64, math.MaxUint64))
+	require.True(t, semiring.WillLCMOverflow(math.MaxUint64, math.MaxUint64-1))
+}

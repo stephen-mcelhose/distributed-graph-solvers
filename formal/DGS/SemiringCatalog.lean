@@ -6,10 +6,14 @@ Certifies:
   - `go/semiring/bottleneck.go` (`Bottleneck`)
   - `go/semiring/maxproduct.go` (`MaxProduct`)
   - `go/semiring/sumproduct.go` (`SumProduct`, `ℚ≥0` guarded by `a < 1`)
+  - `go/semiring/expectation.go` (`Expectation`, first-order dual numbers over `ℚ≥0 × ℚ`)
+  - `go/semiring/divisibility.go` (`Divisibility` `(ℕ, gcd, lcm)` and `DualDivisibility` `(ℕ, lcm, gcd)`)
   - `go/semiring/product.go` (`Product[A, B]`)
   - `go/semiring/lexicographic.go` (`Lexicographic[TropicalMinPlus, TropicalMinPlus]` positive
     instance + actual left-distributivity failure proof for `Lexicographic[Bottleneck, B]`)
 -/
+import Mathlib.Data.Nat.GCD.Basic
+import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.Data.Rat.Defs
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.FieldSimp
@@ -625,5 +629,111 @@ def expectationSemiring : StarSemiring ExpectationRat where
       have hne : (1 : ℚ) - a.probability ≠ 0 := by linarith
       field_simp [hne]
       ring
+
+-- ============================================================================
+-- 9. Divisibility & DualDivisibility Conway Star-Semirings (`go/semiring/divisibility.go`)
+-- ============================================================================
+
+private theorem nat_lcm_gcd_distrib_left (a b c : ℕ) :
+    Nat.lcm a (Nat.gcd b c) = Nat.gcd (Nat.lcm a b) (Nat.lcm a c) := by
+  by_cases ha : a = 0
+  · subst ha; simp
+  by_cases hb : b = 0
+  · subst hb; simp
+  by_cases hc : c = 0
+  · subst hc; simp
+  have hg : Nat.gcd b c ≠ 0 := by
+    intro h; exact hb (Nat.gcd_eq_zero_iff.mp h).1
+  apply Nat.eq_of_factorization_eq
+  · exact Nat.lcm_ne_zero ha hg
+  · intro h
+    exact Nat.lcm_ne_zero ha hb (Nat.gcd_eq_zero_iff.mp h).1
+  · intro p
+    rw [Nat.factorization_lcm ha hg, Nat.factorization_gcd hb hc,
+        Nat.factorization_gcd (Nat.lcm_ne_zero ha hb) (Nat.lcm_ne_zero ha hc),
+        Nat.factorization_lcm ha hb, Nat.factorization_lcm ha hc]
+    simp only [Finsupp.sup_apply, Finsupp.inf_apply]
+    exact max_min_distrib_left _ _ _
+
+private theorem nat_gcd_lcm_distrib_left (a b c : ℕ) :
+    Nat.gcd a (Nat.lcm b c) = Nat.lcm (Nat.gcd a b) (Nat.gcd a c) := by
+  by_cases ha : a = 0
+  · subst ha; simp
+  by_cases hb : b = 0
+  · subst hb; simp only [Nat.lcm_zero_left, Nat.gcd_zero_right]
+    exact (Nat.lcm_eq_left (Nat.gcd_dvd_left a c)).symm
+  by_cases hc : c = 0
+  · subst hc; simp only [Nat.lcm_zero_right, Nat.gcd_zero_right]
+    exact (Nat.lcm_eq_right (Nat.gcd_dvd_left a b)).symm
+  apply Nat.eq_of_factorization_eq
+  · intro h; exact ha (Nat.gcd_eq_zero_iff.mp h).1
+  · exact Nat.lcm_ne_zero
+      (fun h => ha (Nat.gcd_eq_zero_iff.mp h).1)
+      (fun h => ha (Nat.gcd_eq_zero_iff.mp h).1)
+  · intro p
+    rw [Nat.factorization_gcd ha (Nat.lcm_ne_zero hb hc), Nat.factorization_lcm hb hc,
+        Nat.factorization_lcm
+          (fun h => ha (Nat.gcd_eq_zero_iff.mp h).1)
+          (fun h => ha (Nat.gcd_eq_zero_iff.mp h).1),
+        Nat.factorization_gcd ha hb, Nat.factorization_gcd ha hc]
+    simp only [Finsupp.sup_apply, Finsupp.inf_apply]
+    exact min_max_distrib_left _ _ _
+
+/--
+`Divisibility` Conway star-semiring (`go/semiring/divisibility.go`): `(ℕ, gcd, lcm, 0, 1, _ => 1)`.
+Unconditionally convergent with order-invariant elimination via `eliminate_one_node_is_order_invariant`.
+-/
+def divisibilityConway : ConwayStarSemiring ℕ where
+  zero := 0
+  one := 1
+  plus := Nat.gcd
+  times := Nat.lcm
+  star := fun _ => 1
+  isConvergent := fun _ => True
+  plus_assoc := Nat.gcd_assoc
+  plus_comm := Nat.gcd_comm
+  zero_plus := Nat.gcd_zero_left
+  plus_zero := Nat.gcd_zero_right
+  times_assoc := Nat.lcm_assoc
+  one_times := Nat.lcm_one_left
+  times_one := Nat.lcm_one_right
+  zero_times := Nat.lcm_zero_left
+  times_zero := Nat.lcm_zero_right
+  times_distributes_left := nat_lcm_gcd_distrib_left
+  times_distributes_right := fun a b c => by
+    rw [Nat.lcm_comm (Nat.gcd a b) c, nat_lcm_gcd_distrib_left, Nat.lcm_comm c a, Nat.lcm_comm c b]
+  star_unfolds_left := fun a _ => by simp
+  star_unfolds_right := fun a _ => by simp
+  star_sum := fun _ _ => by simp
+  star_product := fun _ _ => by simp
+
+/--
+`DualDivisibility` Conway star-semiring (`go/semiring/divisibility.go`): `(ℕ, lcm, gcd, 1, 0, _ => 0)`.
+Here `0` is the divisibility top element (`∀ n, n ∣ 0`). Unconditionally convergent with
+order-invariant elimination via `eliminate_one_node_is_order_invariant`.
+-/
+def dualDivisibilityConway : ConwayStarSemiring ℕ where
+  zero := 1
+  one := 0
+  plus := Nat.lcm
+  times := Nat.gcd
+  star := fun _ => 0
+  isConvergent := fun _ => True
+  plus_assoc := Nat.lcm_assoc
+  plus_comm := Nat.lcm_comm
+  zero_plus := Nat.lcm_one_left
+  plus_zero := Nat.lcm_one_right
+  times_assoc := Nat.gcd_assoc
+  one_times := Nat.gcd_zero_left
+  times_one := Nat.gcd_zero_right
+  zero_times := Nat.gcd_one_left
+  times_zero := Nat.gcd_one_right
+  times_distributes_left := nat_gcd_lcm_distrib_left
+  times_distributes_right := fun a b c => by
+    rw [Nat.gcd_comm (Nat.lcm a b) c, nat_gcd_lcm_distrib_left, Nat.gcd_comm c a, Nat.gcd_comm c b]
+  star_unfolds_left := fun a _ => by simp
+  star_unfolds_right := fun a _ => by simp
+  star_sum := fun _ _ => by simp
+  star_product := fun _ _ => by simp
 
 end DGS
