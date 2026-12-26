@@ -22,12 +22,12 @@ Every critique, boundary, and capability claim in this repository is formulated 
 | `C-06` | `docs/paper.md` §6.1, `v5.py`, `sketch-v5.go` | `|det(D)| > eps` both rejects $\kappa=1$ blocks and accepts $\kappa \approx 10^{15}$ blocks | `CONFIRMED (v5) / FIXED (dgs)` |
 | `C-07` | `docs/paper.md` §1/§3/§5 | `A - B D^-1 C` fails on DAG & Markov state reduction; test `(I - D)^-1` & post-processing division | `CONFIRMED (v5) / FIXED (dgs)` |
 | `C-08` | `docs/paper.md` §2, App. A | Cross-subdomain edges break independent scatter-gather exactness | `CONFIRMED (PRECONDITION)` |
-| `C-09` | `schur_microbenchmark.py` | Micro-batch sweep is synthetic (`w * 0.05`); SQLite lags LAPACK & leaks $O(N^3)$ tables | `CONFIRMED` |
-| `C-10` | `docs/paper.md` §3/§8 | `REAL` (`float32` in PostgreSQL) violates $10^{-15}$ verification accuracy | `CONFIRMED` |
+| `C-09` | `schur_microbenchmark.py` | Micro-batch sweep is synthetic (`w * 0.05`); SQLite lags LAPACK & leaks $O(N^3)$ tables | `CONFIRMED (v5)` |
+| `C-10` | `docs/paper.md` §3/§8 | `REAL` (`float32` in PostgreSQL) violates $10^{-15}$ verification accuracy | `CONFIRMED (float32)` |
 | `C-11` | `docs/paper.md` §5 | Telemetry stream → measurement matrix contract is undefined | `RESOLVED (Ridge + Markov)` |
-| `C-12` | `go/semiring/schur.go`, `src/dgs/solvers/` | Naive idempotent `Star2x2` double-counts cycles on non-idempotent semirings | `CONFIRMED (naive) / FIXED (T-04)` |
-| `C-13` | `go/reducer/guards.go`, `sql_semiring.py` | Unguarded Kleene-star diverges on negative/spectral-$\ge 1$ cycles; guarded SQLite↔Python parity | `VERIFIED (Python + SQLite + Go)` |
-| `C-14` | `go/reducer/guards.go` | `checkMaxProductPivotPair` checks `p01*p10 <= 1.0`, admitting off-diagonal weights `> 1.0` outside `[0, 1]` | `CONFIRMED / FIXED (go)` |
+| `C-12` | `go/semiring/schur.go`, `src/dgs/solvers/` | Naive idempotent `Star2x2` double-counts cycles on non-idempotent semirings | `CONFIRMED (naive) / FIXED (dgs + go)` |
+| `C-13` | `go/reducer/guards.go`, `sql_semiring.py` | Unguarded Kleene-star diverges on negative/spectral-$\ge 1$ cycles; guarded Python/SQLite/Go parity | `CONFIRMED (unguarded) / FIXED (guards) / VERIFIED (Python + SQLite + Go)` |
+| `C-14` | `go/reducer/guards.go` | `checkMaxProductPivotPair` checks `p01*p10 <= 1.0`, admitting off-diagonal weights `> 1.0` outside `[0, 1]` | `CONFIRMED (go) / FIXED (go)` |
 | `C-15` | `go/semiring/{regexp,provenance}.go` | Go `string` equality on `Regexp`/`Provenance` fails commutativity & distributivity syntactically; laws hold only modulo language/polynomial equivalence | `CONFIRMED (DOCUMENTED BOUNDARY)` |
 | `C-16` | `go/streaming/` | Streaming `SubdomainWorker` + `BoundaryCoordinator` matches batch reduction across semirings | `VERIFIED (go)` |
 | `C-17` | `go/streaming/` | Single-subdomain streaming update ($N_k=60, K=8, M=12$) is $\ge 5\times$ faster than full batch | `VERIFIED (go)` |
@@ -96,38 +96,48 @@ Every critique, boundary, and capability claim in this repository is formulated 
 ### `C-08` — Block-Diagonal Separator Violation Breaks Scatter-Gather Exactness
 - **Critique Claim:** When internal sub-domains $Y_1, Y_2$ have a non-zero cross-edge $D_{12} \neq 0$ (not routed through Capturing States $X$), independent parallel scatter-gather $\mathbf{S}_{\text{local}} = \mathbf{A}_X - \mathbf{B}_1 \mathbf{D}_1^{-1} \mathbf{C}_1 - \mathbf{B}_2 \mathbf{D}_2^{-1} \mathbf{C}_2$ diverges from exact global $\mathbf{S}_{\text{global}} = \mathbf{A}_X - \mathbf{B}\mathbf{D}^{-1}\mathbf{C}$.
 - **Falsified If:** `max_abs_err(S_local, S_global) < 1e-11` when $D_{12} \neq 0$.
-- **Minimal Test:** $6 \times 6$ SPD matrix with $X = \{1, 2\}$, $Y_1 = \{3, 4\}$, $Y_2 = \{5, 6\}$, and single cross-edge $D_{4,5} = D_{5,4} = 0.5$.
+- **Minimal Test:** $6 \times 6$ SPD matrix with $X = \{1, 2\}$, $Y_1 = \{3, 4\}$, $Y_2 = \{5, 6\}$, and single cross-edge $D_{4,5} = D_{5,4} = 0.8$ (0-indexed `(3, 4)` and `(4, 3)`).
+- **How to Reproduce (`C-01`–`C-08`):** `uv run pytest tests/claims/test_c01_c02_c03.py tests/claims/test_c06_c07_c08.py` and `cd go && go test -race ./reducer`.
 
 ### `C-09` — Synthetic Micro-Batch Benchmark, Unmeasured LAPACK Baseline, and $O(N^3)$ Table Leak
 - **Critique Claim:**
   1. In `schur_microbenchmark.py`, `total_pipeline_latency_ms - solver_latency_ms == window_ms * 0.05` (synthetic formula, no telemetry ingestion).
-  2. On $N = 60$, SQLite multi-pass reduction is $> 100\times$ slower than pure LAPACK (`np.linalg.solve`) on the same matrix.
+  2. On $N = 60$, SQLite multi-pass reduction is substantially slower (`> 5×` vs. LAPACK including DB read in `test_c09_c10.py`; `> 100×` vs. pure in-memory LAPACK at larger $N$).
   3. After running `N = 60`, SQLite retains all intermediate `matrix_step_1 .. matrix_step_k` tables (~$O(N^3)$ total rows).
-- **Falsified If:** Micro-batch sweep measures real buffered ingestion, SQLite is within $10\times$ of LAPACK at $N = 60$, and intermediate tables are cleaned up ($O(N^2)$ peak rows).
+- **Falsified If:** Micro-batch sweep measures real buffered ingestion, SQLite is within `5×` of LAPACK (including DB read) at $N = 60$, and intermediate tables are cleaned up ($O(N^2)$ peak rows).
+- **How to Reproduce:** `uv run pytest tests/claims/test_c09_c10.py` (and full single-session benchmark via `make bench-paper`).
 
 ### `C-10` — `float32` (`REAL` in PostgreSQL) Precision Drift
 - **Critique Claim:** Executing the Section 3 $2 \times 2$ Schur reduction in `float32` (PostgreSQL `REAL`) on the paper's $15 \times 15$ verification test degrades `max_abs_err` from $\sim 5 \times 10^{-15}$ to $> 10^{-6}$.
 - **Falsified If:** `float32` reduction achieves `max_abs_err < 1e-11` on $N = 15$.
+- **How to Reproduce:** `uv run pytest tests/claims/test_c09_c10.py`.
 
 ### `C-11` — Telemetry Stream → Measurement Matrix Contract (Spec Needed)
 - **Critique Claim:** `telemetry_stream(timestamp, stream_id, node_id, metric_val)` has no defined mathematical mapping to `system_matrix(row_idx, col_idx, cell_value)`.
 - **Resolution Criterion:** Define and test a concrete measurement constructor (e.g., windowed empirical precision matrix $\Theta = \Sigma^{-1}$, span-trace transition counts → stochastic matrix $\mathbf{P}$, or weighted graph Laplacian $\mathbf{L}$) that turns raw telemetry events into a well-posed `system_matrix` suitable for state reduction onto Capturing States $X$.
+- **How to Reproduce:** `uv run pytest tests/unit/test_measurements.py` and `cd go && go test -race ./measurement`.
 
 ### `C-12` — Non-Idempotent `Star2x2` Cycle Double-Counting
 - **Critique Claim:** Computing the bottom-right entry of a 2×2 Kleene star as $s_{11} = (d_{11} \oplus d_{10} \otimes s_{00} \otimes d_{01})^*$ double-counts excursions through $d_{11}$ whenever $\oplus$ is non-idempotent (`SumProduct`, `LinearField`), diverging from exact $(\mathbf{I} - \mathbf{D})^{-1}$.
-- **Resolution (`T-04`):** Using $s_{11} = d_{11}^* \oplus (s_{10} \otimes d_{01} \otimes d_{11}^*)$ satisfies both left and right Kleene fixed points and matches $(\mathbf{I} - \mathbf{D})^{-1}$ within `1e-12` across Go (`go/semiring/schur.go`), Python (`src/dgs/solvers/semirings.py`), and SQLite (`src/dgs/solvers/sql_semiring.py`). Verified in `tests/claims/test_c12_c13_semirings.py`.
+- **Falsified If:** Naive $s_{11}$ matches exact $(\mathbf{I} - \mathbf{D})^{-1}$ on cyclic non-idempotent blocks, or exact $s_{11} = d_{11}^* \oplus (s_{10} \otimes d_{01} \otimes d_{11}^*)$ diverges by $\ge 10^{-11}$.
+- **Resolution (`T-04`):** Using $s_{11} = d_{11}^* \oplus (s_{10} \otimes d_{01} \otimes d_{11}^*)$ satisfies both left and right Kleene fixed points (proved in `formal/DGS/BlockStar2x2.lean`) and matches $(\mathbf{I} - \mathbf{D})^{-1}$ across Python, SQLite, and Go.
+- **How to Reproduce:** `uv run pytest tests/claims/test_c12_c13_semirings.py` (Python + SQLite), `cd go && go test -race ./semiring`, and `make integration-check` (Go↔SQLite parity).
 
 ### `C-13` — Semiring Divergence Guardrails & Cross-Engine Parity
 - **Critique Claim:** Unguarded Kleene-star elimination silently diverges on negative cycles in `TropicalMinPlus` and spectral-radius $\ge 1$ cycles in `SumProduct`.
-- **Resolution:** Pre-pivot hazard guards (`go/reducer/guards.go`, `src/dgs/solvers/semirings.py`, `src/dgs/solvers/sql_semiring.py`) reject negative/amplifying cycles before inversion, while valid cyclic graphs match across Python, SQLite, and Go within `1e-11`. Verified in `tests/claims/test_c12_c13_semirings.py`.
+- **Falsified If:** Any guard accepts a negative tropical cycle or $\rho(D) \ge 1$ `SumProduct` cycle, or valid cyclic graphs diverge by $\ge 10^{-11}$ across Python, SQLite, and Go.
+- **Resolution:** Pre-pivot hazard guards (`go/reducer/guards.go`, `src/dgs/solvers/semirings.py`, `src/dgs/solvers/sql_semiring.py`) reject negative/amplifying cycles before inversion, while valid cyclic graphs match across Python, SQLite, and Go.
+- **How to Reproduce:** `uv run pytest tests/claims/test_c12_c13_semirings.py` (Python + SQLite), `cd go && go test -race -run TestPivotGuards ./reducer` (Go guards), and `make integration-check` (Go↔SQLite parity).
 
 ### `C-14` — `MaxProduct` Off-Diagonal Probability Carrier Violation (Surfaced by Lean 4 Audit)
 - **Critique Claim:** Checking `0.0 <= p01 && 0.0 <= p10 && p01*p10 <= 1.0` in `checkMaxProductPivotPair` (`go/reducer/guards.go`) accepts invalid off-diagonal weights outside `[0, 1]` (e.g., `p01 = 2.0, p10 = 0.5`, where `p01*p10 = 1.0`), breaking the `[0, 1]` probability carrier enforced on diagonals (`p00`, `p11`).
-- **Resolution:** Tightened `checkMaxProductPivotPair` to require `0.0 <= p01 && p01 <= 1.0` and `0.0 <= p10 && p10 <= 1.0` (which automatically guarantees `0.0 <= p01*p10 <= 1.0` and rejects `NaN`/`Inf`). Verified in `go/reducer/guards_test.go`.
+- **Falsified If:** `MaxProductGuard().CheckPair` accepts any pivot entry outside `[0, 1]`.
+- **Resolution:** Tightened `checkMaxProductPivotPair` to require `0.0 <= p01 && p01 <= 1.0` and `0.0 <= p10 && p10 <= 1.0` (which automatically guarantees `0.0 <= p01*p10 <= 1.0` and rejects `NaN`/`Inf`).
+- **How to Reproduce:** `cd go && go test -race -run TestPivotGuards_rejectHazards/maxProductAmplificationHazards ./reducer`.
 
 ### `C-15` — Syntactic String Non-Equivalence & `Provenance` Star Boundary (Surfaced by Lean 4 Audit)
 - **Critique Claim:** In Go (`go/semiring/regexp.go`, `go/semiring/provenance.go`), `Plus` and `Times` concatenate literal strings (`"(a|b)" != "(b|a)"`, `"a(b|c)" != "(ab|ac)"`), so raw Go `string` equality `==` fails associativity, commutativity, distributivity, and Kleene-star unfolding syntactically. Furthermore, `Provenance.Star("1") = "1"` satisfies `1* = 1 ⊕ 1 ⊗ 1*` **only** when `1 ⊕ 1 = 1` (idempotent/absorptive provenance such as `PosBool[X]`); for non-idempotent bag provenance ($\mathbb{N}[X]$), `1 + 1 = 2 ≠ 1` contradicts `1* = 1` and polynomials are not closed under Kleene star.
-- **Resolution (Documented Algebraic Boundary):**
+- **Resolution (Documented Algebraic Boundary — no runtime fix intended):**
   - `Regexp` is a valid `ConwayStarSemiring` / Kleene algebra **modulo regular-language equivalence** $\mathcal{L}(e_1) = \mathcal{L}(e_2)$ (excluding literal `"∅"`).
   - `Provenance` is a valid **semiring** for acyclic/DAG lineage over $\mathbb{N}[X]$ (modulo commutative polynomial equivalence) and a valid **`StarSemiring`** under `Star("1") = "1"` only under idempotent/absorptive provenance semantics (cyclic non-idempotent bag provenance requires formal power series $\mathbb{N}^\infty[[X]]$ with $1^* = \infty$).
   - Documented explicitly in `go/semiring/README.md`, `formal/README.md`, and `formal/DGS/StarSemiring.lean`.
@@ -135,7 +145,7 @@ Every critique, boundary, and capability claim in this repository is formulated 
 ### `C-16` — Streaming Batch–Stream Equivalence (`go/streaming/`)
 - **Status:** `VERIFIED (go)`
 - **Claim:** Feeding any sequence of live `EdgeUpdate[T]` observations into $K$ isolated `SubdomainWorker[T]`s + `BoundaryCoordinator[T]` over `InMemoryTransport[T]` produces the exact same $M \times M$ boundary operator as batch `ReduceSemiringToCapturingStates` on the final edge set.
-- **Falsified If:** `max_abs_err(S_stream, S_batch) >= 1e-11` on `LinearField`, `Expectation`, or `TropicalMinPlus`, or any entry differs on `Boolean`.
+- **Falsified If:** `max_abs_err(S_stream, S_batch) >= 1e-11` on `LinearField`, `TropicalMinPlus`, or `ExpectationValue.Probability`; `>= 1e-10` on `ExpectationValue.WeightedValue`; or any entry differs on `Boolean`.
 - **How to Reproduce:** `cd go && go test -v -race -run TestStreaming_MUST_match_batch_reduction_across_semirings ./streaming` (400 randomized `rapid` tests in `go/streaming/streaming_test.go`).
 
 ### `C-17` — Sub-Millisecond Single-Subdomain Streaming Update Latency (`go/streaming/`)

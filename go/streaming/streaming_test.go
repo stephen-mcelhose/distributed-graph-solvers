@@ -17,7 +17,7 @@ import (
 
 // TestStreaming_MUST_match_batch_reduction_across_semirings verifies Claim C-16
 // (Batch-Stream Equivalence) across both SubtractiveSemiring[T] (LinearField,
-// Expectation) and non-subtractive semirings (TropicalMinPlus, SumProduct, Boolean)
+// Expectation) and non-subtractive semirings (TropicalMinPlus, Boolean)
 // over InMemoryTransport[T].
 func TestStreaming_MUST_match_batch_reduction_across_semirings(t *testing.T) {
 	ctx := context.Background()
