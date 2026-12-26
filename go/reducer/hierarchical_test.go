@@ -1,14 +1,12 @@
 package reducer_test
 
 import (
+	"container/heap"
 	"context"
 	"fmt"
 	"math"
 	"math/rand/v2"
-	"runtime"
 	"testing"
-
-	"golang.org/x/sync/errgroup"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
@@ -28,6 +26,7 @@ type hierarchicalNetwork1000[T comparable] struct {
 	regionGraphs   []reducer.SemiringGraph[T] // each region has 4 disjoint 60-node leaf subdomains
 	busDirectEdges []reducer.SemiringEdge[T]  // region <-> bus and bus <-> bus edges
 	monolithic     reducer.SemiringGraph[T]   // all 1,000 nodes in one flat graph
+	flatOneLevel   reducer.SemiringGraph[T]   // 1-level 4-region scatter-gather directly onto X_bus
 }
 
 func buildHierarchicalNetwork1000[T comparable](
@@ -48,7 +47,6 @@ func buildHierarchicalNetwork1000[T comparable](
 		busStates[i] = graph.NodeID(i)
 	}
 
-	// Shared bus backbone ring + chords.
 	var busDirectEdges []reducer.SemiringEdge[T]
 	for i := range busCount {
 		busDirectEdges = append(busDirectEdges,
@@ -61,17 +59,19 @@ func buildHierarchicalNetwork1000[T comparable](
 	regionGraphs := make([]reducer.SemiringGraph[T], numRegions)
 	allEdges := make([]reducer.SemiringEdge[T], 0, 4096)
 	allEdges = append(allEdges, busDirectEdges...)
+	flatSubdomains := make(map[graph.NodeID]graph.SubdomainID, numRegions*(borderPerReg+leavesPerReg*nodesPerLeaf))
 
 	nextID := graph.NodeID(100)
 	for r := range numRegions {
-		regionIDs[r] = graph.SubdomainID(fmt.Sprintf("region_%d", r))
+		regID := graph.SubdomainID(fmt.Sprintf("region_%d", r))
+		regionIDs[r] = regID
 		borderNodes := make(graph.CapturingStates, borderPerReg)
 		for b := range borderPerReg {
 			borderNodes[b] = nextID
+			flatSubdomains[nextID] = regID
 			nextID++
 		}
 
-		// Connect this region's border nodes to 2 shared-bus nodes (strictly separated by X_bus).
 		busA, busB := busStates[(2*r)%busCount], busStates[(2*r+1)%busCount]
 		for b, bn := range borderNodes {
 			targetBus := busA
@@ -84,7 +84,6 @@ func buildHierarchicalNetwork1000[T comparable](
 			allEdges = append(allEdges, e1, e2)
 		}
 
-		// Regional border ring inside this region.
 		var regEdges []reducer.SemiringEdge[T]
 		for b := range borderPerReg {
 			e := reducer.SemiringEdge[T]{
@@ -103,10 +102,9 @@ func buildHierarchicalNetwork1000[T comparable](
 			for k := range nodesPerLeaf {
 				leafNodes[k] = nextID
 				leafSubdomains[nextID] = leafID
+				flatSubdomains[nextID] = regID
 				nextID++
 			}
-			// Mostly internal traffic (ring + 2-hop chords inside each 60-node leaf)
-			// plus sparse attachment to this region's 8 border nodes.
 			for k, u := range leafNodes {
 				if k < borderPerReg {
 					inEdge := reducer.SemiringEdge[T]{SourceNode: borderNodes[k], TargetNode: u, Weight: drawWeight(rng)}
@@ -137,13 +135,20 @@ func buildHierarchicalNetwork1000[T comparable](
 			CapturingStates: busStates,
 			Edges:           allEdges,
 		},
+		flatOneLevel: reducer.SemiringGraph[T]{
+			CapturingStates: busStates,
+			Edges:           allEdges,
+			Subdomains:      flatSubdomains,
+		},
 	}
 }
 
-// solveHierarchical executes the 2-level reduction:
-//   - Level 1: 4 regions reduced in parallel (each scattering across its 4 leaf networks)
-//   - Lift & Merge: reducer.MergeSemiringReductions builds the 40-node higher-order graph
-//   - Level 2: ReduceSemiringAcrossSubdomains eliminates the 32 regional nodes onto X_bus
+// solveHierarchical executes the 2-level reduction without nested errgroup
+// oversubscription:
+//   - Level 1: each of the 4 regions scatters across its 4 leaf networks via
+//     ReduceSemiringAcrossSubdomains (using <= min(4, GOMAXPROCS) workers).
+//   - Lift & Merge: reducer.MergeSemiringReductions builds the 40-node higher-order graph.
+//   - Level 2: ReduceSemiringAcrossSubdomains eliminates the 32 regional nodes onto X_bus.
 func solveHierarchical[T comparable](
 	ctx context.Context,
 	s semiring.Semiring[T],
@@ -151,21 +156,12 @@ func solveHierarchical[T comparable](
 	guard reducer.SemiringGuard[T],
 ) (reducer.SemiringReductionResult[T], error) {
 	regionResults := make([]reducer.SemiringReductionResult[T], len(net.regionGraphs))
-	group, groupCtx := errgroup.WithContext(ctx)
-	group.SetLimit(max(1, runtime.GOMAXPROCS(0)))
-
 	for r, regGraph := range net.regionGraphs {
-		group.Go(func() error {
-			res, err := reducer.ReduceSemiringAcrossSubdomains(groupCtx, s, regGraph, guard)
-			if err != nil {
-				return err
-			}
-			regionResults[r] = res
-			return nil
-		})
-	}
-	if err := group.Wait(); err != nil {
-		return reducer.SemiringReductionResult[T]{}, err
+		res, err := reducer.ReduceSemiringAcrossSubdomains(ctx, s, regGraph, guard)
+		if err != nil {
+			return reducer.SemiringReductionResult[T]{}, err
+		}
+		regionResults[r] = res
 	}
 
 	higherOrder, err := reducer.MergeSemiringReductions(
@@ -181,66 +177,174 @@ func solveHierarchical[T comparable](
 	return reducer.ReduceSemiringAcrossSubdomains(ctx, s, higherOrder, guard)
 }
 
+// --- Fair M-Source Absorbing-Boundary Dijkstra Baseline (TropicalMinPlus) ---
+
+type dijkstraAdjEdge struct {
+	to     int
+	weight float64
+}
+
+type dijkstraItem struct {
+	node int
+	dist float64
+}
+
+type dijkstraMinHeap []dijkstraItem
+
+func (h dijkstraMinHeap) Len() int           { return len(h) }
+func (h dijkstraMinHeap) Less(i, j int) bool { return h[i].dist < h[j].dist }
+func (h dijkstraMinHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *dijkstraMinHeap) Push(x any)        { *h = append(*h, x.(dijkstraItem)) }
+func (h *dijkstraMinHeap) Pop() any {
+	old := *h
+	n := len(old)
+	item := old[n-1]
+	*h = old[:n-1]
+	return item
+}
+
+// dijkstraBoundaryMinPlus computes the exact M×M boundary shortest-path
+// operator over g.CapturingStates using M single-source Dijkstra searches.
+//
+// Each search starts from one CapturingState x, stops once all M
+// CapturingStates are settled, and does NOT relax outgoing edges from settled
+// CapturingStates — matching ReduceSemiringToCapturingStates (Y-internal paths
+// only) bit-for-bit.
+//
+// Note: uses stdlib container/heap (any-boxed pushes/pops), making this a
+// conservative sparse baseline — a specialized typed binary heap would further
+// reduce Dijkstra's latency and allocations. Rejects NaN and negative edge
+// weights up front to match TropicalMinPlusGuard.
+func dijkstraBoundaryMinPlus(g reducer.SemiringGraph[float64]) [][]float64 {
+	m := len(g.CapturingStates)
+	nodeToIdx := make(map[graph.NodeID]int, m+len(g.Edges))
+	for i, id := range g.CapturingStates {
+		nodeToIdx[id] = i
+	}
+	for _, e := range g.Edges {
+		if math.IsNaN(e.Weight) || e.Weight < 0 {
+			panic("dijkstraBoundaryMinPlus: non-negative non-NaN weights required")
+		}
+		if _, ok := nodeToIdx[e.SourceNode]; !ok {
+			nodeToIdx[e.SourceNode] = len(nodeToIdx)
+		}
+		if _, ok := nodeToIdx[e.TargetNode]; !ok {
+			nodeToIdx[e.TargetNode] = len(nodeToIdx)
+		}
+	}
+	n := len(nodeToIdx)
+	adj := make([][]dijkstraAdjEdge, n)
+	for _, e := range g.Edges {
+		if math.IsInf(e.Weight, 1) {
+			continue
+		}
+		u, v := nodeToIdx[e.SourceNode], nodeToIdx[e.TargetNode]
+		adj[u] = append(adj[u], dijkstraAdjEdge{to: v, weight: e.Weight})
+	}
+
+	out := make([][]float64, m)
+	dist := make([]float64, n)
+	settled := make([]bool, n)
+	pq := make(dijkstraMinHeap, 0, n)
+
+	for src := range m {
+		for i := range n {
+			dist[i] = math.Inf(1)
+			settled[i] = false
+		}
+		pq = pq[:0]
+		for _, e := range adj[src] {
+			if e.weight < dist[e.to] {
+				dist[e.to] = e.weight
+				heap.Push(&pq, dijkstraItem{node: e.to, dist: e.weight})
+			}
+		}
+
+		settledCaps := 0
+		for len(pq) > 0 && settledCaps < m {
+			cur := heap.Pop(&pq).(dijkstraItem)
+			if settled[cur.node] {
+				continue
+			}
+			settled[cur.node] = true
+			if cur.node < m {
+				settledCaps++
+				// Absorbing boundary: do not relax outgoing edges from any settled CapturingState.
+				continue
+			}
+			for _, e := range adj[cur.node] {
+				if nd := cur.dist + e.weight; nd < dist[e.to] {
+					dist[e.to] = nd
+					heap.Push(&pq, dijkstraItem{node: e.to, dist: nd})
+				}
+			}
+		}
+
+		row := make([]float64, m)
+		copy(row, dist[:m])
+		out[src] = row
+	}
+	return out
+}
+
+func drawHierarchicalTropicalWeight(rng *rand.Rand) float64 {
+	if rng.IntN(10) == 0 {
+		return 0.0 // real zero-cost edge, MUST NOT be dropped as s.Zero()
+	}
+	return 1.0 + rng.Float64()*20.0
+}
+
 func TestHierarchical1000Node_matchesMonolithicSolve(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("TropicalMinPlus_includingZeroCostLinks", func(t *testing.T) {
-		net := buildHierarchicalNetwork1000(3101, func(rng *rand.Rand) float64 {
-			if rng.IntN(10) == 0 {
-				return 0.0 // real zero-cost edge, MUST NOT be dropped as s.Zero()
-			}
-			return 1.0 + rng.Float64()*20.0
-		})
+	t.Run("TropicalMinPlus_includingZeroCostLinks_andFairDijkstraParity", func(t *testing.T) {
+		net := buildHierarchicalNetwork1000(3101, drawHierarchicalTropicalWeight)
 		s := semiring.TropicalMinPlus{}
 		guard := reducer.TropicalMinPlusGuard()
 
 		hier, err := solveHierarchical(ctx, s, net, guard)
 		require.NoError(t, err)
+		flat1, err := reducer.ReduceSemiringAcrossSubdomains(ctx, s, net.flatOneLevel, guard)
+		require.NoError(t, err)
 		mono, err := reducer.ReduceSemiringToCapturingStates(ctx, s, net.monolithic, guard)
 		require.NoError(t, err)
+		dijk := dijkstraBoundaryMinPlus(net.monolithic)
 
-		for r := range len(net.busStates) {
-			for c := range len(net.busStates) {
-				if math.IsInf(mono.Values[r][c], 1) {
-					require.True(t, math.IsInf(hier.Values[r][c], 1))
-				} else {
-					require.InDelta(t, mono.Values[r][c], hier.Values[r][c], 1e-9)
-				}
-			}
-		}
+		assertFloatMatrixParity(t, mono.Values, hier.Values, 1e-9)
+		assertFloatMatrixParity(t, mono.Values, flat1.Values, 1e-9)
+		assertFloatMatrixParity(t, mono.Values, dijk, 1e-9)
 	})
 
 	t.Run("SumProduct_preservingCyclicSelfLoops", func(t *testing.T) {
-		net := buildHierarchicalNetwork1000(3102, func(rng *rand.Rand) float64 {
-			return 0.05 + rng.Float64()*0.15
-		})
+		net := buildHierarchicalNetwork1000(3102, drawSumProductBenchWeight)
 		s := semiring.SumProduct{}
 		guard := reducer.SumProductGuard()
 
 		hier, err := solveHierarchical(ctx, s, net, guard)
 		require.NoError(t, err)
+		flat1, err := reducer.ReduceSemiringAcrossSubdomains(ctx, s, net.flatOneLevel, guard)
+		require.NoError(t, err)
 		mono, err := reducer.ReduceSemiringToCapturingStates(ctx, s, net.monolithic, guard)
 		require.NoError(t, err)
 
-		for r := range len(net.busStates) {
-			for c := range len(net.busStates) {
-				require.InDelta(t, mono.Values[r][c], hier.Values[r][c], 1e-9)
-			}
-		}
+		assertFloatMatrixParity(t, mono.Values, hier.Values, 1e-9)
+		assertFloatMatrixParity(t, mono.Values, flat1.Values, 1e-9)
 	})
 
 	t.Run("Boolean_exactReachability", func(t *testing.T) {
-		net := buildHierarchicalNetwork1000(3103, func(rng *rand.Rand) bool {
-			return rng.IntN(3) != 0
-		})
+		net := buildHierarchicalNetwork1000(3103, drawBooleanBenchWeight)
 		s := semiring.Boolean{}
 		guard := reducer.SemiringGuard[bool]{}
 
 		hier, err := solveHierarchical(ctx, s, net, guard)
 		require.NoError(t, err)
+		flat1, err := reducer.ReduceSemiringAcrossSubdomains(ctx, s, net.flatOneLevel, guard)
+		require.NoError(t, err)
 		mono, err := reducer.ReduceSemiringToCapturingStates(ctx, s, net.monolithic, guard)
 		require.NoError(t, err)
+
 		require.Equal(t, mono.Values, hier.Values)
+		require.Equal(t, mono.Values, flat1.Values)
 	})
 }
 
@@ -252,7 +356,6 @@ func TestHierarchical1000Node_rejectsCrossLeafAndCrossRegionBackdoors(t *testing
 	s := semiring.TropicalMinPlus{}
 	guard := reducer.TropicalMinPlusGuard()
 
-	// 1. Cross-leaf backdoor inside Region 0 (caught at Level 1).
 	var leafA, leafB graph.NodeID
 	for node, sub := range net.regionGraphs[0].Subdomains {
 		if sub == "r0_leaf0" && leafA == 0 {
@@ -272,7 +375,6 @@ func TestHierarchical1000Node_rejectsCrossLeafAndCrossRegionBackdoors(t *testing
 	_, err := solveHierarchical(ctx, s, netLeafLeak, guard)
 	require.ErrorAs(t, err, &bdErr)
 
-	// 2. Cross-region backdoor bypassing X_bus (caught at Level 2).
 	netRegLeak := net
 	netRegLeak.busDirectEdges = append(
 		append([]reducer.SemiringEdge[float64]{}, net.busDirectEdges...),
@@ -288,20 +390,66 @@ func TestHierarchical1000Node_rejectsCrossLeafAndCrossRegionBackdoors(t *testing
 
 func BenchmarkHierarchical1000Node_TropicalMinPlus(b *testing.B) {
 	ctx := context.Background()
-	net := buildHierarchicalNetwork1000(3101, func(rng *rand.Rand) float64 {
-		return 1.0 + rng.Float64()*20.0
-	})
+	net := buildHierarchicalNetwork1000(3101, drawHierarchicalTropicalWeight)
 	s := semiring.TropicalMinPlus{}
 	guard := reducer.TropicalMinPlusGuard()
 
 	b.Run("Monolithic_1000nodes", func(b *testing.B) {
+		b.ReportAllocs()
 		for b.Loop() {
 			if _, err := reducer.ReduceSemiringToCapturingStates(ctx, s, net.monolithic, guard); err != nil {
 				b.Fatal(err)
 			}
 		}
 	})
+	b.Run("Flat1Level4Regions_1000nodes", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := reducer.ReduceSemiringAcrossSubdomains(ctx, s, net.flatOneLevel, guard); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 	b.Run("Hierarchical2Level_1000nodes", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := solveHierarchical(ctx, s, net, guard); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("MSourceDijkstra_1000nodes", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_ = dijkstraBoundaryMinPlus(net.monolithic)
+		}
+	})
+}
+
+func BenchmarkHierarchical1000Node_SumProduct(b *testing.B) {
+	ctx := context.Background()
+	net := buildHierarchicalNetwork1000(3102, drawSumProductBenchWeight)
+	s := semiring.SumProduct{}
+	guard := reducer.SumProductGuard()
+
+	b.Run("Monolithic_1000nodes", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := reducer.ReduceSemiringToCapturingStates(ctx, s, net.monolithic, guard); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("Flat1Level4Regions_1000nodes", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := reducer.ReduceSemiringAcrossSubdomains(ctx, s, net.flatOneLevel, guard); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("Hierarchical2Level_1000nodes", func(b *testing.B) {
+		b.ReportAllocs()
 		for b.Loop() {
 			if _, err := solveHierarchical(ctx, s, net, guard); err != nil {
 				b.Fatal(err)
@@ -310,22 +458,30 @@ func BenchmarkHierarchical1000Node_TropicalMinPlus(b *testing.B) {
 	})
 }
 
-func BenchmarkHierarchical1000Node_SumProduct(b *testing.B) {
+func BenchmarkHierarchical1000Node_Boolean(b *testing.B) {
 	ctx := context.Background()
-	net := buildHierarchicalNetwork1000(3102, func(rng *rand.Rand) float64 {
-		return 0.05 + rng.Float64()*0.15
-	})
-	s := semiring.SumProduct{}
-	guard := reducer.SumProductGuard()
+	net := buildHierarchicalNetwork1000(3103, drawBooleanBenchWeight)
+	s := semiring.Boolean{}
+	guard := reducer.SemiringGuard[bool]{}
 
 	b.Run("Monolithic_1000nodes", func(b *testing.B) {
+		b.ReportAllocs()
 		for b.Loop() {
 			if _, err := reducer.ReduceSemiringToCapturingStates(ctx, s, net.monolithic, guard); err != nil {
 				b.Fatal(err)
 			}
 		}
 	})
+	b.Run("Flat1Level4Regions_1000nodes", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := reducer.ReduceSemiringAcrossSubdomains(ctx, s, net.flatOneLevel, guard); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 	b.Run("Hierarchical2Level_1000nodes", func(b *testing.B) {
+		b.ReportAllocs()
 		for b.Loop() {
 			if _, err := solveHierarchical(ctx, s, net, guard); err != nil {
 				b.Fatal(err)
