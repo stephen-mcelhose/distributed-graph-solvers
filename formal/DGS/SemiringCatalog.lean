@@ -559,14 +559,14 @@ def lexicographicMinPlus : StarSemiring LexMinPlusValue where
 -- ============================================================================
 
 /--
-Exact rational first-order expectation pair `(prob, val) ∈ ℚ≥0 × ℚ` certifying
+Exact rational first-order expectation pair `(probability, weightedValue) ∈ ℚ≥0 × ℚ` certifying
 `go/semiring/expectation.go` (`ExpectationValue`, Eisner 2002 / Li & Eisner 2009).
 -/
 @[ext]
 structure ExpectationRat where
-  prob : ℚ
-  prob_nonneg : 0 ≤ prob
-  val : ℚ
+  probability : ℚ
+  probability_nonneg : 0 ≤ probability
+  weightedValue : ℚ
 
 /--
 `Expectation` star-semiring over `ℚ≥0 × ℚ`:
@@ -578,17 +578,18 @@ def expectationSemiring : StarSemiring ExpectationRat where
   zero := ⟨0, le_refl 0, 0⟩
   one := ⟨1, by norm_num, 0⟩
   plus := fun a b =>
-    ⟨a.prob + b.prob, add_nonneg a.prob_nonneg b.prob_nonneg, a.val + b.val⟩
+    ⟨a.probability + b.probability, add_nonneg a.probability_nonneg b.probability_nonneg,
+     a.weightedValue + b.weightedValue⟩
   times := fun a b =>
-    ⟨a.prob * b.prob, mul_nonneg a.prob_nonneg b.prob_nonneg,
-     a.prob * b.val + b.prob * a.val⟩
+    ⟨a.probability * b.probability, mul_nonneg a.probability_nonneg b.probability_nonneg,
+     a.probability * b.weightedValue + b.probability * a.weightedValue⟩
   star := fun a =>
-    if h : a.prob < 1 then
-      let inv := (1 - a.prob)⁻¹
-      ⟨inv, inv_nonneg.mpr (by linarith), a.val * inv * inv⟩
+    if h : a.probability < 1 then
+      let inv := (1 - a.probability)⁻¹
+      ⟨inv, inv_nonneg.mpr (by linarith), a.weightedValue * inv * inv⟩
     else
       ⟨0, le_refl 0, 0⟩
-  isConvergent := fun a => a.prob < 1
+  isConvergent := fun a => a.probability < 1
   plus_assoc := fun a b c => by ext <;> dsimp only <;> ring
   plus_comm := fun a b => by ext <;> dsimp only <;> ring
   zero_plus := fun a => by ext <;> dsimp only <;> ring
@@ -604,24 +605,24 @@ def expectationSemiring : StarSemiring ExpectationRat where
     ext
     · dsimp only
       simp only [dite_eq_left ha]
-      have hne : (1 : ℚ) - a.prob ≠ 0 := by linarith
+      have hne : (1 : ℚ) - a.probability ≠ 0 := by linarith
       field_simp [hne]
       ring
     · dsimp only
       simp only [dite_eq_left ha]
-      have hne : (1 : ℚ) - a.prob ≠ 0 := by linarith
+      have hne : (1 : ℚ) - a.probability ≠ 0 := by linarith
       field_simp [hne]
       ring
   star_unfolds_right := fun a ha => by
     ext
     · dsimp only
       simp only [dite_eq_left ha]
-      have hne : (1 : ℚ) - a.prob ≠ 0 := by linarith
+      have hne : (1 : ℚ) - a.probability ≠ 0 := by linarith
       field_simp [hne]
       ring
     · dsimp only
       simp only [dite_eq_left ha]
-      have hne : (1 : ℚ) - a.prob ≠ 0 := by linarith
+      have hne : (1 : ℚ) - a.probability ≠ 0 := by linarith
       field_simp [hne]
       ring
 

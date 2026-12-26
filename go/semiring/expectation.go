@@ -2,32 +2,35 @@ package semiring
 
 import "math"
 
-// ExpectationValue represents a first-order expectation pair (P, V) in R>=0 x R
+// ExpectationValue represents a first-order expectation pair in R>=0 x R
 // (Eisner 2002; Li & Eisner, EMNLP 2009), where:
-//   - P is the accumulated path probability / weight (P >= 0), and
-//   - V is the probability-weighted expected cost / sojourn accumulator (initialized
-//     on an edge with probability p and cost c as V = p * c).
+//   - Probability is the accumulated path probability / weight (>= 0), and
+//   - WeightedValue is the probability-weighted expectation accumulator (initialized
+//     on an edge with transition probability p and step value v as p * v).
 //
 // ExpectationValue is comparable, so it works directly with go/reducer/compose.go
 // lifting helpers and ReduceSemiringAcrossSubdomains.
 type ExpectationValue struct {
-	P float64
-	V float64
+	Probability   float64
+	WeightedValue float64
 }
 
-// NewExpectationEdge constructs an edge weight (p, p * cost) from transition
-// probability p and per-edge cost or dwell time c.
-func NewExpectationEdge(prob, cost float64) ExpectationValue {
-	return ExpectationValue{P: prob, V: prob * cost}
+// NewExpectationEdge constructs an edge weight (probability, probability * stepValue)
+// from a transition probability and per-edge cost, latency, reward, or dwell time.
+func NewExpectationEdge(probability, stepValue float64) ExpectationValue {
+	return ExpectationValue{
+		Probability:   probability,
+		WeightedValue: probability * stepValue,
+	}
 }
 
-// ConditionalMean returns V / P when P > 0 (and 0.0 when P == 0), recovering
-// the conditional expected path cost E[cost | path].
+// ConditionalMean returns WeightedValue / Probability when Probability > 0 (and 0.0
+// when Probability == 0), recovering the conditional expected path value E[value | path].
 func (e ExpectationValue) ConditionalMean() float64 {
-	if e.P == 0.0 {
+	if e.Probability == 0.0 {
 		return 0.0
 	}
-	return e.V / e.P
+	return e.WeightedValue / e.Probability
 }
 
 // Expectation implements the first-order Expectation (dual-number) star-semiring
@@ -47,8 +50,8 @@ type Expectation struct{}
 // parallel branches: (p1 + p2, v1 + v2).
 func (Expectation) Plus(a, b ExpectationValue) ExpectationValue {
 	return ExpectationValue{
-		P: a.P + b.P,
-		V: a.V + b.V,
+		Probability:   a.Probability + b.Probability,
+		WeightedValue: a.WeightedValue + b.WeightedValue,
 	}
 }
 
@@ -56,31 +59,31 @@ func (Expectation) Plus(a, b ExpectationValue) ExpectationValue {
 // (p1 * p2, p1 * v2 + p2 * v1).
 func (Expectation) Times(a, b ExpectationValue) ExpectationValue {
 	return ExpectationValue{
-		P: a.P * b.P,
-		V: a.P*b.V + b.P*a.V,
+		Probability:   a.Probability * b.Probability,
+		WeightedValue: a.Probability*b.WeightedValue + b.Probability*a.WeightedValue,
 	}
 }
 
 // Zero returns the additive identity (0.0, 0.0), representing an absent edge.
 func (Expectation) Zero() ExpectationValue {
-	return ExpectationValue{P: 0.0, V: 0.0}
+	return ExpectationValue{Probability: 0.0, WeightedValue: 0.0}
 }
 
 // One returns the multiplicative identity (1.0, 0.0), representing a zero-cost
 // unit-probability passthrough.
 func (Expectation) One() ExpectationValue {
-	return ExpectationValue{P: 1.0, V: 0.0}
+	return ExpectationValue{Probability: 1.0, WeightedValue: 0.0}
 }
 
 // Star computes the exact Kleene-star closure (p, v)* = (1/(1-p), v/(1-p)^2)
-// for 0 <= p < 1. Returns (+Inf, +Inf) when p >= 1.0 (guarded by reducer.ExpectationGuard).
+// for 0 <= p < 1. Returns (+Inf, +Inf) when Probability >= 1.0 (guarded by reducer.ExpectationGuard).
 func (Expectation) Star(a ExpectationValue) ExpectationValue {
-	if a.P >= 1.0 {
-		return ExpectationValue{P: math.Inf(1), V: math.Inf(1)}
+	if a.Probability >= 1.0 {
+		return ExpectationValue{Probability: math.Inf(1), WeightedValue: math.Inf(1)}
 	}
-	inv := 1.0 / (1.0 - a.P)
+	inv := 1.0 / (1.0 - a.Probability)
 	return ExpectationValue{
-		P: inv,
-		V: a.V * inv * inv,
+		Probability:   inv,
+		WeightedValue: a.WeightedValue * inv * inv,
 	}
 }

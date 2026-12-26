@@ -10,16 +10,16 @@ import (
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
 )
 
-func drawExpectationValue(rt *rapid.T, label string, maxP float64) semiring.ExpectationValue {
-	p := rapid.Float64Range(0.0, maxP).Draw(rt, label+"_p")
-	v := rapid.Float64Range(-10.0, 10.0).Draw(rt, label+"_v")
-	return semiring.ExpectationValue{P: p, V: v}
+func drawExpectationValue(rt *rapid.T, label string, maxProb float64) semiring.ExpectationValue {
+	prob := rapid.Float64Range(0.0, maxProb).Draw(rt, label+"_probability")
+	weightedVal := rapid.Float64Range(-10.0, 10.0).Draw(rt, label+"_weighted_value")
+	return semiring.ExpectationValue{Probability: prob, WeightedValue: weightedVal}
 }
 
 func requireExpectationClose(t testing.TB, want, got semiring.ExpectationValue, tol float64) {
 	t.Helper()
-	require.InDelta(t, want.P, got.P, tol, "P mismatch: want=%+v got=%+v", want, got)
-	require.InDelta(t, want.V, got.V, tol, "V mismatch: want=%+v got=%+v", want, got)
+	require.InDelta(t, want.Probability, got.Probability, tol, "Probability mismatch: want=%+v got=%+v", want, got)
+	require.InDelta(t, want.WeightedValue, got.WeightedValue, tol, "WeightedValue mismatch: want=%+v got=%+v", want, got)
 }
 
 func TestExpectation_MUST_satisfy_semiring_laws(t *testing.T) {
@@ -87,14 +87,14 @@ func TestExpectation_Star2x2_MUST_satisfy_left_and_right_fixed_points(t *testing
 
 func TestExpectation_HelpersAndDivergenceSentinel(t *testing.T) {
 	e := semiring.NewExpectationEdge(0.25, 12.0)
-	require.InDelta(t, 0.25, e.P, 1e-12)
-	require.InDelta(t, 3.0, e.V, 1e-12)
+	require.InDelta(t, 0.25, e.Probability, 1e-12)
+	require.InDelta(t, 3.0, e.WeightedValue, 1e-12)
 	require.InDelta(t, 12.0, e.ConditionalMean(), 1e-12)
 
 	zero := semiring.Expectation{}.Zero()
 	require.Equal(t, 0.0, zero.ConditionalMean())
 
-	div := semiring.Expectation{}.Star(semiring.ExpectationValue{P: 1.0, V: 2.0})
-	require.True(t, math.IsInf(div.P, 1))
-	require.True(t, math.IsInf(div.V, 1))
+	div := semiring.Expectation{}.Star(semiring.ExpectationValue{Probability: 1.0, WeightedValue: 2.0})
+	require.True(t, math.IsInf(div.Probability, 1))
+	require.True(t, math.IsInf(div.WeightedValue, 1))
 }

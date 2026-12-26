@@ -207,28 +207,28 @@ func checkExpectationPivotPair(
 	p00, p01, p10, p11 semiring.ExpectationValue,
 ) error {
 	// IEEE-754: x - x == 0.0 is true iff x is finite (rejects NaN and ±Inf).
-	if !(0.0 <= p00.P && p00.P < 1.0 && p00.V-p00.V == 0.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.P}
+	if !(0.0 <= p00.Probability && p00.Probability < 1.0 && p00.WeightedValue-p00.WeightedValue == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.Probability}
 	}
-	if !(0.0 <= p11.P && p11.P < 1.0 && p11.V-p11.V == 0.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11.P}
+	if !(0.0 <= p11.Probability && p11.Probability < 1.0 && p11.WeightedValue-p11.WeightedValue == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11.Probability}
 	}
-	if !(0.0 <= p01.P && p01.V-p01.V == 0.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01.P}
+	if !(0.0 <= p01.Probability && p01.WeightedValue-p01.WeightedValue == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01.Probability}
 	}
-	if !(0.0 <= p10.P && p10.V-p10.V == 0.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10.P}
+	if !(0.0 <= p10.Probability && p10.WeightedValue-p10.WeightedValue == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10.Probability}
 	}
-	loop00P := p00.P + p01.P*(1.0/(1.0-p11.P))*p10.P
-	if !(loop00P < 1.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: loop00P}
+	loop00Prob := p00.Probability + p01.Probability*(1.0/(1.0-p11.Probability))*p10.Probability
+	if !(loop00Prob < 1.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: loop00Prob}
 	}
 	return nil
 }
 
 func checkExpectationScalarPivot(p0ID graph.NodeID, p00 semiring.ExpectationValue) error {
-	if !(0.0 <= p00.P && p00.P < 1.0 && p00.V-p00.V == 0.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.P}
+	if !(0.0 <= p00.Probability && p00.Probability < 1.0 && p00.WeightedValue-p00.WeightedValue == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.Probability}
 	}
 	return nil
 }
