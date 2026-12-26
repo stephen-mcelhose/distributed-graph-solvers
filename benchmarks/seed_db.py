@@ -60,6 +60,8 @@ def seed_benchmark_database(db_path: Path, seed: int = 42) -> list[str]:
             repo.save_dataset(markov_spec)
             seeded_ids.append(markov_spec.dataset_id)
 
+        conn.execute("ANALYZE;")
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
         return seeded_ids
     finally:
         conn.close()

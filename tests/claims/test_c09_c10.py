@@ -44,7 +44,7 @@ def test_c09_v5_microbatch_sweep_is_synthetic_formula() -> None:
 def test_c09_sqlite_lags_lapack_at_n60_and_dgs_leaks_zero_tables(
     migrated_db: sqlite3.Connection,
 ) -> None:
-    """C-09b: Even clean-room SQLite lags LAPACK by >10x at N=60, while leaking 0 tables."""
+    """C-09b: Even clean-room SQLite lags DB-read+LAPACK by >5x at N=60, while leaking 0 tables."""
     repo = SqliteMatrixRepository(migrated_db)
     reducer = SqliteSchurReducer(migrated_db)
     cap = tuple(range(1, 13))  # Appendix A: M = 12 Capturing States
