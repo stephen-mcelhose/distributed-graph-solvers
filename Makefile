@@ -6,7 +6,7 @@ DB_PATH ?= data/dgs.db
 SPEC_DIR ?= docs/specs
 BLAS_ENV := OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 
-.PHONY: help sync test test-unit test-claims lint fmt fmt-check prose-check integration-check check \
+.PHONY: help sync test test-unit test-claims lint fmt fmt-check prose-check formal-sync integration-check check \
 	specs specs-graph specs-semiring specs-reducer specs-measurement sql-doc py-doc \
 	lean-install verify-formal \
 	go-fmt go-fmt-check go-fix go-vet go-lint go-test go-doc go-check go-bench go-bench-reducer \
@@ -38,6 +38,13 @@ fmt-check: ## Check Python formatting without modifying files
 
 prose-check: ## Verify clickable Domain Prose Read-Aloud file#L<line> anchors
 	$(UV) run python scripts/check_read_alouds.py
+
+formal-sync: ## Verify Lean 4 soundness escapes, DGS.lean imports, and math-toolbox coverage
+	@if command -v $(UV) >/dev/null 2>&1; then \
+	  $(UV) run python scripts/check_formal_sync.py; \
+	else \
+	  python3 scripts/check_formal_sync.py; \
+	fi
 
 specs: ## Generate all RFC 2119 runnable specs into SPEC_DIR (default: docs/specs)
 	$(UV) run python scripts/generate_specs.py --all --out-dir $(SPEC_DIR)
@@ -90,7 +97,7 @@ integration-check: ## Run Python -> SQLite -> Go cross-language parity test acro
 	cd go && DGS_PARITY_DB="$$tmpdir/parity.db" DGS_PARITY_REF="$$tmpdir/parity.ref.json" \
 		go test -v -race -run TestCrossLanguageParity_PythonSeededSQLiteMatchesGoReducer ./internal/sqliteadapter
 
-check: lint fmt-check prose-check test go-check integration-check ## Run Python + prose + Go + cross-language parity checks
+check: lint fmt-check prose-check formal-sync test go-check integration-check ## Run Python + prose + formal-sync + Go + cross-language parity checks
 
 go-fmt: ## Format Go files with gofmt -s
 	cd go && gofmt -w -s .
