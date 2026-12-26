@@ -49,6 +49,7 @@ def reduceAcrossTwoSubdomains
   A + B1 * D1Star * C1 + B2 * D2Star * C2
 
 /--
+Classical math: **Block-Diagonal Closure Separability** (`diag(D₁, D₂)* = diag(D₁*, D₂*)`).
 Derives the block-diagonal closure from zero backdoor edges (`D = fromBlocks D1 0 0 D2`):
 If `D1Star` and `D2Star` satisfy left and right matrix Kleene-star unfolding for `D1` and `D2`,
 then `fromBlocks D1Star 0 0 D2Star` satisfies left and right unfolding for `D`.
@@ -69,6 +70,7 @@ theorem block_diagonal_star_unfolds
     simp only [Matrix.mul_zero, Matrix.zero_mul, add_zero, zero_add, ← hR1, ← hR2]
 
 /--
+Classical math: **Block-Diagonal Inverse Separability** (`diag(D₁, D₂)⁻¹ = diag(D₁⁻¹, D₂⁻¹)`).
 Derives the block-diagonal inverse for linear/field reductions (`StateReducer`):
 When `D = fromBlocks D1 0 0 D2` has zero backdoor edges and `D1Inv * D1 = 1`, `D2Inv * D2 = 1`,
 `fromBlocks D1Inv 0 0 D2Inv` is the exact left inverse of `D`.
@@ -83,6 +85,8 @@ theorem block_diagonal_inv
              h1, h2, Matrix.fromBlocks_one]
 
 /--
+Classical math: **Block-Diagonal Schur Additivity / Vertex-Cut Separability**
+(`S = A ⊕ ⨁_k B_k D_k* C_k` when `D` is block-diagonal).
 Crown-Jewel Scatter-Gather Equivalence Theorem (`C-08`):
 When `AuditSubdomainBoundaries` finds zero backdoor edges between subdomains `Y1` and `Y2`
 (so the internal closure `D*` is block-diagonal `fromBlocks D1Star 0 0 D2Star`, certified by

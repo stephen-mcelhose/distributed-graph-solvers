@@ -59,6 +59,8 @@ def liftRegionalBorderToLevel2 {α : Type u} {ι : Type v} [DecidableEq ι]
     else M a b
 
 /--
+Classical math: **Separator-Aware Crabtree–Haynsworth Quotient Property**
+(Multi-Level Nested Dissection / Hierarchical Schur Reduction: `M / (D₁ ∪ D₂) = (M / D₁) / D₂'`).
 Certifies true separator-aware 2-level hierarchical elimination (`go/reducer/compose.go`, Issue #31):
 When regional border node `x_border` separates internal node `y_internal` from global bus nodes
 `i` and `j` (`M i y_internal = s.zero` and `M y_internal j = s.zero`, with `i ≠ x_border` and

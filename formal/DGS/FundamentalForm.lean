@@ -73,6 +73,7 @@ def frobeniusConditionSq {k : Type*} [Fintype k] (D DInv : Matrix k k ℚ) : ℚ
 Certifies `T-01` (algebraic scale-invariance of Frobenius conditioning in `go/reducer/`):
 Scaling a pivot block `D` by any non-zero factor `α ≠ 0` (and its inverse by `α⁻¹`) leaves
 the squared Frobenius condition number `κ_F(α·D)² = κ_F(D)²` completely unchanged.
+Classical math: **Scale Invariance of the Frobenius Condition Number (`κ_F`)**.
 -/
 theorem frobenius_condition_number_is_scale_invariant
     {k : Type*} [Fintype k] (D DInv : Matrix k k ℚ) {α : ℚ} (hα : α ≠ 0) :
@@ -88,6 +89,7 @@ theorem frobenius_condition_number_is_scale_invariant
 Certifies `T-02` (`go/reducer/leaves.go:138, 150`):
 Running linear Schur complement on the Fundamental-Form blocks `(I - A, -B, -C, (I - D)⁻¹)`
 and recovering `I - S` yields the exact stochastic complement `A + B * (I - D)⁻¹ * C`.
+Classical math: **Meyer's Stochastic Complementation via Fundamental Form (`I - M`)** (Meyer 1989).
 -/
 theorem fundamental_shift_recovers_stochastic_complement
     {m k : Type*} [Fintype m] [Fintype k] [DecidableEq m] {K : Type*} [Ring K]
@@ -103,6 +105,7 @@ theorem fundamental_shift_recovers_stochastic_complement
 Certifies `T-02` (DAG nilpotent closure):
 For any acyclic internal block `D` with `D ^ d = 0`, the finite Neumann series
 `∑ j ∈ range d, D^j` is the exact two-sided inverse of `shiftToFundamentalForm D = I - D`.
+Classical math: **Finite Neumann Series for Nilpotent Operators**.
 -/
 theorem dag_nilpotent_fundamental_inverse
     {k : Type*} [Fintype k] [DecidableEq k] {K : Type*} [Ring K]
@@ -130,6 +133,7 @@ Certifies `go/domain/kron` and `go/graph/laplacian.go`:
 If a block Laplacian `[[A, B], [C, D]]` has zero row sums (`A *ᵥ 1 + B *ᵥ 1 = 0` and
 `C *ᵥ 1 + D *ᵥ 1 = 0`) and `DInv * D = 1`, then the Kron-reduced boundary Laplacian
 `A - B * DInv * C` also has zero row sums (`(A - B * DInv * C) *ᵥ 1 = 0`).
+Classical math: **Kron Reduction / Graph Laplacian Zero-Row-Sum Conservation** (Kron 1939; Dörfler & Bullo 2013).
 -/
 theorem kron_reduction_preserves_zero_row_sums
     {m k : Type*} [Fintype m] [Fintype k] [DecidableEq k] {K : Type*} [Ring K]
@@ -159,6 +163,7 @@ If a block Markov transition matrix `[[A, B], [C, D]]` is row-stochastic and ent
 non-negative, and `fundInv` is a non-negative left inverse of `shiftToFundamentalForm D = I - D`,
 then `stochasticComplement A B C fundInv` is both row-stochastic (`P_X *ᵥ 1 = 1`) and
 entrywise non-negative (`∀ i j, 0 ≤ P_X i j`).
+Classical math: **Meyer's Stochastic Complement Theorem** (Meyer 1989).
 -/
 theorem stochastic_complement_is_stochastic
     {m k : Type*} [Fintype m] [Fintype k] [DecidableEq k]
@@ -201,6 +206,7 @@ theorem stochastic_complement_is_stochastic
 Certifies `T-03` (`go/reducer/reducer.go:ConditionOnBoundarySurvival`):
 Normalizing any non-negative row vector `r` with strictly positive sum `0 < ∑ j, r j`
 produces a valid probability distribution: entries lie in `[0, 1]` and sum to `1`.
+Classical math: **Conditional Transition Normalization (Bayes / Survival Conditioning)**.
 -/
 theorem survival_conditioning_is_stochastic
     {m : Type*} [Fintype m] (r : m → ℚ)
@@ -224,6 +230,7 @@ matrix `Cov = [[Cov11, Cov12], [Cov21, Cov22]]` satisfy `Prec * Cov = I`, and
 `Prec22Inv * Prec22 = I`, then the Schur complement `Prec11 - Prec12 Prec22⁻¹ Prec21` is the
 exact left inverse of the marginal covariance block `Cov11`:
   `(Prec11 - Prec12 Prec22⁻¹ Prec21) * Cov11 = I`.
+Classical math: **Banachiewicz–Schur Block Matrix Inversion Formula / Gaussian Marginal Precision**.
 -/
 theorem gaussian_block_inverse_matches_schur_complement
     {m k : Type*} [Fintype m] [Fintype k] [DecidableEq m] [DecidableEq k] {K : Type*} [Ring K]
@@ -266,6 +273,7 @@ exact non-negative fundamental matrix (`(I - P_YY) * N = I` and `N * (I - P_YY) 
 For any non-negative per-node dwell-time vector `s ≥ 0`:
   1. The sojourn balance equation `(I - P_YY) *ᵥ t = s` has the unique solution `t = N *ᵥ s`.
   2. Every component of the expected interior sojourn vector `N *ᵥ s` is non-negative.
+Classical math: **Kemeny–Snell Absorbing Markov Fundamental Matrix (`N = (I - P_YY)⁻¹`) Expected Absorption / Sojourn Time**.
 -/
 theorem expected_sojourn_is_unique_and_nonnegative
     {k : Type*} [Fintype k] [DecidableEq k]
