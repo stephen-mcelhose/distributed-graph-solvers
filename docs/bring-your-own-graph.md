@@ -55,11 +55,12 @@ or package + `example_test.go`) plus a small `rapid` law test that:
    If a rule breaks associativity, distributivity, or loop convergence, flag it
    in plain English up front and suggest the closest valid alternative (such as
    `Expectation` for probability-weighted mean latency, or `TropicalMinPlus` for
-   fastest path). Then check `go/semiring/README.md` (15 built-in rigs,
+   fastest path). Then check `go/semiring/README.md` (18 built-in rigs,
    including `TropicalMinPlus`, `TropicalMaxPlus`, `Bottleneck`, `LinearField`,
    `MaxProduct`, `SumProduct`, `Expectation`, `Log`, `Boolean`, `Regexp`,
-   `Provenance`, `Divisibility`, `DualDivisibility`, `Product`, and
-   `Lexicographic`) and their matching `reducer.*Guard()` helpers before writing
+   `Provenance`, `Divisibility`, `DualDivisibility`, `Product`,
+   `Lexicographic`, `Dual`, `VectorDual4`, and `SecondOrderExpectation`) and
+   their matching `reducer.*Guard()` helpers before writing
    a custom `Semiring[T]`. Only define a custom rig if none fit.
 2. **Defines idiomatic Go domain types:** Meaningful type aliases/structs for my
    domain (e.g., `ServiceID`, `RouteTable`, `PipelineDAG`, `AgentTrace`) — keep

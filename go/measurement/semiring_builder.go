@@ -16,6 +16,7 @@ import (
 // (SourceNode, TargetNode) pair are collapsed into a single semiring edge weight.
 type EdgeAggregation string
 
+// Supported EdgeAggregation modes for collapsing repeated directed transitions.
 const (
 	AggregateSum  EdgeAggregation = "sum"
 	AggregateMean EdgeAggregation = "mean"
@@ -43,7 +44,7 @@ type edgeStats struct {
 // BuildSemiringTransitionGraph aggregates directed TransitionEvents into a
 // sparse [reducer.SemiringGraph] pinned to window.CapturingStates.
 //
-// Absent (u, v) pairs are omitted so downstream reducers treat them as s.Zero()
+// Absent (u, v) pairs are omitted so downstream reducers treat them as rig.Zero()
 // (e.g., +Inf for TropicalMinPlus and 0.0 for SumProduct) rather than 0.0.
 func BuildSemiringTransitionGraph(
 	window WindowSpec,

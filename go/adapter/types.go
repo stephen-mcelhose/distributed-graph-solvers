@@ -52,7 +52,9 @@ type NormalizedBatch struct {
 // TelemetryAdapter normalizes a raw telemetry payload into a strongly typed
 // NormalizedBatch for a given WindowSpec.
 type TelemetryAdapter interface {
+	// Name returns the stable identifier for this adapter implementation.
 	Name() string
+	// Normalize parses raw telemetry bytes and maps them into canonical events pinned to window.
 	Normalize(raw []byte, window measurement.WindowSpec) (NormalizedBatch, error)
 }
 

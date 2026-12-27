@@ -51,6 +51,7 @@ type BackdoorEdgesError struct {
 	Edges []graph.BackdoorEdge
 }
 
+// Error implements the error interface.
 func (e *BackdoorEdgesError) Error() string {
 	return fmt.Sprintf(
 		"subdomain boundary audit failed: found %d backdoor edges bypassing capturing states",

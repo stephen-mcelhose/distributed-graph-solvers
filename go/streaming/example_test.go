@@ -32,9 +32,18 @@ func Example_concurrentDriver() {
 	shortestPath := semiring.TropicalMinPlus{}
 	guard := reducer.TropicalMinPlusGuard()
 
-	usWorker, _ := streaming.NewSubdomainWorker("us-east", shortestPath, guard, caps)
-	euWorker, _ := streaming.NewSubdomainWorker("eu-west", shortestPath, guard, caps)
-	coord, _ := streaming.NewBoundaryCoordinator(shortestPath, caps)
+	usWorker, err := streaming.NewSubdomainWorker("us-east", shortestPath, guard, caps)
+	if err != nil {
+		panic(err)
+	}
+	euWorker, err := streaming.NewSubdomainWorker("eu-west", shortestPath, guard, caps)
+	if err != nil {
+		panic(err)
+	}
+	coord, err := streaming.NewBoundaryCoordinator(shortestPath, caps)
+	if err != nil {
+		panic(err)
+	}
 
 	// Thin concurrent driver: workers push compact deltas onto a plain Go channel.
 	deltas := make(chan streaming.SubdomainDelta[float64], 8)
@@ -44,25 +53,34 @@ func Example_concurrentDriver() {
 	go func() {
 		defer wg.Done()
 		// Initial us-east route: Ingress --(12ms)--> usMid --(8ms)--> Egress = 20ms.
-		d1, _ := usWorker.Ingest(ctx,
+		d1, err := usWorker.Ingest(ctx,
 			streaming.EdgeUpdate[float64]{SourceNode: ingress, TargetNode: usMid, Weight: 12},
 			streaming.EdgeUpdate[float64]{SourceNode: usMid, TargetNode: egress, Weight: 8},
 		)
+		if err != nil {
+			panic(err)
+		}
 		deltas <- d1
 		// Live latency spike in us-east: 12ms -> 30ms (route becomes 38ms).
-		d2, _ := usWorker.Ingest(ctx,
+		d2, err := usWorker.Ingest(ctx,
 			streaming.EdgeUpdate[float64]{SourceNode: ingress, TargetNode: usMid, Weight: 30},
 		)
+		if err != nil {
+			panic(err)
+		}
 		deltas <- d2
 	}()
 
 	go func() {
 		defer wg.Done()
 		// eu-west route: Ingress --(15ms)--> euMid --(10ms)--> Egress = 25ms.
-		d, _ := euWorker.Ingest(ctx,
+		d, err := euWorker.Ingest(ctx,
 			streaming.EdgeUpdate[float64]{SourceNode: ingress, TargetNode: euMid, Weight: 15},
 			streaming.EdgeUpdate[float64]{SourceNode: euMid, TargetNode: egress, Weight: 10},
 		)
+		if err != nil {
+			panic(err)
+		}
 		deltas <- d
 	}()
 
@@ -72,7 +90,9 @@ func Example_concurrentDriver() {
 	}()
 
 	for delta := range deltas {
-		_, _ = coord.ApplyDelta(delta)
+		if _, err := coord.ApplyDelta(delta); err != nil {
+			panic(err)
+		}
 	}
 
 	// Final shortest path Ingress -> Egress is min(us-east=38ms, eu-west=25ms) = 25ms.

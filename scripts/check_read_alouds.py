@@ -6,9 +6,10 @@ import re
 import sys
 from pathlib import Path
 
-_LINK_RE = re.compile(r"\[`([^`]+)`\]\(([^)#]+)#L(\d+)\)")
+_LINK_RE = re.compile(r"\[`([^`]+)`\]\(([^)#]+)#L(\d+)(?:-L\d+)?\)")
 _README_FILES = (
     Path("README.md"),
+    Path("formal/README.md"),
     Path("go/adapter/README.md"),
     Path("go/detector/README.md"),
     Path("go/internal/sqliteadapter/README.md"),
@@ -48,6 +49,8 @@ def check_read_aloud_links(repo_root: Path) -> list[str]:
                 errors.append(
                     f"{rel_readme}: {rel_target}#L{line_num} out of range (1..{len(lines)}) for `{symbol}`"
                 )
+                continue
+            if symbol.endswith((".go", ".py", ".lean")):
                 continue
             token = _expected_token(symbol)
             target_line = lines[line_num - 1]

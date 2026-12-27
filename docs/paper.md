@@ -33,7 +33,7 @@ Applies to Gaussian graphical model precision matrices ($\Theta = \Sigma^{-1}$),
 $$\mathbf{S} = \mathbf{A} - \mathbf{B} \mathbf{D}^{-1} \mathbf{C}$$
 
 * **Gaussian marginalization identity:** When $\Theta = \Sigma^{-1}$, eliminating $Y$ via $\Theta_{XX} - \Theta_{XY}\Theta_{YY}^{-1}\Theta_{YX}$ yields the exact marginal precision $(\Sigma_{XX})^{-1}$ over Capturing States $X$ ([Wikipedia: Schur complement](https://en.wikipedia.org/wiki/Schur_complement)).
-* **Structural preconditions:** Unpivoted sequential $2 \times 2$ / $1 \times 1$ elimination requires every Schur-updated pivot block along the elimination order to remain nonsingular—guaranteed without pivoting for symmetric positive definite (SPD) and strictly diagonally dominant matrices, **not** for general indefinite invertible $\mathbf{D}$ (which requires Bunch–Kaufman pivot swapping). For ungrounded graph Laplacians ($\mathbf{L}\mathbf{1}=\mathbf{0}$), $\mathbf{L}_{YY}$ is invertible **iff** every connected component contains at least one Capturing State in $X$.
+* **Structural preconditions:** Unpivoted sequential $2 \times 2$ / $1 \times 1$ elimination requires every Schur-updated pivot block along the elimination order to remain nonsingular—guaranteed without pivoting for symmetric positive definite (SPD) and strictly diagonally dominant matrices, **not** for general indefinite invertible $\mathbf{D}$ (which requires [Bunch–Kaufman 1977](https://doi.org/10.1090/S0025-5718-1977-0428694-0) pivot swapping). For ungrounded graph Laplacians ($\mathbf{L}\mathbf{1}=\mathbf{0}$), $\mathbf{L}_{YY}$ is invertible **iff** every connected component contains at least one Capturing State in $X$.
 
 #### Family B — Transition and Path Models (`MARKOV_ABSORBING`, `DAG_PATH`)
 Applies to directed row-stochastic Markov transition matrices $\mathbf{P}$ and acyclic directed graphs (DAGs) with path weights $\mathbf{W}$. Applying $\mathbf{D}^{-1}$ directly fails on DAGs ($\det(\mathbf{D}) = 0$) and destroys Markov row sums. Instead, state reduction eliminates $(\mathbf{I} - \mathbf{D})$ ([Meyer 1989](https://doi.org/10.1137/1031050)):
@@ -86,7 +86,7 @@ WHERE e.dataset_id = :dataset_id
 ```
 
 ### Hierarchical Tree Reduction (Nested Dissection)
-For balanced-separator hierarchies (bounded treewidth), organizing elimination as a binary tree reduces parallel depth to $O(\log N)$ tree tiers, while each tier's root work scales as $O(M^3)$ in its boundary separator size $M$.
+For balanced-separator hierarchies (bounded treewidth), organizing elimination as a binary tree ([George 1973](https://doi.org/10.1137/0710032)) reduces parallel depth to $O(\log N)$ tree tiers, while each tier's root work scales as $O(M^3)$ in its boundary separator size $M$.
 
 ---
 
@@ -283,7 +283,7 @@ Buffer high-frequency telemetry into discrete windows $T_{\text{window}}$. Use p
 * **Floating-Point Precision (`float32` Risk):** Executing $2 \times 2$ Schur elimination in 32-bit `float32` (PostgreSQL `REAL`) degrades $N = 15$ accuracy from $\sim 10^{-15}$ to $> 10^{-6}$. `DOUBLE PRECISION` (`float64`) is mandatory.
 * **Subtractive Cancellation vs. Underflow:** `log-sum-exp` / `slogdet` protect downstream HMM/Viterbi Detectors against exponent underflow, **not** against subtractive cancellation in $ad - bc$. Pivot conditioning ($\kappa_F$) or subtraction-free GTH elimination is required for elimination stability.
 * **Boundary Drift:** Topology changes in live microservice meshes can introduce backdoor edges silently violating block-diagonal decoupling; automate the Boundary Drift Audit in CI/CD or pre-solve hooks.
-* **Closed-Loop Control Stability:** Applying `suggested_optimizations` back to the live system introduces feedback delays (especially with human-in-the-loop `PENDING_APPROVAL` queues). Closed-loop stability analysis ([Ariyur & Krstic 2003](https://flyingv.ucsd.edu/krstic/talks/Krstic-Vancouver.pdf)) is outside the scope of algebraic state reduction and must be validated separately per controller.
+* **Closed-Loop Control Stability:** Applying `suggested_optimizations` back to the live system introduces feedback delays (especially with human-in-the-loop `PENDING_APPROVAL` queues). Closed-loop stability analysis ([Ariyur & Krstic 2003](https://doi.org/10.1002/0471669784)) is outside the scope of algebraic state reduction and must be validated separately per controller.
 
 ---
 
@@ -352,17 +352,20 @@ Subsequent ground-up implementation across Go (`go/`), relational SQLite (`migra
 ## References
 
 1. **Abo Khamis, M., Ngo, H. Q., & Rudra, A.** (2016). *FAQ: Questions Asked Frequently*. ACM PODS / arXiv. [https://arxiv.org/abs/1504.04044](https://arxiv.org/abs/1504.04044)
-2. **Ariyur, K. B., & Krstic, M.** (2003). *Real-Time Optimization by Extremum-Seeking Control*. Wiley-Interscience / UC San Diego. [https://flyingv.ucsd.edu/krstic/talks/Krstic-Vancouver.pdf](https://flyingv.ucsd.edu/krstic/talks/Krstic-Vancouver.pdf)
-3. **Dörfler, F., & Bullo, F.** (2013). *Kron Reduction of Graphs with Applications to Electrical Networks*. IEEE Trans. Circuits and Systems I / arXiv. [https://arxiv.org/abs/1102.2950](https://arxiv.org/abs/1102.2950)
-4. **Goodman, J.** (1999). *Semiring Parsing*. Computational Linguistics, ACL Anthology. [https://aclanthology.org/J99-4004/](https://aclanthology.org/J99-4004/)
-5. **Grassmann, W. K., Taksar, M. I., & Heyman, D. P.** (1985). *Regenerative Analysis and Steady State Distributions for Markov Chains*. Operations Research, 33(5), 1107–1116. [https://doi.org/10.1287/opre.33.5.1107](https://doi.org/10.1287/opre.33.5.1107)
-6. **Green, T. J., Karvounarakis, G., & Tannen, V.** (2007). *Provenance Semirings*. ACM PODS. [https://web.cs.ucdavis.edu/~green/papers/pods07.pdf](https://web.cs.ucdavis.edu/~green/papers/pods07.pdf)
-7. **Higham, N. J.** (2020). *What Is a Condition Number?* [https://nhigham.com/2020/03/19/what-is-a-condition-number/](https://nhigham.com/2020/03/19/what-is-a-condition-number/)
-8. **Higham, N. J.** (2021). *What Is the Determinant of a Matrix?* [https://nhigham.com/2021/06/22/what-is-the-determinant-of-a-matrix/](https://nhigham.com/2021/06/22/what-is-the-determinant-of-a-matrix/)
-9. **Ledoit, O., & Wolf, M.** (2004). *A well-conditioned estimator for large-dimensional covariance matrices*. Journal of Multivariate Analysis, 88(2), 365–411. [https://doi.org/10.1016/S0047-259X(03)00096-4](https://doi.org/10.1016/S0047-259X(03)00096-4)
-10. **Levitt, A.** (2021). *The Many Disguises of the Schur Complement*. Université Paris-Saclay. [https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf](https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf)
-11. **Meyer, C. D.** (1989). *Stochastic Complementation, Uncoupling Markov Chains, and the Theory of Nearly Reducible Systems*. SIAM Review, 31(2), 240–272. [https://doi.org/10.1137/1031050](https://doi.org/10.1137/1031050)
-12. **O'Cinneide, C. A.** (1993). *Entrywise perturbation theory and error analysis for Markov chains*. Numerische Mathematik, 65(1), 109–120. [https://doi.org/10.1007/BF01385743](https://doi.org/10.1007/BF01385743)
-13. **scikit-learn Documentation.** *Covariance estimation — Shrunk Covariance*. [https://scikit-learn.org/stable/modules/covariance.html#shrunk-covariance](https://scikit-learn.org/stable/modules/covariance.html#shrunk-covariance)
-14. **Tarjan, R. E.** (1981). *A Unified Approach to Path Problems*. Journal of the ACM. [https://collaborate.princeton.edu/en/publications/a-unified-approach-to-path-problems](https://collaborate.princeton.edu/en/publications/a-unified-approach-to-path-problems)
-15. **Wikipedia.** *Schur complement* (Gaussian marginalization identity). [https://en.wikipedia.org/wiki/Schur_complement](https://en.wikipedia.org/wiki/Schur_complement)
+2. **Ariyur, K. B., & Krstic, M.** (2003). *Real-Time Optimization by Extremum-Seeking Control*. Wiley-Interscience. [https://doi.org/10.1002/0471669784](https://doi.org/10.1002/0471669784)
+3. **Bunch, J. R., & Kaufman, L.** (1977). *Some stable methods for calculating inertia and solving symmetric linear systems*. Mathematics of Computation, 31(137), 163–179. [https://doi.org/10.1090/S0025-5718-1977-0428694-0](https://doi.org/10.1090/S0025-5718-1977-0428694-0)
+4. **Dörfler, F., & Bullo, F.** (2013). *Kron Reduction of Graphs with Applications to Electrical Networks*. IEEE Trans. Circuits and Systems I / arXiv. [https://arxiv.org/abs/1102.2950](https://arxiv.org/abs/1102.2950)
+5. **George, A.** (1973). *Nested Dissection of a Regular Finite Element Mesh*. SIAM Journal on Numerical Analysis, 10(2), 345–363. [https://doi.org/10.1137/0710032](https://doi.org/10.1137/0710032)
+6. **Goodman, J.** (1999). *Semiring Parsing*. Computational Linguistics, ACL Anthology. [https://aclanthology.org/J99-4004/](https://aclanthology.org/J99-4004/)
+7. **Grassmann, W. K., Taksar, M. I., & Heyman, D. P.** (1985). *Regenerative Analysis and Steady State Distributions for Markov Chains*. Operations Research, 33(5), 1107–1116. [https://doi.org/10.1287/opre.33.5.1107](https://doi.org/10.1287/opre.33.5.1107)
+8. **Green, T. J., Karvounarakis, G., & Tannen, V.** (2007). *Provenance Semirings*. ACM PODS. [https://doi.org/10.1145/1265530.1265535](https://doi.org/10.1145/1265530.1265535)
+9. **Higham, N. J.** (2020). *What Is a Condition Number?* [https://nhigham.com/2020/03/19/what-is-a-condition-number/](https://nhigham.com/2020/03/19/what-is-a-condition-number/)
+10. **Higham, N. J.** (2021). *What Is the Determinant of a Matrix?* [https://nhigham.com/2021/06/22/what-is-the-determinant-of-a-matrix/](https://nhigham.com/2021/06/22/what-is-the-determinant-of-a-matrix/)
+11. **Ledoit, O., & Wolf, M.** (2004). *A well-conditioned estimator for large-dimensional covariance matrices*. Journal of Multivariate Analysis, 88(2), 365–411. [https://doi.org/10.1016/S0047-259X(03)00096-4](https://doi.org/10.1016/S0047-259X(03)00096-4)
+12. **Lehmann, D. J.** (1977). *Algebraic structures for transitive closure*. Theoretical Computer Science, 4(1), 59–76. [https://doi.org/10.1016/0304-3975(77)90056-1](https://doi.org/10.1016/0304-3975(77)90056-1)
+13. **Levitt, A.** (2021). *The Many Disguises of the Schur Complement*. Université Paris-Saclay. [https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf](https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf)
+14. **Meyer, C. D.** (1989). *Stochastic Complementation, Uncoupling Markov Chains, and the Theory of Nearly Reducible Systems*. SIAM Review, 31(2), 240–272. [https://doi.org/10.1137/1031050](https://doi.org/10.1137/1031050)
+15. **O'Cinneide, C. A.** (1993). *Entrywise perturbation theory and error analysis for Markov chains*. Numerische Mathematik, 65(1), 109–120. [https://doi.org/10.1007/BF01385743](https://doi.org/10.1007/BF01385743)
+16. **scikit-learn Documentation.** *Covariance estimation — Shrunk Covariance*. [https://scikit-learn.org/stable/modules/covariance.html#shrunk-covariance](https://scikit-learn.org/stable/modules/covariance.html#shrunk-covariance)
+17. **Tarjan, R. E.** (1981). *A Unified Approach to Path Problems*. Journal of the ACM, 28(3), 577–593. [https://doi.org/10.1145/322261.322272](https://doi.org/10.1145/322261.322272)
+18. **Wikipedia.** *Schur complement* (Gaussian marginalization identity). [https://en.wikipedia.org/wiki/Schur_complement](https://en.wikipedia.org/wiki/Schur_complement)

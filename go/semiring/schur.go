@@ -18,16 +18,18 @@ package semiring
 // This formula requires no commutativity of ⊗ or idempotency of ⊕, so it is exact
 // for both idempotent (Tropical, Boolean, Bottleneck) and non-idempotent (LinearField,
 // SumProduct, Log) closed semirings.
-func Star2x2[T any](s Semiring[T], d00, d01, d10, d11 T) (s00, s01, s10, s11 T) {
-	star11 := s.Star(d11)
+//
+// rig must be non-nil; passing a nil Semiring panics.
+func Star2x2[T any](rig Semiring[T], d00, d01, d10, d11 T) (s00, s01, s10, s11 T) {
+	star11 := rig.Star(d11)
 
-	d01Star11 := s.Times(d01, star11)
-	loop00 := s.Plus(d00, s.Times(d01Star11, d10))
-	s00 = s.Star(loop00)
+	d01Star11 := rig.Times(d01, star11)
+	loop00 := rig.Plus(d00, rig.Times(d01Star11, d10))
+	s00 = rig.Star(loop00)
 
-	s01 = s.Times(s00, d01Star11)
-	s10 = s.Times(star11, s.Times(d10, s00))
-	s11 = s.Plus(star11, s.Times(s10, d01Star11))
+	s01 = rig.Times(s00, d01Star11)
+	s10 = rig.Times(star11, rig.Times(d10, s00))
+	s11 = rig.Plus(star11, rig.Times(s10, d01Star11))
 
 	return s00, s01, s10, s11
 }

@@ -15,6 +15,7 @@ import (
 // in migrations/0004_expand_semiring_operator_kinds.sql.
 type SemiringType string
 
+// Supported detector semiring_type identifiers matching migrations/0004.
 const (
 	SemiringEquilibriumLinearSchur SemiringType = "equilibrium_linear_schur"
 	SemiringMarkovAbsorbing        SemiringType = "markov_absorbing"
@@ -61,8 +62,11 @@ type CalibrationProposal struct {
 // Detector evaluates a NormalizedBatch telemetry window and emits zero or more
 // CalibrationProposals when a boundary regression or regime shift is detected.
 type Detector interface {
+	// ID returns the unique stable identifier for this detector instance.
 	ID() string
+	// Semiring returns the algebraic operator family this detector evaluates.
 	Semiring() SemiringType
+	// Evaluate inspects a normalized telemetry batch and returns any calibration proposals.
 	Evaluate(ctx context.Context, batch adapter.NormalizedBatch) ([]CalibrationProposal, error)
 }
 

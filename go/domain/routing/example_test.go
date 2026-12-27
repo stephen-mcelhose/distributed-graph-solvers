@@ -52,9 +52,18 @@ func Example_kuroseRossNetwork() {
 		Links:           links,
 	}
 
-	shortest, _ := routing.ReduceShortestPaths(context.Background(), topology)
-	widest, _ := routing.ReduceWidestPaths(context.Background(), topology)
-	costHop, _ := routing.ReduceLowestCostFewestHops(context.Background(), topology)
+	shortest, err := routing.ReduceShortestPaths(context.Background(), topology)
+	if err != nil {
+		panic(err)
+	}
+	widest, err := routing.ReduceWidestPaths(context.Background(), topology)
+	if err != nil {
+		panic(err)
+	}
+	costHop, err := routing.ReduceLowestCostFewestHops(context.Background(), topology)
+	if err != nil {
+		panic(err)
+	}
 
 	dUZ, _ := shortest.At(u, z)
 	capUZ, _ := widest.At(u, z)

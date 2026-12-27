@@ -17,6 +17,7 @@ type CycleHazardError struct {
 	CycleWeight float64
 }
 
+// Error implements the error interface.
 func (e *CycleHazardError) Error() string {
 	return fmt.Sprintf(
 		"%s divergence hazard detected on internal pivot %v: weight=%g",
@@ -270,6 +271,7 @@ type IntegerOverflowError struct {
 	Right      uint64
 }
 
+// Error implements the error interface.
 func (e *IntegerOverflowError) Error() string {
 	return fmt.Sprintf(
 		"%s uint64 lcm overflow detected on internal pivot %v: left=%d right=%d",

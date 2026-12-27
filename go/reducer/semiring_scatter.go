@@ -43,6 +43,7 @@ type SemiringBackdoorEdgesError[T comparable] struct {
 	Edges []SemiringBackdoorEdge[T]
 }
 
+// Error implements the error interface.
 func (e *SemiringBackdoorEdgesError[T]) Error() string {
 	return fmt.Sprintf(
 		"subdomain boundary audit failed: found %d backdoor edges bypassing capturing states",
@@ -83,10 +84,10 @@ type semiringSubdomainUpdate[T any] struct {
 //
 //	S = A ⊕ (B ⊗ D* ⊗ C)
 //
-// It fails fast if ctx is nil/canceled, s is nil, or CapturingStates is invalid.
+// It fails fast if ctx is nil/canceled, rig is nil, or CapturingStates is invalid.
 func ReduceSemiringToCapturingStates[T comparable](
 	ctx context.Context,
-	s semiring.Semiring[T],
+	rig semiring.Semiring[T],
 	g SemiringGraph[T],
 	guard SemiringGuard[T],
 ) (SemiringReductionResult[T], error) {
@@ -96,11 +97,11 @@ func ReduceSemiringToCapturingStates[T comparable](
 	if err := ctx.Err(); err != nil {
 		return SemiringReductionResult[T]{}, err
 	}
-	if s == nil {
+	if rig == nil {
 		return SemiringReductionResult[T]{}, errors.New("semiring cannot be nil")
 	}
 
-	zero := s.Zero()
+	zero := rig.Zero()
 	isZero := func(v T) bool { return v == zero }
 	guard = normalizeSemiringGuard(guard)
 
@@ -109,9 +110,9 @@ func ReduceSemiringToCapturingStates[T comparable](
 		return SemiringReductionResult[T]{}, err
 	}
 
-	mat := indexSemiringGraph(s, g, partition, zero)
+	mat := indexSemiringGraph(rig, g, partition, zero)
 	reduced, passes, err := eliminateSemiringInternalNodes(
-		ctx, mat, len(partition.internalNodes), s, isZero, guard,
+		ctx, mat, len(partition.internalNodes), rig, isZero, guard,
 	)
 	if err != nil {
 		return SemiringReductionResult[T]{}, err
@@ -156,12 +157,12 @@ func indexSemiringGraph[T comparable](
 //
 //	S = A ⊕ V_1 ⊕ ... ⊕ V_K
 //
-// It fails fast if ctx is canceled, s is nil, CapturingStates is invalid, any
+// It fails fast if ctx is canceled, rig is nil, CapturingStates is invalid, any
 // internal node lacks a subdomain assignment, or any non-zero edge crosses
 // distinct subdomains without passing through CapturingStates.
 func ReduceSemiringAcrossSubdomains[T comparable](
 	ctx context.Context,
-	s semiring.Semiring[T],
+	rig semiring.Semiring[T],
 	g SemiringGraph[T],
 	guard SemiringGuard[T],
 ) (SemiringReductionResult[T], error) {
@@ -171,11 +172,11 @@ func ReduceSemiringAcrossSubdomains[T comparable](
 	if err := ctx.Err(); err != nil {
 		return SemiringReductionResult[T]{}, err
 	}
-	if s == nil {
+	if rig == nil {
 		return SemiringReductionResult[T]{}, errors.New("semiring cannot be nil")
 	}
 
-	zero := s.Zero()
+	zero := rig.Zero()
 	isZero := func(v T) bool { return v == zero }
 	guard = normalizeSemiringGuard(guard)
 
@@ -189,13 +190,13 @@ func ReduceSemiringAcrossSubdomains[T comparable](
 		return SemiringReductionResult[T]{}, err
 	}
 
-	jobs := splitSemiringSubdomains(s, g, partition, capturingSet, zero)
-	updates, err := scatterSemiringEliminations(ctx, s, jobs, isZero, guard)
+	jobs := splitSemiringSubdomains(rig, g, partition, capturingSet, zero)
+	updates, err := scatterSemiringEliminations(ctx, rig, jobs, isZero, guard)
 	if err != nil {
 		return SemiringReductionResult[T]{}, err
 	}
 
-	return gatherSemiringUpdates(s, g, partition.capturingStates, updates, zero), nil
+	return gatherSemiringUpdates(rig, g, partition.capturingStates, updates, zero), nil
 }
 
 func normalizeSemiringGuard[T any](guard SemiringGuard[T]) SemiringGuard[T] {

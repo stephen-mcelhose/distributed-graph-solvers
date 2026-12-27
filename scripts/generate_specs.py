@@ -30,6 +30,7 @@ _DEFAULT_PACKAGES = (
     "./semiring",
     "./reducer",
     "./measurement",
+    "./streaming",
     "./adapter",
     "./adapter/otel",
     "./detector",
@@ -60,6 +61,10 @@ _NATURAL_ORDER: dict[str, list[str]] = {
         "PathShiftDetector",
         "RegimeShiftDetector",
         "SQLiteCalibrationStore",
+    ],
+    "./streaming": [
+        "SubdomainWorker",
+        "BoundaryCoordinator",
     ],
 }
 

@@ -11,16 +11,16 @@ import (
 )
 
 // SemiringReductionResultToEdges lifts a reduced M×M boundary operator into
-// sparse SemiringEdge[T] entries, skipping entries equal to s.Zero() and
+// sparse SemiringEdge[T] entries, skipping entries equal to rig.Zero() and
 // preserving non-zero diagonal self-loops (u, u).
 //
-// It returns an error if s is nil, res.CapturingStates contains duplicates, or
+// It returns an error if rig is nil, res.CapturingStates contains duplicates, or
 // res.Values dimensions do not match res.CapturingStates.
 func SemiringReductionResultToEdges[T comparable](
-	s semiring.Semiring[T],
+	rig semiring.Semiring[T],
 	res SemiringReductionResult[T],
 ) ([]SemiringEdge[T], error) {
-	if s == nil {
+	if rig == nil {
 		return nil, errors.New("semiring cannot be nil")
 	}
 	m := len(res.CapturingStates)
@@ -35,7 +35,7 @@ func SemiringReductionResultToEdges[T comparable](
 		seen[id] = struct{}{}
 	}
 
-	zero := s.Zero()
+	zero := rig.Zero()
 	edges := make([]SemiringEdge[T], 0, m*m)
 	for r := range m {
 		if len(res.Values[r]) != m {
@@ -62,11 +62,11 @@ func SemiringReductionResultToEdges[T comparable](
 // solver outputs into downstream reducers), defensively cloning CapturingStates
 // and subdomains.
 func SemiringReductionResultToSemiringGraph[T comparable](
-	s semiring.Semiring[T],
+	rig semiring.Semiring[T],
 	res SemiringReductionResult[T],
 	subdomains map[graph.NodeID]graph.SubdomainID,
 ) (SemiringGraph[T], error) {
-	edges, err := SemiringReductionResultToEdges(s, res)
+	edges, err := SemiringReductionResultToEdges(rig, res)
 	if err != nil {
 		return SemiringGraph[T]{}, err
 	}
@@ -86,13 +86,13 @@ func SemiringReductionResultToSemiringGraph[T comparable](
 // regionSubdomains[i] (failing fast if two subsystems assign conflicting
 // SubdomainIDs to the same non-top node).
 func MergeSemiringReductions[T comparable](
-	s semiring.Semiring[T],
+	rig semiring.Semiring[T],
 	topCapturingStates graph.CapturingStates,
 	subsystemResults []SemiringReductionResult[T],
 	directEdges []SemiringEdge[T],
 	regionSubdomains []graph.SubdomainID,
 ) (SemiringGraph[T], error) {
-	if s == nil {
+	if rig == nil {
 		return SemiringGraph[T]{}, errors.New("semiring cannot be nil")
 	}
 	if len(regionSubdomains) > 0 && len(regionSubdomains) != len(subsystemResults) {
@@ -112,7 +112,7 @@ func MergeSemiringReductions[T comparable](
 	mergedEdges = append(mergedEdges, directEdges...)
 
 	for i, res := range subsystemResults {
-		lifted, err := SemiringReductionResultToEdges(s, res)
+		lifted, err := SemiringReductionResultToEdges(rig, res)
 		if err != nil {
 			return SemiringGraph[T]{}, fmt.Errorf("subsystem %d: %w", i, err)
 		}
@@ -153,10 +153,10 @@ func tagSubsystemNodes(
 // panics if an error occurs. Intended for tests, benchmarks, and statically
 // verified solver chains.
 func MustSemiringReductionResultToEdges[T comparable](
-	s semiring.Semiring[T],
+	rig semiring.Semiring[T],
 	res SemiringReductionResult[T],
 ) []SemiringEdge[T] {
-	edges, err := SemiringReductionResultToEdges(s, res)
+	edges, err := SemiringReductionResultToEdges(rig, res)
 	if err != nil {
 		panic(err)
 	}
@@ -166,11 +166,11 @@ func MustSemiringReductionResultToEdges[T comparable](
 // MustSemiringReductionResultToSemiringGraph is like
 // SemiringReductionResultToSemiringGraph but panics if an error occurs.
 func MustSemiringReductionResultToSemiringGraph[T comparable](
-	s semiring.Semiring[T],
+	rig semiring.Semiring[T],
 	res SemiringReductionResult[T],
 	subdomains map[graph.NodeID]graph.SubdomainID,
 ) SemiringGraph[T] {
-	g, err := SemiringReductionResultToSemiringGraph(s, res, subdomains)
+	g, err := SemiringReductionResultToSemiringGraph(rig, res, subdomains)
 	if err != nil {
 		panic(err)
 	}
@@ -180,13 +180,13 @@ func MustSemiringReductionResultToSemiringGraph[T comparable](
 // MustMergeSemiringReductions is like MergeSemiringReductions but panics if an
 // error occurs.
 func MustMergeSemiringReductions[T comparable](
-	s semiring.Semiring[T],
+	rig semiring.Semiring[T],
 	topCapturingStates graph.CapturingStates,
 	subsystemResults []SemiringReductionResult[T],
 	directEdges []SemiringEdge[T],
 	regionSubdomains []graph.SubdomainID,
 ) SemiringGraph[T] {
-	g, err := MergeSemiringReductions(s, topCapturingStates, subsystemResults, directEdges, regionSubdomains)
+	g, err := MergeSemiringReductions(rig, topCapturingStates, subsystemResults, directEdges, regionSubdomains)
 	if err != nil {
 		panic(err)
 	}
