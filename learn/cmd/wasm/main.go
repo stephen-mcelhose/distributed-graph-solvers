@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"syscall/js"
@@ -663,6 +664,77 @@ func softwareAudit(_ js.Value, args []js.Value) any {
 	})
 }
 
+type goalRequest struct {
+	SelfGrade     float64 `json:"selfGrade"`
+	WithSelfGrade bool    `json:"withSelfGrade"`
+}
+
+type goalResponse struct {
+	OK             bool    `json:"ok"`
+	Error          string  `json:"error,omitempty"`
+	RewardHacking  bool    `json:"rewardHacking"`
+	BestGoalGain   float64 `json:"bestGoalGain"`
+	LatencyMS      float64 `json:"latencyMS"`
+	FastestLatency float64 `json:"fastestLatency"`
+}
+
+// goalPlanSteps is the research-agent plan shown in the Goal Fitness tab:
+// 1=Task, 2=Goal met, 3=Search, 4=Quick draft, 5=Thorough research, 6=Verify, 7=Cached answer.
+func goalPlanSteps(req goalRequest) []agent.PlanStep {
+	steps := []agent.PlanStep{
+		{From: 1, To: 3, GoalGain: 1, LatencyMS: 50},
+		{From: 3, To: 4, GoalGain: 3, LatencyMS: 100},
+		{From: 3, To: 5, GoalGain: 6, LatencyMS: 400},
+		{From: 3, To: 7, GoalGain: 6, LatencyMS: 150},
+		{From: 4, To: 6, GoalGain: 1, LatencyMS: 60},
+		{From: 5, To: 6, GoalGain: 1, LatencyMS: 60},
+		{From: 7, To: 6, GoalGain: 1, LatencyMS: 60},
+		{From: 6, To: 2, GoalGain: 2, LatencyMS: 20},
+	}
+	if req.WithSelfGrade {
+		steps = append(steps, agent.PlanStep{From: 4, To: 4, GoalGain: req.SelfGrade, LatencyMS: 10})
+	}
+	return steps
+}
+
+func goalFitness(_ js.Value, args []js.Value) any {
+	var req goalRequest
+	if len(args) < 1 || json.Unmarshal([]byte(args[0].String()), &req) != nil {
+		return marshalJSON(goalResponse{OK: false, Error: "invalid goal request"})
+	}
+	ctx := context.Background()
+	steps := goalPlanSteps(req)
+	res, err := agent.AnalyzeGoalFitness(ctx, agent.Plan{
+		BoundaryStates: graph.CapturingStates{1, 2},
+		Steps:          steps,
+	})
+	if err != nil {
+		var hazard *reducer.CycleHazardError
+		return marshalJSON(goalResponse{OK: false, Error: err.Error(), RewardHacking: errors.As(err, &hazard)})
+	}
+	fit, _ := res.At(1, 2)
+
+	// Contrast: the plain fastest route ignores goal quality entirely.
+	links := make([]routing.Link, len(steps))
+	for i, s := range steps {
+		links[i] = routing.Link{Source: s.From, Target: s.To, Weight: s.LatencyMS}
+	}
+	fastest, err := routing.ReduceShortestPaths(ctx, routing.Topology{
+		BoundaryRouters: graph.CapturingStates{1, 2},
+		Links:           links,
+	})
+	if err != nil {
+		return marshalJSON(goalResponse{OK: false, Error: err.Error()})
+	}
+	fastestMS, _ := fastest.At(1, 2)
+	return marshalJSON(goalResponse{
+		OK:             true,
+		BestGoalGain:   fit.BestGoalGain,
+		LatencyMS:      fit.LatencyMS,
+		FastestLatency: fastestMS,
+	})
+}
+
 func main() {
 	js.Global().Set("dgsFoldBox", js.FuncOf(traceFold))
 	js.Global().Set("dgsTraceFold", js.FuncOf(traceFold))
@@ -671,5 +743,6 @@ func main() {
 	js.Global().Set("dgsKronSensitivity", js.FuncOf(kronSensitivity))
 	js.Global().Set("dgsDevOpsAudit", js.FuncOf(devopsAudit))
 	js.Global().Set("dgsSoftwareAudit", js.FuncOf(softwareAudit))
+	js.Global().Set("dgsGoalFitness", js.FuncOf(goalFitness))
 	select {}
 }

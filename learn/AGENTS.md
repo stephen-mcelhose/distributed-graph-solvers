@@ -12,6 +12,9 @@
    - **Prefer audience over math pedantry when in conflict:** Never state anything mathematically false, but always phrase tooltips, labels, and breakdowns in plain operational language rather than formal notation (`sub-stochastic`, `Schur complement`, `E[K | Resolved]`, etc.). Keep formal math names strictly in the **Aha!** callout or parenthetical glossary links.
 4. **Real Engine Only:** Every reduction, step trace, guard error, and streaming update in the UI **MUST** be computed by the real Go library compiled to WebAssembly — never fake or re-implement solver math in JavaScript.
 
+## Source Links
+Every "View source" link in `web/index.html` MUST use the `@REPO@/` placeholder (resolved once by `REPO_BLOB` at the top of the script) and MUST point at a file that exists on `main`. Never hardcode a feature-branch URL.
+
 ## Mandatory Verification Gate (Definition of Done for Every `learn/` Change)
 Every feature or UI change in `learn/` **MUST** pass all three checks before committing:
 1. **Clean Idempotent Build:** Run `make -C learn build` twice in a row (verifies `dgs.wasm`, `wasm_exec.js`, and static assets build cleanly with no permission errors).
