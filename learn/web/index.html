@@ -257,6 +257,8 @@
   <nav class="tabs" role="tablist">
     <button class="active" data-tab="evolution">0.1–0.3 Step-by-Step Box Fold</button>
     <button data-tab="twobox">0.4 Two Boxes &amp; Backdoor Audit</button>
+    <button data-tab="devops">DevOps: Service Mesh &amp; Firewall</button>
+    <button data-tab="software">Software: SLA Dwell &amp; Lineage</button>
     <button data-tab="agent">Agentic Retry-Loop &amp; 4-Metric Probe</button>
     <button data-tab="kron">Power Grid Terminal Sensitivity</button>
   </nav>
@@ -346,6 +348,89 @@
       </div>
     </section>
 
+    <!-- TAB 5: DEVOPS SERVICE MESH & FIREWALL POLICY -->
+    <section id="view-devops" class="view">
+      <div class="card">
+        <h2>DevOps: Coupled Latency + Hops &amp; Firewall Path Audit</h2>
+        <p class="subtitle">
+          Draw a box around your <strong>Service Mesh</strong> (Ingress → Egress). When you want the <em>fastest route, breaking ties by fewest hops</em>, measuring latency and hops independently creates an impossible "Frankenstein" answer.
+        </p>
+        <svg id="devopsSvg" viewBox="0 0 620 265"></svg>
+        <div class="tip-hint">Hover any route or metric tile to inspect why independent channels disagree with a true tie-breaker.</div>
+        <div class="slider-row">
+          <label for="directLatSlider">Direct Ingress → Egress latency (ms) — slide past 15 ms to trigger the Frankenstein trap:</label>
+          <strong id="directLatVal">20 ms</strong>
+          <input id="directLatSlider" type="range" min="10" max="25" step="1" value="20" />
+        </div>
+        <div class="controls" style="margin-top:14px;margin-bottom:0;">
+          <button id="fwLeakBtn" class="danger" type="button">🔓 Expose Direct DMZ → DB Bypass Rule</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Service Mesh &amp; Firewall Edge Readings</h2>
+        <p class="subtitle">Computed live by <code>Product</code>, <code>Lexicographic</code>, <code>Boolean</code> &amp; <code>Regexp</code> in Go WASM.</p>
+        <div class="metric-grid">
+          <div id="tileDevProd" class="metric-tile">
+            <div class="k">Independent Channels (Product)</div>
+            <div id="devProdVal" class="v">—</div>
+          </div>
+          <div id="tileDevLex" class="metric-tile">
+            <div class="k">True Tie-Breaker (Lexicographic)</div>
+            <div id="devLexVal" class="v">—</div>
+          </div>
+        </div>
+        <div id="devMeshNote" class="breakdown"></div>
+        <div id="devFwBox" class="meter-box" style="margin-top:12px;">
+          <div style="font-size:0.8rem;color:var(--muted);">Firewall Policy Audit: Edge → DB</div>
+          <div style="margin-top:4px;font-size:0.86rem;">Reachable (<code>Boolean</code>): <strong id="devFwBool" style="color:var(--green);">—</strong></div>
+          <div style="margin-top:4px;font-size:0.86rem;">Allowed Path Pattern (<code>Regexp</code>): <code id="devFwPattern" style="color:var(--gold);">—</code></div>
+        </div>
+        <div class="aha">
+          <strong>Aha! Choose the Right Edge Meter:</strong> Use <code>Lexicographic[TropicalMinPlus, TropicalMinPlus]</code> whenever a tie-breaker must stay attached to the winning route (never <code>Product</code>). And when <code>Boolean</code> only says "DB is reachable," swapping the meter to <code>Regexp</code> exposes the exact hop sequence — catching a firewall bypass immediately.
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: TRADITIONAL SOFTWARE SLA DWELL & PROVENANCE -->
+    <section id="view-software" class="view">
+      <div class="card">
+        <h2>Software Systems: SLA Dwell Time &amp; Dependency Lineage</h2>
+        <p class="subtitle">
+          Draw a box around <strong>Auth → Cache → DB</strong> between <code>API</code> and <code>Response</code>. Clip two meters to the exact same box: <strong>expected SLA dwell time</strong> and <strong>which upstream services can touch a response</strong>.
+        </p>
+        <svg id="softwareSvg" viewBox="0 0 620 265"></svg>
+        <div class="tip-hint">Hover any service hop or tile to see its dwell-time contribution and dependency tag.</div>
+        <div class="slider-row">
+          <label for="cacheHitSlider">Cache hit rate (slide to 100% to watch DB vanish from lineage!):</label>
+          <strong id="cacheHitVal">70%</strong>
+          <input id="cacheHitSlider" type="range" min="0" max="1" step="0.05" value="0.70" />
+        </div>
+        <div class="slider-row">
+          <label for="dbRetrySlider">DB lock-retry rate (40 ms per retry; slide to 100% to trip guard!):</label>
+          <strong id="dbRetryVal">20%</strong>
+          <input id="dbRetrySlider" type="range" min="0" max="1" step="0.05" value="0.20" />
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Pipeline Edge Meter &amp; Lineage</h2>
+        <p class="subtitle">Computed live by <code>Expectation</code> &amp; <code>Provenance</code> in Go WASM.</p>
+        <div id="swBox" class="meter-box">
+          <div style="font-size:0.8rem;color:var(--muted);">API → Response SLA Dwell Time</div>
+          <div id="swDwell" class="big-num">—</div>
+          <div id="swBreakdown" class="breakdown"></div>
+        </div>
+        <div id="tileSwLineage" class="metric-tile">
+          <div class="k">Exact Dependency Lineage (Provenance)</div>
+          <div id="swLineage" class="v" style="font-size:0.95rem;word-break:break-word;">—</div>
+        </div>
+        <div class="aha">
+          <strong>Aha! One Box, Two Questions:</strong> Every microservice pipeline has both a <em>performance</em> question (<code>Expectation</code> → exact SLA dwell time across cache misses and DB retries) and an <em>audit</em> question (<code>Provenance</code> → exact symbolic lineage showing every service combination that can affect a response).
+        </div>
+      </div>
+    </section>
+
     <!-- TAB 3: AGENTIC RETRY LOOP & 4-METRIC PROBE -->
     <section id="view-agent" class="view">
       <div class="card">
@@ -421,6 +506,7 @@
     let evoSteps = [];
     let currentStep = 0;
     let hasBackdoor = false;
+    let hasFwLeak = false;
 
     const evoCoords = {
       1: { x: 95, y: 155, label: "Door 1", cap: true },
@@ -1024,6 +1110,168 @@
       kb.textContent = `${effFormula}\n${sensFormula}`;
     }
 
+    function runDevOps() {
+      if (!wasmReady) return;
+      const directLat = parseFloat(document.getElementById("directLatSlider").value);
+      document.getElementById("directLatVal").textContent = `${directLat} ms`;
+      const resp = JSON.parse(window.dgsDevOpsAudit(JSON.stringify({
+        directLatency: directLat,
+        leakRule: hasFwLeak
+      })));
+      if (!resp.ok) return;
+
+      const svg = document.getElementById("devopsSvg");
+      const frankenstein = (resp.prodLatency !== resp.lexLatency) || (resp.prodHops !== resp.lexHops);
+      svg.innerHTML = `
+        <defs>
+          <marker id="doArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+          </marker>
+          <marker id="doArrGold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#f5b942" />
+          </marker>
+        </defs>
+        <rect x="95" y="22" width="430" height="225" rx="16" fill="rgba(56,189,248,0.04)" stroke="#38bdf8" stroke-width="2" stroke-dasharray="7 5" />
+        <text x="310" y="15" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="600">SERVICE MESH SUBSYSTEM (3 ROUTES)</text>
+
+        <g class="svg-hit" data-tip-title="3-Hop Route: Ingress → Svc A → Svc B → Egress" data-tip-body="Latency: 5 + 5 + 5 = 15 ms • Hops: 3\nTies the 2-hop route on latency, loses tie-break on hops.">
+          <line x1="114" y1="120" x2="215" y2="68" stroke="#64748b" stroke-width="2" marker-end="url(#doArr)" />
+          <line x1="255" y1="62" x2="365" y2="62" stroke="#64748b" stroke-width="2" marker-end="url(#doArr)" />
+          <line x1="405" y1="68" x2="506" y2="120" stroke="#64748b" stroke-width="2" marker-end="url(#doArr)" />
+          <text x="160" y="84" text-anchor="middle" fill="#94a3b8" font-size="10">5ms</text>
+          <text x="310" y="54" text-anchor="middle" fill="#94a3b8" font-size="10">5ms (3 hops total = 15ms)</text>
+          <text x="460" y="84" text-anchor="middle" fill="#94a3b8" font-size="10">5ms</text>
+        </g>
+
+        <g class="svg-hit" data-tip-title="2-Hop Route: Ingress → Svc C → Egress" data-tip-body="Latency: 7 + 8 = 15 ms • Hops: 2\nWins whenever the direct route is slower than 15 ms.">
+          <line x1="118" y1="135" x2="286" y2="135" stroke="${directLat > 15 ? '#f5b942' : '#64748b'}" stroke-width="${directLat > 15 ? 3 : 2}" marker-end="url(#${directLat > 15 ? 'doArrGold' : 'doArr'})" />
+          <line x1="334" y1="135" x2="500" y2="135" stroke="${directLat > 15 ? '#f5b942' : '#64748b'}" stroke-width="${directLat > 15 ? 3 : 2}" marker-end="url(#${directLat > 15 ? 'doArrGold' : 'doArr'})" />
+          <text x="200" y="126" text-anchor="middle" fill="${directLat > 15 ? '#f5b942' : '#cbd5e1'}" font-size="10.5" font-weight="600">7ms</text>
+          <text x="415" y="126" text-anchor="middle" fill="${directLat > 15 ? '#f5b942' : '#cbd5e1'}" font-size="10.5" font-weight="600">8ms (2 hops = 15ms)</text>
+        </g>
+
+        <g class="svg-hit" data-tip-title="Direct Route: Ingress → Egress" data-tip-body="Latency: ${directLat} ms • Hops: 1\nFewest hops (1), but slower than 15 ms whenever you slide above 15 ms.">
+          <path d="M 110 155 Q 310 238, 508 155" fill="none" stroke="transparent" stroke-width="16" />
+          <path d="M 110 155 Q 310 238, 508 155" fill="none" stroke="${directLat <= 15 ? '#f5b942' : '#38bdf8'}" stroke-width="${directLat <= 15 ? 3 : 2.2}" marker-end="url(#${directLat <= 15 ? 'doArrGold' : 'doArr'})" />
+          <rect x="235" y="186" width="150" height="16" rx="4" fill="#0c1116" fill-opacity="0.92" />
+          <text x="310" y="198" text-anchor="middle" fill="${directLat <= 15 ? '#f5b942' : '#38bdf8'}" font-size="11" font-weight="700">Direct: ${directLat} ms (1 hop)</text>
+        </g>
+
+        <circle cx="95" cy="135" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" />
+        <text x="95" y="139" text-anchor="middle" fill="#f5b942" font-size="10.5" font-weight="700">Ingress</text>
+        <circle cx="525" cy="135" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" />
+        <text x="525" y="139" text-anchor="middle" fill="#f5b942" font-size="10.5" font-weight="700">Egress</text>
+        <circle cx="235" cy="62" r="19" fill="#1e293b" stroke="#64748b" stroke-width="2" /><text x="235" y="66" text-anchor="middle" fill="#e2e8f0" font-size="10">Svc A</text>
+        <circle cx="385" cy="62" r="19" fill="#1e293b" stroke="#64748b" stroke-width="2" /><text x="385" y="66" text-anchor="middle" fill="#e2e8f0" font-size="10">Svc B</text>
+        <circle cx="310" cy="135" r="20" fill="#1e293b" stroke="${directLat > 15 ? '#f5b942' : '#64748b'}" stroke-width="2" /><text x="310" y="139" text-anchor="middle" fill="#e2e8f0" font-size="10">Svc C</text>
+      `;
+
+      document.getElementById("devProdVal").textContent = `${resp.prodLatency} ms, ${resp.prodHops} hop${resp.prodHops === 1 ? '' : 's'}`;
+      document.getElementById("devLexVal").textContent = `${resp.lexLatency} ms, ${resp.lexHops} hop${resp.lexHops === 1 ? '' : 's'}`;
+      const note = document.getElementById("devMeshNote");
+      note.style.whiteSpace = "pre-line";
+      if (frankenstein) {
+        note.textContent = `⚠️ Frankenstein trap! Independent channels (Product) took 15 ms from Svc C and 1 hop from the Direct route — no single path has both (${resp.prodLatency} ms, 1 hop).\n✅ Lexicographic keeps them coupled and picks the real winner: Svc C (${resp.lexLatency} ms, ${resp.lexHops} hops).`;
+      } else {
+        note.textContent = `At ${directLat} ms, the Direct route is fastest AND fewest hops (1 hop), so both meters agree. Slide Direct latency above 15 ms to watch Product invent an impossible route!`;
+      }
+      setTip(
+        document.getElementById("tileDevProd"),
+        `Product: ${resp.prodLatency} ms, ${resp.prodHops} hop(s)`,
+        "Minimizes latency and hop count independently across different routes. Safe for unrelated counters, wrong for coupled tie-breaking."
+      );
+      setTip(
+        document.getElementById("tileDevLex"),
+        `Lexicographic: ${resp.lexLatency} ms, ${resp.lexHops} hop(s)`,
+        "Picks the fastest route first; only breaks exact latency ties by fewest hops. Always corresponds to a real path."
+      );
+
+      document.getElementById("devFwBool").textContent = resp.fwReachable ? "YES" : "NO";
+      document.getElementById("devFwPattern").textContent = resp.fwPattern;
+      const fwBox = document.getElementById("devFwBox");
+      if (hasFwLeak) fwBox.classList.add("error"); else fwBox.classList.remove("error");
+    }
+
+    function runSoftware() {
+      if (!wasmReady) return;
+      const hit = parseFloat(document.getElementById("cacheHitSlider").value);
+      const retry = parseFloat(document.getElementById("dbRetrySlider").value);
+      const miss = 1.0 - hit;
+      document.getElementById("cacheHitVal").textContent = `${Math.round(hit * 100)}%`;
+      document.getElementById("dbRetryVal").textContent = `${Math.round(retry * 100)}%`;
+
+      const svg = document.getElementById("softwareSvg");
+      svg.innerHTML = `
+        <defs>
+          <marker id="swArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+          </marker>
+          <marker id="swArrGold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#f5b942" />
+          </marker>
+        </defs>
+        <rect x="105" y="24" width="410" height="218" rx="16" fill="rgba(56,189,248,0.04)" stroke="#38bdf8" stroke-width="2" stroke-dasharray="7 5" />
+        <text x="310" y="17" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="600">MICROSERVICE REQUEST PIPELINE</text>
+
+        <g class="svg-hit" data-tip-title="API → Auth (15 ms)" data-tip-body="p = 1.00 • Latency: 15 ms • Lineage tag: auth">
+          <line x1="112" y1="130" x2="176" y2="130" stroke="#64748b" stroke-width="2" marker-end="url(#swArr)" />
+          <text x="144" y="121" text-anchor="middle" fill="#cbd5e1" font-size="10">15ms</text>
+        </g>
+        <g class="svg-hit" data-tip-title="Auth → Cache (5 ms)" data-tip-body="p = 1.00 • Latency: 5 ms • Lineage tag: cache">
+          <line x1="222" y1="130" x2="286" y2="130" stroke="#64748b" stroke-width="2" marker-end="url(#swArr)" />
+          <text x="254" y="121" text-anchor="middle" fill="#cbd5e1" font-size="10">5ms</text>
+        </g>
+        <g class="svg-hit" data-tip-title="Cache Hit → Response" data-tip-body="p = ${(hit * 100).toFixed(0)}% • Latency: 2 ms • Lineage tag: hit">
+          <line x1="330" y1="118" x2="500" y2="95" stroke="#34d399" stroke-width="${hit > 0 ? 2.4 : 1}" stroke-opacity="${hit > 0 ? 1 : 0.25}" marker-end="url(#swArr)" />
+          <text x="415" y="96" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="600">hit ${(hit * 100).toFixed(0)}% (2ms)</text>
+        </g>
+        <g class="svg-hit" data-tip-title="Cache Miss → DB" data-tip-body="p = ${(miss * 100).toFixed(0)}% • Latency: 10 ms • Lineage tag: miss">
+          <line x1="328" y1="145" x2="395" y2="180" stroke="#f5b942" stroke-width="${miss > 0 ? 2.2 : 1}" stroke-opacity="${miss > 0 ? 1 : 0.25}" marker-end="url(#swArrGold)" />
+          <text x="352" y="176" text-anchor="middle" fill="#f5b942" font-size="10">miss ${(miss * 100).toFixed(0)}% (10ms)</text>
+        </g>
+        <g class="svg-hit" data-tip-title="DB Lock Retry Loop" data-tip-body="p = ${(retry * 100).toFixed(0)}% • Latency: +40 ms per retry • Lineage tag: db_retry">
+          <path d="M 405 208 C 385 245, 445 245, 425 208" fill="none" stroke="#f5b942" stroke-width="${retry > 0 ? 2.2 : 1}" stroke-opacity="${retry > 0 ? 1 : 0.25}" marker-end="url(#swArrGold)" />
+          <text x="415" y="236" text-anchor="middle" fill="#f5b942" font-size="10" font-weight="600">retry ${(retry * 100).toFixed(0)}% (+40ms)</text>
+        </g>
+        <g class="svg-hit" data-tip-title="DB → Response" data-tip-body="p = ${((1 - retry) * 100).toFixed(0)}% • Latency: 30 ms • Lineage tag: db">
+          <line x1="436" y1="180" x2="504" y2="112" stroke="#64748b" stroke-width="${miss > 0 ? 2.2 : 1}" stroke-opacity="${miss > 0 ? 1 : 0.25}" marker-end="url(#swArr)" />
+          <text x="484" y="160" text-anchor="middle" fill="#cbd5e1" font-size="10">30ms</text>
+        </g>
+
+        <circle cx="88" cy="130" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" /><text x="88" y="134" text-anchor="middle" fill="#f5b942" font-size="11" font-weight="700">API</text>
+        <circle cx="200" cy="130" r="21" fill="#1e293b" stroke="#64748b" stroke-width="2" /><text x="200" y="134" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Auth</text>
+        <circle cx="310" cy="130" r="21" fill="#1e293b" stroke="#64748b" stroke-width="2" /><text x="310" y="134" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Cache</text>
+        <circle cx="415" cy="188" r="21" fill="#1e293b" stroke="#f5b942" stroke-width="2" /><text x="415" y="192" text-anchor="middle" fill="#e2e8f0" font-size="10.5">DB</text>
+        <circle cx="526" cy="94" r="25" fill="#1b2430" stroke="#34d399" stroke-width="3" /><text x="526" y="98" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700">Response</text>
+      `;
+
+      const resp = JSON.parse(window.dgsSoftwareAudit(JSON.stringify({
+        cacheHitRate: hit,
+        dbRetryRate: retry
+      })));
+      const swBox = document.getElementById("swBox");
+      const bd = document.getElementById("swBreakdown");
+      bd.style.whiteSpace = "pre-line";
+      if (!resp.ok) {
+        swBox.classList.add("error");
+        document.getElementById("swDwell").textContent = "GUARD TRIPPED";
+        bd.textContent = resp.error + "\nA 100% DB retry loop never finishes, so ExpectationGuard halts the fold.";
+        document.getElementById("swLineage").textContent = "—";
+        return;
+      }
+      swBox.classList.remove("error");
+      document.getElementById("swDwell").textContent = `${resp.meanDwellMS.toFixed(1)} ms`;
+      const dbExtra = retry / (1 - retry) * 40;
+      const missDwell = 60 + dbExtra;
+      bd.textContent = `• Cache hit (${Math.round(hit * 100)}%): 15 + 5 + 2 = 22.0 ms\n• Cache miss (${Math.round(miss * 100)}%): 15 + 5 + 10 + 30 + ${dbExtra.toFixed(1)} ms retries = ${missDwell.toFixed(1)} ms\n• Weighted SLA dwell time = ${resp.meanDwellMS.toFixed(1)} ms`;
+      document.getElementById("swLineage").textContent = resp.lineage;
+      setTip(
+        document.getElementById("tileSwLineage"),
+        "Dependency Lineage (Provenance)",
+        "Reads '+' as 'either path' (OR), '·' as 'both steps in sequence' (AND), and '(x)*' as '0 or more retries'."
+      );
+    }
+
     document.querySelectorAll("nav.tabs button").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
@@ -1063,6 +1311,16 @@
     document.getElementById("agRetrySlider").addEventListener("input", runAgent);
     document.getElementById("y13Slider").addEventListener("input", runKron);
     document.getElementById("y23Slider").addEventListener("input", runKron);
+    document.getElementById("directLatSlider").addEventListener("input", runDevOps);
+    document.getElementById("fwLeakBtn").addEventListener("click", () => {
+      hasFwLeak = !hasFwLeak;
+      document.getElementById("fwLeakBtn").textContent = hasFwLeak
+        ? "🔒 Revoke Direct DMZ → DB Bypass Rule"
+        : "🔓 Expose Direct DMZ → DB Bypass Rule";
+      runDevOps();
+    });
+    document.getElementById("cacheHitSlider").addEventListener("input", runSoftware);
+    document.getElementById("dbRetrySlider").addEventListener("input", runSoftware);
 
     const go = new Go();
     WebAssembly.instantiateStreaming(fetch("dgs.wasm"), go.importObject).then((result) => {
@@ -1073,6 +1331,8 @@
       badge.classList.remove("loading");
       runEvo();
       runTwoBox();
+      runDevOps();
+      runSoftware();
       runAgent();
       runKron();
     }).catch((err) => {
