@@ -22,6 +22,7 @@ type foldEdgeInput struct {
 	From   int     `json:"from"`
 	To     int     `json:"to"`
 	Weight float64 `json:"weight"`
+	Prob   float64 `json:"prob"`
 	Active bool    `json:"active"`
 }
 
@@ -121,6 +122,40 @@ func convertBoolSteps(steps []reducer.EliminationStep[bool]) []traceStepOut {
 	return out
 }
 
+func formatExpectedEdge(v semiring.SecondOrderExpectationValue) string {
+	p := v.Probability()
+	if p == 0 {
+		return "no path"
+	}
+	mean := v.MeanFirst()
+	sd := math.Sqrt(v.Variance())
+	if sd > 0.05 {
+		return fmt.Sprintf("%.1f±%.1fms", mean, sd)
+	}
+	return fmt.Sprintf("%.1fms (p=%.2g)", mean, p)
+}
+
+func convertExpectedSteps(steps []reducer.EliminationStep[semiring.SecondOrderExpectationValue]) []traceStepOut {
+	out := make([]traceStepOut, len(steps))
+	for i, s := range steps {
+		edges := make([]traceEdgeOut, len(s.Edges))
+		for j, e := range s.Edges {
+			edges[j] = traceEdgeOut{
+				From:   int(e.SourceNode),
+				To:     int(e.TargetNode),
+				Weight: formatExpectedEdge(e.Weight),
+			}
+		}
+		out[i] = traceStepOut{
+			Pass:        s.Pass,
+			PivotNodes:  toIntSlice(s.PivotNodes),
+			ActiveNodes: toIntSlice(s.ActiveNodes),
+			Edges:       edges,
+		}
+	}
+	return out
+}
+
 func traceFold(_ js.Value, args []js.Value) any {
 	if len(args) < 1 {
 		return marshalJSON(foldResponse{OK: false, Error: "missing JSON request argument"})
@@ -207,6 +242,43 @@ func traceFold(_ js.Value, args []js.Value) any {
 			Values:            vals,
 			EliminationPasses: res.EliminationPasses,
 			Steps:             convertBoolSteps(steps),
+		})
+
+	case "expected":
+		edges := make([]reducer.SemiringEdge[semiring.SecondOrderExpectationValue], 0, len(req.Edges))
+		for _, e := range req.Edges {
+			edges = append(edges, reducer.SemiringEdge[semiring.SecondOrderExpectationValue]{
+				SourceNode: graph.NodeID(e.From),
+				TargetNode: graph.NodeID(e.To),
+				Weight:     semiring.NewSecondOrderEdge(e.Prob, e.Weight, e.Weight),
+			})
+		}
+		res, steps, err := reducer.ReduceSemiringWithTrace(
+			ctx, semiring.SecondOrderExpectation{},
+			reducer.SemiringGraph[semiring.SecondOrderExpectationValue]{CapturingStates: caps, Edges: edges},
+			reducer.SecondOrderExpectationGuard(),
+		)
+		if err != nil {
+			return marshalJSON(foldResponse{OK: false, Meter: req.Meter, Error: err.Error()})
+		}
+		vals := make([][]string, len(res.Values))
+		for i, row := range res.Values {
+			vals[i] = make([]string, len(row))
+			for j, v := range row {
+				if v.Probability() == 0 {
+					vals[i][j] = "no path"
+				} else {
+					vals[i][j] = fmt.Sprintf("%.1f ± %.1f ms", v.MeanFirst(), math.Sqrt(v.Variance()))
+				}
+			}
+		}
+		return marshalJSON(foldResponse{
+			OK:                true,
+			Meter:             req.Meter,
+			CapturingStates:   req.CapturingStates,
+			Values:            vals,
+			EliminationPasses: res.EliminationPasses,
+			Steps:             convertExpectedSteps(steps),
 		})
 	default:
 		return marshalJSON(foldResponse{OK: false, Error: fmt.Sprintf("unknown meter %q", req.Meter)})

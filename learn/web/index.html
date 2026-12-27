@@ -271,10 +271,11 @@
         </p>
         <div class="controls">
           <select id="meterSelect">
-            <option value="fastest">⏱️ Fastest Route (min latency)</option>
+            <option value="fastest">⏱️ Fastest Route (best-case min latency)</option>
+            <option value="expected">🎯 Expected Latency + Retries (mean ± spread)</option>
             <option value="widest">🌊 Widest Pipe (max bottleneck capacity)</option>
             <option value="reachable">🔌 Reachability / Continuity (yes/no)</option>
-            <option value="probability">🎲 Total Absorbing Probability + Retries</option>
+            <option value="probability">🎲 Total Path Weight + Retries</option>
           </select>
           <button id="stepPrev">◀ Prev</button>
           <button id="stepNext" class="primary">Next Fold ▶</button>
@@ -285,9 +286,13 @@
         <div class="tip-hint">Hover any edge, node, or table cell to inspect its value and fold formula.</div>
 
         <div class="slider-row">
-          <label for="loopSlider"><span id="loopLabel">Internal retry loop weight on Node 3</span>:</label>
+          <label for="loopSlider"><span id="loopLabel">Node 3 retry delay (ms)</span>:</label>
           <strong id="loopVal">10</strong>
           <input id="loopSlider" type="range" min="0" max="40" step="5" value="10" />
+        </div>
+        <div id="retryStoryCallout" class="breakdown" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span><strong>Why doesn't 21 ms move?</strong> Best-case routing assumes you get lucky and never hit Node 3's retry loop. To price in retry % when picking a route, swap the edge meter:</span>
+          <button id="switchToExpectedBtn" class="primary" type="button">Try Expected Latency + Retries →</button>
         </div>
       </div>
 
@@ -437,7 +442,26 @@
           { from: 1, to: 4, weight: 12 }, { from: 4, to: 6, weight: 5 },
           { from: 6, to: 2, weight: 9 }, { from: 3, to: 6, weight: 4 },
         ],
-        aha: "Your 'fastest route' question maps onto TropicalMinPlus (min, +): sequential hops add, parallel routes take the minimum, and positive loops are skipped."
+        aha: "Your 'fastest route' question maps onto TropicalMinPlus (min, +): sequential hops add, parallel routes take the minimum, and non-negative loops are skipped (assuming the lucky 0-retry path)."
+      },
+      expected: {
+        unit: "",
+        loopLabel: "Node 3 retry probability r (10 ms per retry; slide to 1.0 to trip guard!)",
+        min: 0, max: 1.0, step: 0.05, def: 0.30,
+        edges: (r) => {
+          const exitHalf = +(0.5 * (1 - r)).toFixed(6);
+          return [
+            { from: 1, to: 3, weight: 8, prob: 0.6 },
+            { from: 3, to: 3, weight: 10, prob: r },
+            { from: 3, to: 5, weight: 7, prob: exitHalf },
+            { from: 5, to: 2, weight: 6, prob: 1.0 },
+            { from: 1, to: 4, weight: 12, prob: 0.4 },
+            { from: 4, to: 6, weight: 5, prob: 1.0 },
+            { from: 6, to: 2, weight: 9, prob: 1.0 },
+            { from: 3, to: 6, weight: 4, prob: exitHalf },
+          ];
+        },
+        aha: "Same 6-node box, retry-aware meter: mapping onto SecondOrderExpectation folds Node 3's retry loop (1/(1−r)) right into the boundary, returning exact Mean Latency AND Tail Spread (StdDev) in one pass."
       },
       widest: {
         unit: "Gbps",
@@ -536,7 +560,15 @@
 
     function evoBreakdownText(meter, loop) {
       if (meter === "fastest") {
-        return `Paths from Door 1 → Door 2:\n• 1→3 (8) → 5 (7) → 2 (6) = 21 ms\n• 1→3 (8) → 6 (4) → 2 (9) = 21 ms (tie)\n• 1→4 (12) → 6 (5) → 2 (9) = 26 ms\nFastest = min(21, 21, 26) = 21 ms. Node 3's +${loop} ms self-loop is skipped (never speeds up a route).`;
+        return `Paths from Door 1 → Door 2:\n• 1→3 (8) → 5 (7) → 2 (6) = 21 ms\n• 1→3 (8) → 6 (4) → 2 (9) = 21 ms (tie)\n• 1→4 (12) → 6 (5) → 2 (9) = 26 ms\nFastest = min(21, 21, 26) = 21 ms. Node 3's +${loop} ms self-loop is ignored because best-case routing assumes 0 retries.`;
+      }
+      if (meter === "expected") {
+        const expRetries = loop / (1 - loop);
+        const upperMean = 21 + 10 * expRetries;
+        const overallMean = 0.6 * upperMean + 0.4 * 26;
+        const overallVar = 0.6 * (100 * loop / ((1 - loop) * (1 - loop))) + 0.24 * Math.pow(upperMean - 26, 2);
+        const overallStd = Math.sqrt(overallVar);
+        return `Same latencies as Fastest Route, now weighted by traffic & retries (r = ${(loop * 100).toFixed(0)}%):\n• Upper branch (60% of traffic): 21 ms + ${expRetries.toFixed(2)} avg retries × 10 ms = ${upperMean.toFixed(1)} ms\n• Lower branch (40% of traffic): 26.0 ms (no retries)\n• Overall edge reading: ${overallMean.toFixed(1)} ± ${overallStd.toFixed(1)} ms (mean ± tail spread).`;
       }
       if (meter === "widest") {
         return `Bottleneck capacity of each Door 1 → Door 2 path:\n• 1→3→5→2: min(25, 10, 30) = 10 Gbps\n• 1→3→6→2: min(25, 15, 22) = 15 Gbps\n• 1→4→6→2: min(20, 18, 22) = 18 Gbps\nWidest = max(10, 15, 18) = 18 Gbps. Node 3's loop (${loop} Gbps) never widens a bottleneck.`;
@@ -561,6 +593,7 @@
       if (e.from === e.to) {
         let loopNote = "Self-loop collapsed by Star(a) when this node folds.";
         if (meter === "fastest") loopNote = `Non-negative retry delay (+${valStr}): Star(${e.weight}) = 0 ms, so fastest-route ignores extra loops.`;
+        if (meter === "expected") loopNote = `Retry loop (${valStr}): each retry adds 10 ms. Folding Node 3 multiplies expected visits by 1 / (1 − r) and adds retry latency spread.`;
         if (meter === "widest") loopNote = `Internal loop capacity (${valStr}): Star(${e.weight}) = +Inf (passthrough), so loops never widen a path.`;
         if (meter === "reachable") loopNote = "Active internal loop: Star(YES) = YES (reachability is unchanged).";
         if (meter === "probability") loopNote = `Retry weight p = ${e.weight}: geometric loop closure Star(p) = 1 / (1 − p) = ${(1 / (1 - Number(e.weight))).toFixed(3)}× expected visits.`;
@@ -652,11 +685,12 @@
           const x1 = a.x + (dx / dist) * 24, y1 = a.y + (dy / dist) * 24;
           const x2 = b.x - (dx / dist) * 26, y2 = b.y - (dy / dist) * 26;
           const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 - 7;
+          const pillW = Math.max(48, lbl.length * 6.5 + 10);
           html += `<g ${tipAttrs}>
             <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="14" />
             <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}" marker-end="${marker}" />
-            <rect x="${mx-24}" y="${my-11}" width="48" height="15" rx="4" fill="#0c1116" fill-opacity="0.88" />
-            <text x="${mx}" y="${my}" text-anchor="middle" fill="${isNew ? '#f5b942' : '#cbd5e1'}" font-size="11" font-weight="${isNew ? '700' : '500'}">${lbl}</text>
+            <rect x="${mx - pillW / 2}" y="${my-11}" width="${pillW}" height="15" rx="4" fill="#0c1116" fill-opacity="0.9" />
+            <text x="${mx}" y="${my}" text-anchor="middle" fill="${isNew ? '#f5b942' : '#cbd5e1'}" font-size="10.5" font-weight="${isNew ? '700' : '500'}">${lbl}</text>
           </g>`;
         }
       }
@@ -700,15 +734,16 @@
       const box = document.getElementById("evoReading");
       const bd = document.getElementById("evoBreakdown");
       document.getElementById("evoAha").textContent = p.aha;
+      document.getElementById("retryStoryCallout").style.display = meter === "fastest" ? "flex" : "none";
       if (!resp.ok) {
         box.classList.add("error");
         document.getElementById("evoBig").textContent = "GUARD TRIPPED";
         document.getElementById("evoNarration").textContent = resp.error;
-        bd.textContent = "A loop with retry weight p ≥ 1.0 never terminates (geometric sum 1/(1−p) diverges), so SumProductGuard stops the fold before NaN/Inf can corrupt downstream metrics.";
+        bd.textContent = "A loop with retry probability r ≥ 1.0 never terminates (average retries r/(1−r) diverges), so the guard stops the fold before NaN/Inf can corrupt downstream metrics.";
         for (const id of ["e00", "e01", "e10", "e11"]) {
           const el = document.getElementById(id);
           el.textContent = "—";
-          setTip(el, "Guard Tripped", "Reduction halted by SumProductGuard before producing a boundary matrix.");
+          setTip(el, "Guard Tripped", "Reduction halted by the guard before producing a boundary matrix.");
         }
         return;
       }
@@ -998,13 +1033,22 @@
       });
     });
 
-    document.getElementById("meterSelect").addEventListener("change", () => {
-      const p = evoPresets[document.getElementById("meterSelect").value];
+    function selectEvoMeter(meterVal) {
+      const sel = document.getElementById("meterSelect");
+      sel.value = meterVal;
+      const p = evoPresets[meterVal];
       const s = document.getElementById("loopSlider");
       document.getElementById("loopLabel").textContent = p.loopLabel;
       s.min = p.min; s.max = p.max; s.step = p.step; s.value = p.def;
       currentStep = 0;
       runEvo();
+    }
+
+    document.getElementById("meterSelect").addEventListener("change", () => {
+      selectEvoMeter(document.getElementById("meterSelect").value);
+    });
+    document.getElementById("switchToExpectedBtn").addEventListener("click", () => {
+      selectEvoMeter("expected");
     });
     document.getElementById("loopSlider").addEventListener("input", runEvo);
     document.getElementById("stepPrev").addEventListener("click", () => { if (currentStep > 0) { currentStep--; renderEvoSvg(); } });
