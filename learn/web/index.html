@@ -351,6 +351,16 @@
         <div class="aha">
           <strong>Aha! Mapping:</strong> <span id="evoAha"></span>
         </div>
+        <div id="evoRigCard" class="rig-card">
+          <div class="rig-hdr">
+            <span>Under the Hood: Semiring Blueprint</span>
+            <code id="evoRigType">—</code>
+          </div>
+          <table>
+            <thead><tr><th>Method</th><th>How This Meter Works</th></tr></thead>
+            <tbody id="evoRigRows"></tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -378,6 +388,21 @@
         </div>
         <div class="aha">
           <strong>Aha! Boundary Precondition:</strong> Parallel scatter-gather is mathematically exact <em>if and only if</em> zero edges bypass the declared Edge Doors (<code>CapturingStates</code>). A single wire poked through the wall triggers <code>SemiringBackdoorEdgesError</code> immediately instead of silently returning a wrong answer.
+        </div>
+        <div class="rig-card">
+          <div class="rig-hdr">
+            <span>Under the Hood: Scatter-Gather Blueprint</span>
+            <code>TropicalMinPlus · ReduceSemiringAcrossSubdomains</code>
+          </div>
+          <table>
+            <thead><tr><th>Phase</th><th>What Runs</th></tr></thead>
+            <tbody>
+              <tr><td>Scatter</td><td>Fold Box A (<code>{3,4} → 15 ms</code>) and Box B (<code>{5,6} → 17 ms</code>) in parallel</td></tr>
+              <tr><td>Gather (⊕)</td><td>Merge boundary summaries at Doors 1 &amp; 2 via <code>Plus</code>: <code>min(15, 17) = 15 ms</code></td></tr>
+              <tr><td>Chain (⊗)</td><td>Sequential hops inside each box add: <code>6 + 5 + 4</code> and <code>9 + 3 + 5</code></td></tr>
+              <tr><td>Guard</td><td><code>SemiringBackdoorEdgesError</code> halts if any edge crosses subdomain walls</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -622,7 +647,14 @@
           { from: 1, to: 4, weight: 12 }, { from: 4, to: 6, weight: 5 },
           { from: 6, to: 2, weight: 9 }, { from: 3, to: 6, weight: 4 },
         ],
-        aha: "Your 'fastest route' question maps onto TropicalMinPlus (min, +): sequential hops add, parallel routes take the minimum, and non-negative loops are skipped (assuming the lucky 0-retry path)."
+        aha: "Your 'fastest route' question maps onto TropicalMinPlus (min, +): sequential hops add, parallel routes take the minimum, and non-negative loops are skipped (assuming the lucky 0-retry path).",
+        rigType: "TropicalMinPlus (+ TropicalMinPlusGuard)",
+        rigRows: [
+          ["Plus (⊕)", "Pick faster parallel route: min(a, b)"],
+          ["Times (⊗)", "Add sequential hop delays: a + b"],
+          ["Zero / One", "+Inf (no path) / 0 ms (passthrough)"],
+          ["Star (*)", "Non-negative retry loop → 0 ms (skipped; lucky 0-retry path)"]
+        ]
       },
       expected: {
         unit: "",
@@ -641,7 +673,14 @@
             { from: 3, to: 6, weight: 4, prob: exitHalf },
           ];
         },
-        aha: "Same 6-node box, retry-aware meter: mapping onto SecondOrderExpectation folds Node 3's retry loop (1/(1−r)) right into the boundary, returning exact Mean Latency AND Tail Spread (StdDev) in one pass."
+        aha: "Same 6-node box, retry-aware meter: mapping onto SecondOrderExpectation folds Node 3's retry loop (1/(1−r)) right into the boundary, returning exact Mean Latency AND Tail Spread (StdDev) in one pass.",
+        rigType: "SecondOrderExpectation (+ SecondOrderExpectationGuard)",
+        rigRows: [
+          ["Plus (⊕)", "Add parallel branch weights, means, and 2nd moments"],
+          ["Times (⊗)", "Chain sequential steps via nested product rule (Dual²)"],
+          ["Zero / One", "(0, 0, 0, 0) absent / (1, 0, 0, 0) zero-delay passthrough"],
+          ["Star (*)", "Collapse retry loop (1/(1−r)) into exact avg latency + tail spread"]
+        ]
       },
       widest: {
         unit: "Gbps",
@@ -653,7 +692,14 @@
           { from: 1, to: 4, weight: 20 }, { from: 4, to: 6, weight: 18 },
           { from: 6, to: 2, weight: 22 }, { from: 3, to: 6, weight: 15 },
         ],
-        aha: "Your 'widest pipe' question maps onto Bottleneck (max, min): sequential links choke at the narrowest link (min), and parallel routes pick the widest (max) for one indivisible stream."
+        aha: "Your 'widest pipe' question maps onto Bottleneck (max, min): sequential links choke at the narrowest link (min), and parallel routes pick the widest (max) for one indivisible stream.",
+        rigType: "Bottleneck (max, min)",
+        rigRows: [
+          ["Plus (⊕)", "Pick wider parallel single route: max(a, b)"],
+          ["Times (⊗)", "Choke at narrowest sequential link: min(a, b)"],
+          ["Zero / One", "0 Gbps (blocked) / +Inf (uncapped passthrough)"],
+          ["Star (*)", "Internal loop → +Inf (loops never widen a bottleneck)"]
+        ]
       },
       maxflow: {
         unit: "Gbps",
@@ -665,7 +711,14 @@
           { from: 1, to: 4, weight: 20 }, { from: 4, to: 6, weight: 18 },
           { from: 6, to: 2, weight: cap62 }, { from: 3, to: 6, weight: 15 },
         ],
-        aha: "Composability in action: capacitated Max-Flow cannot be solved by a single scalar semiring (shared wire caps break distributivity). Instead, we compose our Bottleneck (max, min) reducer with a residual-capacity loop — finding the widest remaining path each round until the cut saturates."
+        aha: "Composability in action: capacitated Max-Flow cannot be solved by a single scalar semiring (shared wire caps break distributivity). Instead, we compose our Bottleneck (max, min) reducer with a residual-capacity loop — finding the widest remaining path each round until the cut saturates.",
+        rigType: "Composed: Bottleneck + Residual-Capacity Loop",
+        rigRows: [
+          ["Why compose?", "(+, min) violates distributivity on shared wire Step 6 → Door 2"],
+          ["Inner Fold", "Bottleneck (max, min) finds widest remaining path each round"],
+          ["Transform", "Subtract pushed flow from forward edges, add to reverse edges"],
+          ["Stop", "Halts when residual Bottleneck(Door 1 → Door 2) reaches 0"]
+        ]
       },
       reachable: {
         unit: "",
@@ -677,7 +730,14 @@
           { from: 1, to: 4, weight: 1, active: true }, { from: 4, to: 6, weight: 1, active: true },
           { from: 6, to: 2, weight: 1, active: true },
         ],
-        aha: "Your 'can traffic reach Door 2?' question maps onto Boolean (OR, AND) transitive closure — internal loops never break convergence."
+        aha: "Your 'can traffic reach Door 2?' question maps onto Boolean (OR, AND) transitive closure — internal loops never break convergence.",
+        rigType: "Boolean (OR, AND)",
+        rigRows: [
+          ["Plus (⊕)", "Either parallel route works: a OR b"],
+          ["Times (⊗)", "Both sequential hops must be up: a AND b"],
+          ["Zero / One", "false (no path) / true (passthrough)"],
+          ["Star (*)", "Always true (0 or more hops never breaks connectivity)"]
+        ]
       },
       probability: {
         unit: "",
@@ -689,7 +749,14 @@
           { from: 1, to: 4, weight: 0.4 }, { from: 4, to: 6, weight: 0.5 },
           { from: 6, to: 2, weight: 1.0 },
         ],
-        aha: "Your 'total probability across all retries' question maps onto SumProduct (+, ×) with geometric loop closure 1/(1-p), guarded by SumProductGuard."
+        aha: "Your 'total probability across all retries' question maps onto SumProduct (+, ×) with geometric loop closure 1/(1-p), guarded by SumProductGuard.",
+        rigType: "SumProduct (+ SumProductGuard)",
+        rigRows: [
+          ["Plus (⊕)", "Sum weights of parallel paths: a + b"],
+          ["Times (⊗)", "Multiply sequential step weights: a × b"],
+          ["Zero / One", "0 (no path) / 1 (passthrough)"],
+          ["Star (*)", "Geometric retry sum: 1 / (1 − p) (guarded for p < 1)"]
+        ]
       }
     };
 
@@ -939,6 +1006,10 @@
       const box = document.getElementById("evoReading");
       const bd = document.getElementById("evoBreakdown");
       document.getElementById("evoAha").textContent = p.aha;
+      document.getElementById("evoRigType").textContent = p.rigType;
+      document.getElementById("evoRigRows").innerHTML = p.rigRows
+        .map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`)
+        .join("");
       document.getElementById("retryStoryCallout").style.display = meter === "fastest" ? "flex" : "none";
       document.getElementById("maxFlowCallout").style.display = meter === "widest" ? "flex" : "none";
       if (!resp.ok) {
