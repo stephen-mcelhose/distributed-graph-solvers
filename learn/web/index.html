@@ -184,9 +184,68 @@
       color: var(--gold);
       border: 1px solid rgba(245, 185, 66, 0.35);
     }
+    .breakdown {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      background: rgba(56, 189, 248, 0.07);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+    .breakdown code { color: var(--gold); font-size: 0.78rem; }
+    .tip-hint {
+      font-size: 0.77rem;
+      color: var(--muted);
+      margin: 6px 0 0;
+    }
+    .metric-tile[data-tip-title], td[data-tip-title], [data-tip-title] {
+      cursor: help;
+    }
+    .metric-tile[data-tip-title]:hover {
+      border-color: var(--teal);
+      background: #111923;
+    }
+    td[data-tip-title]:hover {
+      background: rgba(56, 189, 248, 0.12);
+    }
+    .svg-hit { cursor: help; }
+    #tooltip {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      max-width: 330px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: rgba(11, 16, 23, 0.97);
+      border: 1px solid var(--teal);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      color: var(--text);
+      font-size: 0.8rem;
+      line-height: 1.42;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.12s ease, transform 0.12s ease;
+    }
+    #tooltip.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    #tooltip .tt-title {
+      font-weight: 700;
+      color: var(--gold);
+      margin-bottom: 4px;
+      font-size: 0.82rem;
+    }
+    #tooltip .tt-body { color: #d6e0ea; white-space: pre-line; }
   </style>
 </head>
 <body>
+  <div id="tooltip" role="tooltip" aria-hidden="true">
+    <div class="tt-title"></div>
+    <div class="tt-body"></div>
+  </div>
   <header>
     <div>
       <h1>Graph Fold — Draw a Box Around a Subsystem Boundary, Measure at the Edge</h1>
@@ -223,11 +282,12 @@
         </div>
 
         <svg id="evoSvg" viewBox="0 0 620 310"></svg>
+        <div class="tip-hint">Hover any edge, node, or table cell to inspect its value and fold formula.</div>
 
         <div class="slider-row">
           <label for="loopSlider"><span id="loopLabel">Internal retry loop weight on Node 3</span>:</label>
           <strong id="loopVal">10</strong>
-          <input id="loopSlider" type="range" min="0" max="50" step="5" value="10" />
+          <input id="loopSlider" type="range" min="0" max="40" step="5" value="10" />
         </div>
       </div>
 
@@ -238,6 +298,7 @@
           <div style="font-size:0.8rem;color:var(--muted);">Door 1 (Ingress) → Door 2 (Egress)</div>
           <div id="evoBig" class="big-num">—</div>
           <div id="evoNarration" style="font-size:0.86rem;"></div>
+          <div id="evoBreakdown" class="breakdown"></div>
         </div>
         <table>
           <thead><tr><th>From \ To</th><th>Door 1</th><th>Door 2</th></tr></thead>
@@ -263,6 +324,7 @@
           <button id="backdoorBtn" class="danger">⚡ Poke Backdoor Wire (Node 4 → Node 5)</button>
         </div>
         <svg id="twoBoxSvg" viewBox="0 0 620 310"></svg>
+        <div class="tip-hint">Hover any wire or box to inspect its hop latencies and boundary isolation.</div>
       </div>
       <div class="card">
         <h2>Parallel Scatter-Gather Result</h2>
@@ -271,6 +333,7 @@
           <div style="font-size:0.8rem;color:var(--muted);">Fastest Route Across Both Boxes (Door 1 → Door 2)</div>
           <div id="twoBoxBig" class="big-num">—</div>
           <div id="twoBoxNarration" style="font-size:0.86rem;"></div>
+          <div id="twoBoxBreakdown" class="breakdown"></div>
         </div>
         <div class="aha">
           <strong>Aha! Boundary Precondition:</strong> Parallel scatter-gather is mathematically exact <em>if and only if</em> zero edges bypass the declared Edge Doors (<code>CapturingStates</code>). A single wire poked through the wall triggers <code>SemiringBackdoorEdgesError</code> immediately instead of silently returning a wrong answer.
@@ -285,34 +348,8 @@
         <p class="subtitle">
           Draw a box around <strong>Planner → ToolCall → Verifier</strong>. What do you want to measure at the workflow edge (<code>Prompt → Resolved / Escalated</code>)? Measure <strong>completion rate, mean latency, tail-risk spread (stddev), hops, token cost, and surprisal</strong> in one fold.
         </p>
-        <svg id="agentSvg" viewBox="0 0 620 270">
-          <defs>
-            <marker id="agArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
-            </marker>
-          </defs>
-          <rect x="115" y="25" width="380" height="220" rx="16" fill="rgba(56,189,248,0.04)" stroke="#38bdf8" stroke-width="2" stroke-dasharray="7 5" />
-          <text x="305" y="18" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="600">AGENT EXECUTION SUBSYSTEM</text>
-          <line x1="120" y1="135" x2="180" y2="135" stroke="#64748b" stroke-width="2" marker-end="url(#agArr)" />
-          <line x1="230" y1="135" x2="285" y2="135" stroke="#64748b" stroke-width="2" marker-end="url(#agArr)" />
-          <line x1="335" y1="135" x2="390" y2="135" stroke="#64748b" stroke-width="2" marker-end="url(#agArr)" />
-          <line x1="435" y1="122" x2="495" y2="85" stroke="#34d399" stroke-width="2.2" marker-end="url(#agArr)" />
-          <line x1="435" y1="148" x2="495" y2="185" stroke="#f87171" stroke-width="2.2" marker-end="url(#agArr)" />
-          <path d="M 412 160 C 380 225, 240 225, 205 160" fill="none" stroke="#f5b942" stroke-width="2.4" marker-end="url(#agArr)" />
-          <text id="agRetryLbl" x="305" y="218" text-anchor="middle" fill="#f5b942" font-size="12" font-weight="700">retry p = 0.25 (+50ms)</text>
-          <circle cx="95" cy="135" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" />
-          <text x="95" y="139" text-anchor="middle" fill="#f5b942" font-size="11" font-weight="700">Prompt</text>
-          <circle cx="205" cy="135" r="23" fill="#1e293b" stroke="#64748b" stroke-width="2" />
-          <text x="205" y="139" text-anchor="middle" fill="#e2e8f0" font-size="11">Planner</text>
-          <circle cx="310" cy="135" r="23" fill="#1e293b" stroke="#64748b" stroke-width="2" />
-          <text x="310" y="139" text-anchor="middle" fill="#e2e8f0" font-size="11">Tool</text>
-          <circle cx="415" cy="135" r="23" fill="#1e293b" stroke="#64748b" stroke-width="2" />
-          <text x="415" y="139" text-anchor="middle" fill="#e2e8f0" font-size="11">Verify</text>
-          <circle cx="520" cy="75" r="24" fill="#1b2430" stroke="#34d399" stroke-width="3" />
-          <text x="520" y="79" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700">Resolved</text>
-          <circle cx="520" cy="195" r="24" fill="#1b2430" stroke="#f87171" stroke-width="3" />
-          <text x="520" y="199" text-anchor="middle" fill="#f87171" font-size="10" font-weight="700">Escalate</text>
-        </svg>
+        <svg id="agentSvg" viewBox="0 0 620 270"></svg>
+        <div class="tip-hint">Hover any transition arrow or metric tile to see its exact cost and formula.</div>
         <div class="slider-row">
           <label for="agRetrySlider">Verifier retry probability (watch tail-risk StdDev explode faster than Mean!):</label>
           <strong id="agRetryVal">0.25</strong>
@@ -324,12 +361,12 @@
         <h2>Single-Pass Workflow Edge Readings</h2>
         <p class="subtitle">Computed live by <code>agent.AnalyzeRetryLoop</code> &amp; <code>agent.AnalyzeMultiMetric</code> in Go WASM.</p>
         <div class="metric-grid">
-          <div class="metric-tile"><div class="k">P(Resolved)</div><div id="agProb" class="v">—</div></div>
-          <div class="metric-tile"><div class="k">Mean Latency</div><div id="agMean" class="v">—</div></div>
-          <div class="metric-tile"><div class="k">Tail Spread (StdDev)</div><div id="agStd" class="v">—</div></div>
-          <div class="metric-tile"><div class="k">Mean Hops</div><div id="agHops" class="v">—</div></div>
-          <div class="metric-tile"><div class="k">Mean Token Cost</div><div id="agCost" class="v">—</div></div>
-          <div class="metric-tile"><div class="k">Mean Surprisal (nats)</div><div id="agSurp" class="v">—</div></div>
+          <div id="tileAgProb" class="metric-tile"><div class="k">P(Resolved)</div><div id="agProb" class="v">—</div></div>
+          <div id="tileAgMean" class="metric-tile"><div class="k">Mean Latency</div><div id="agMean" class="v">—</div></div>
+          <div id="tileAgStd" class="metric-tile"><div class="k">Tail Spread (StdDev)</div><div id="agStd" class="v">—</div></div>
+          <div id="tileAgHops" class="metric-tile"><div class="k">Mean Hops</div><div id="agHops" class="v">—</div></div>
+          <div id="tileAgCost" class="metric-tile"><div class="k">Mean Token Cost</div><div id="agCost" class="v">—</div></div>
+          <div id="tileAgSurp" class="metric-tile"><div class="k">Mean Surprisal (nats)</div><div id="agSurp" class="v">—</div></div>
         </div>
         <div class="aha">
           <strong>Aha! Multi-Measurement at the Edge:</strong> You are still just asking <em>"what do I want to measure at the edge of this box?"</em> Nesting <code>Dual(Dual(SumProduct))</code> (<code>SecondOrderExpectation</code>) gives exact mean + variance across infinite retries in 1 pass, and <code>VectorDual4</code> measures 4 operational cost channels simultaneously.
@@ -344,22 +381,8 @@
         <p class="subtitle">
           Draw a box around passive interior Bus 3. Measure both the <strong>equivalent direct wire admittance</strong> between Terminal Buses 1 &amp; 2 and <strong>how much it shifts if line 1–3 degrades</strong> — in one fold.
         </p>
-        <svg viewBox="0 0 620 230">
-          <rect x="130" y="25" width="360" height="180" rx="16" fill="rgba(56,189,248,0.04)" stroke="#38bdf8" stroke-width="2" stroke-dasharray="7 5" />
-          <text x="310" y="18" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="600">PASSIVE INTERIOR NETWORK</text>
-          <line x1="154" y1="150" x2="290" y2="80" stroke="#f5b942" stroke-width="3" />
-          <text id="kLbl13" x="205" y="102" fill="#f5b942" font-size="12" font-weight="700">y13 = 2.0 S (watched)</text>
-          <line x1="330" y1="80" x2="466" y2="150" stroke="#64748b" stroke-width="2.5" />
-          <text id="kLbl23" x="415" y="102" fill="#cbd5e1" font-size="12">y23 = 3.0 S</text>
-          <line x1="154" y1="155" x2="466" y2="155" stroke="#64748b" stroke-width="2.5" />
-          <text id="kLbl12" x="310" y="178" text-anchor="middle" fill="#cbd5e1" font-size="12">y12 = 1.0 S</text>
-          <circle cx="310" cy="72" r="22" fill="#1e293b" stroke="#64748b" stroke-width="2" />
-          <text x="310" y="76" text-anchor="middle" fill="#e2e8f0" font-size="11">Bus 3</text>
-          <circle cx="130" cy="155" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" />
-          <text x="130" y="159" text-anchor="middle" fill="#f5b942" font-size="11" font-weight="700">Bus 1</text>
-          <circle cx="490" cy="155" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" />
-          <text x="490" y="159" text-anchor="middle" fill="#f5b942" font-size="11" font-weight="700">Bus 2</text>
-        </svg>
+        <svg id="kronSvg" viewBox="0 0 620 230"></svg>
+        <div class="tip-hint">Hover any transmission line, bus, or meter tile to see the Kron formula.</div>
         <div class="slider-row">
           <label for="y13Slider">Watched line 1–3 admittance y13 (S):</label>
           <strong id="y13Val">2.0</strong>
@@ -376,9 +399,10 @@
         <h2>Terminal Bus Meter &amp; Exact Sensitivity</h2>
         <p class="subtitle">Computed live by <code>kron.ReduceGridWithSensitivity</code> in Go WASM.</p>
         <div class="metric-grid">
-          <div class="metric-tile"><div class="k">Equivalent Admittance y_eff(1↔2)</div><div id="kEff" class="v">—</div></div>
-          <div class="metric-tile"><div class="k">Exact Sensitivity ∂y_eff / ∂y13</div><div id="kSens" class="v">—</div></div>
+          <div id="tileKEff" class="metric-tile"><div class="k">Equivalent Admittance y_eff(1↔2)</div><div id="kEff" class="v">—</div></div>
+          <div id="tileKSens" class="metric-tile"><div class="k">Exact Sensitivity ∂y_eff / ∂y13</div><div id="kSens" class="v">—</div></div>
         </div>
+        <div id="kronBreakdown" class="breakdown"></div>
         <div class="aha">
           <strong>Aha! Forward-Mode Autodiff on Graphs:</strong> Lifting <code>LinearField</code> with <code>Dual[float64]</code> differentiates the entire Kron reduction in one pass — exact partial derivatives with zero finite-difference noise.
         </div>
@@ -453,15 +477,144 @@
       }
     };
 
+    function escAttr(s) {
+      return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function setTip(el, title, body) {
+      if (!el) return;
+      el.setAttribute("data-tip-title", title);
+      el.setAttribute("data-tip-body", body);
+    }
+
+    // Delegated floating tooltip controller (works for both HTML and SVG elements).
+    const tooltipEl = document.getElementById("tooltip");
+    const ttTitleEl = tooltipEl.querySelector(".tt-title");
+    const ttBodyEl = tooltipEl.querySelector(".tt-body");
+
+    function positionTooltip(clientX, clientY) {
+      const pad = 14;
+      const rect = tooltipEl.getBoundingClientRect();
+      let left = clientX + pad;
+      let top = clientY + pad;
+      if (left + rect.width > window.innerWidth - 10) {
+        left = Math.max(10, clientX - rect.width - pad);
+      }
+      if (top + rect.height > window.innerHeight - 10) {
+        top = Math.max(10, clientY - rect.height - pad);
+      }
+      tooltipEl.style.left = `${left}px`;
+      tooltipEl.style.top = `${top}px`;
+    }
+
+    document.addEventListener("pointermove", (ev) => {
+      const target = ev.target && ev.target.closest ? ev.target.closest("[data-tip-title]") : null;
+      if (!target) {
+        tooltipEl.classList.remove("visible");
+        tooltipEl.setAttribute("aria-hidden", "true");
+        return;
+      }
+      ttTitleEl.textContent = target.getAttribute("data-tip-title") || "";
+      ttBodyEl.textContent = target.getAttribute("data-tip-body") || "";
+      tooltipEl.classList.add("visible");
+      tooltipEl.setAttribute("aria-hidden", "false");
+      positionTooltip(ev.clientX, ev.clientY);
+    });
+
+    document.addEventListener("pointerleave", () => {
+      tooltipEl.classList.remove("visible");
+      tooltipEl.setAttribute("aria-hidden", "true");
+    });
+
+    function fmtEdgeWeight(w, unit) {
+      return unit ? `${w} ${unit}` : String(w);
+    }
+
+    function evoBreakdownText(meter, loop) {
+      if (meter === "fastest") {
+        return `Paths from Door 1 → Door 2:\n• 1→3 (8) → 5 (7) → 2 (6) = 21 ms\n• 1→3 (8) → 6 (4) → 2 (9) = 21 ms (tie)\n• 1→4 (12) → 6 (5) → 2 (9) = 26 ms\nFastest = min(21, 21, 26) = 21 ms. Node 3's +${loop} ms self-loop is skipped (never speeds up a route).`;
+      }
+      if (meter === "widest") {
+        return `Bottleneck capacity of each Door 1 → Door 2 path:\n• 1→3→5→2: min(25, 10, 30) = 10 Gbps\n• 1→3→6→2: min(25, 15, 22) = 15 Gbps\n• 1→4→6→2: min(20, 18, 22) = 18 Gbps\nWidest = max(10, 15, 18) = 18 Gbps. Node 3's loop (${loop} Gbps) never widens a bottleneck.`;
+      }
+      if (meter === "reachable") {
+        return `Boolean continuity: at least one active path exists from Door 1 to Door 2 (1→3→5→2 and 1→4→6→2), so OR of all paths = YES.`;
+      }
+      const mult = (1 / (1 - loop)).toFixed(3);
+      const upper = (0.6 * (1 / (1 - loop)) * 0.5).toFixed(4);
+      const lower = (0.4 * 0.5).toFixed(4);
+      const total = (0.6 * (1 / (1 - loop)) * 0.5 + 0.4 * 0.5).toFixed(4);
+      const regime = loop <= 0.5
+        ? "Node 3's outgoing weights add up to ≤ 1.0, so this reads as a true completion probability."
+        : "Node 3's outgoing weights exceed 1.0 (p + 0.5 > 1), so this becomes an unnormalized visit-weighted total (> 100%) — still finite as long as p < 1.";
+      return `Upper path through Node 3 loop: 0.6 × 1/(1−${loop.toFixed(2)}) × 0.5 × 1.0 = 0.6 × ${mult} × 0.5 = ${upper}\nLower path (1→4→6→2): 0.4 × 0.5 × 1.0 = ${lower}\nTotal path weight = ${upper} + ${lower} = ${total}.\n${regime}`;
+    }
+
+    function edgeTooltip(e, meter, unit, isNew, step, prevStep) {
+      const aName = evoCoords[e.from].label;
+      const bName = evoCoords[e.to].label;
+      const valStr = fmtEdgeWeight(e.weight, unit);
+      if (e.from === e.to) {
+        let loopNote = "Self-loop collapsed by Star(a) when this node folds.";
+        if (meter === "fastest") loopNote = `Non-negative retry delay (+${valStr}): Star(${e.weight}) = 0 ms, so fastest-route ignores extra loops.`;
+        if (meter === "widest") loopNote = `Internal loop capacity (${valStr}): Star(${e.weight}) = +Inf (passthrough), so loops never widen a path.`;
+        if (meter === "reachable") loopNote = "Active internal loop: Star(YES) = YES (reachability is unchanged).";
+        if (meter === "probability") loopNote = `Retry weight p = ${e.weight}: geometric loop closure Star(p) = 1 / (1 − p) = ${(1 / (1 - Number(e.weight))).toFixed(3)}× expected visits.`;
+        return { title: `${aName} ↺ ${aName} (${valStr})`, body: loopNote };
+      }
+      if (!isNew || !prevStep) {
+        return {
+          title: `${aName} → ${bName}: ${valStr}`,
+          body: `Direct edge weight in the subsystem graph (${meter} meter).`
+        };
+      }
+      const pivots = step.pivotNodes || [];
+      const prevMap = new Map(prevStep.edges.map(pe => [`${pe.from}->${pe.to}`, pe.weight]));
+      const contribs = [];
+      for (const piv of pivots) {
+        const inW = prevMap.get(`${e.from}->${piv}`);
+        const outW = prevMap.get(`${piv}->${e.to}`);
+        if (inW !== undefined && outW !== undefined) {
+          const loopW = prevMap.get(`${piv}->${piv}`);
+          const loopTxt = loopW !== undefined ? ` (with ${evoCoords[piv].label} loop ${fmtEdgeWeight(loopW, unit)})` : "";
+          contribs.push(`via ${evoCoords[piv].label}: ${fmtEdgeWeight(inW, unit)} ⊗ ${fmtEdgeWeight(outW, unit)}${loopTxt}`);
+        }
+      }
+      if (pivots.length === 2) {
+        const [p0, p1] = pivots;
+        if (prevMap.has(`${p0}->${p1}`) && prevMap.has(`${e.from}->${p0}`) && prevMap.has(`${p1}->${e.to}`)) {
+          contribs.push(`cross-pivot path ${evoCoords[p0].label} → ${evoCoords[p1].label}`);
+        }
+        if (prevMap.has(`${p1}->${p0}`) && prevMap.has(`${e.from}->${p1}`) && prevMap.has(`${p0}->${e.to}`)) {
+          contribs.push(`cross-pivot path ${evoCoords[p1].label} → ${evoCoords[p0].label}`);
+        }
+      }
+      const directOld = prevMap.get(`${e.from}->${e.to}`);
+      if (directOld !== undefined) {
+        contribs.unshift(`previous direct edge: ${fmtEdgeWeight(directOld, unit)}`);
+      }
+      const summary = contribs.length > 0
+        ? `Folded pivot(s) ${pivots.map(id => evoCoords[id].label).join(", ")}:\n• ${contribs.join("\n• ")}\nResult = ${valStr}`
+        : `Synthesized shortcut created when folding pivot(s) ${pivots.map(id => evoCoords[id].label).join(", ")} → ${valStr}.`;
+      return { title: `Gold Shortcut: ${aName} → ${bName} = ${valStr}`, body: summary };
+    }
+
     function renderEvoSvg() {
       const svg = document.getElementById("evoSvg");
       const step = evoSteps[currentStep];
       if (!step) return;
+      const meter = document.getElementById("meterSelect").value;
+      const unit = evoPresets[meter].unit;
       const activeSet = new Set(step.activeNodes);
       const nextStep = evoSteps[currentStep + 1];
       const nextPivots = new Set(nextStep ? nextStep.pivotNodes : []);
-      const prevEdges = currentStep > 0
-        ? new Set(evoSteps[currentStep - 1].edges.map(e => `${e.from}->${e.to}:${e.weight}`))
+      const prevStep = currentStep > 0 ? evoSteps[currentStep - 1] : null;
+      const prevEdges = prevStep
+        ? new Set(prevStep.edges.map(e => `${e.from}->${e.to}:${e.weight}`))
         : new Set();
 
       let html = `
@@ -484,16 +637,27 @@
         const color = isNew ? "#f5b942" : "#64748b";
         const width = isNew ? 3.2 : 1.9;
         const marker = isNew ? "url(#eArrGold)" : "url(#eArr)";
+        const tip = edgeTooltip(e, meter, unit, isNew, step, prevStep);
+        const tipAttrs = `class="svg-hit" data-tip-title="${escAttr(tip.title)}" data-tip-body="${escAttr(tip.body)}"`;
+        const lbl = fmtEdgeWeight(e.weight, unit);
         if (e.from === e.to) {
-          html += `<path d="M ${a.x-10} ${a.y-20} C ${a.x-28} ${a.y-58}, ${a.x+28} ${a.y-58}, ${a.x+10} ${a.y-20}" fill="none" stroke="${color}" stroke-width="${width}" marker-end="${marker}" />`;
-          html += `<text x="${a.x}" y="${a.y-52}" text-anchor="middle" fill="${color}" font-size="11">${e.weight}</text>`;
+          const d = `M ${a.x-10} ${a.y-20} C ${a.x-28} ${a.y-58}, ${a.x+28} ${a.y-58}, ${a.x+10} ${a.y-20}`;
+          html += `<g ${tipAttrs}>
+            <path d="${d}" fill="none" stroke="transparent" stroke-width="14" />
+            <path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" marker-end="${marker}" />
+            <text x="${a.x}" y="${a.y-52}" text-anchor="middle" fill="${color}" font-size="11" font-weight="600">${lbl}</text>
+          </g>`;
         } else {
           const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy) || 1;
           const x1 = a.x + (dx / dist) * 24, y1 = a.y + (dy / dist) * 24;
           const x2 = b.x - (dx / dist) * 26, y2 = b.y - (dy / dist) * 26;
-          html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}" marker-end="${marker}" />`;
-          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 - 6;
-          html += `<text x="${mx}" y="${my}" text-anchor="middle" fill="${isNew ? '#f5b942' : '#cbd5e1'}" font-size="11" font-weight="${isNew ? '700' : '400'}">${e.weight}</text>`;
+          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 - 7;
+          html += `<g ${tipAttrs}>
+            <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="14" />
+            <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}" marker-end="${marker}" />
+            <rect x="${mx-24}" y="${my-11}" width="48" height="15" rx="4" fill="#0c1116" fill-opacity="0.88" />
+            <text x="${mx}" y="${my}" text-anchor="middle" fill="${isNew ? '#f5b942' : '#cbd5e1'}" font-size="11" font-weight="${isNew ? '700' : '500'}">${lbl}</text>
+          </g>`;
         }
       }
 
@@ -504,7 +668,13 @@
         const opacity = alive ? 1 : 0.14;
         const stroke = pos.cap ? "#f5b942" : (isNextPivot ? "#38bdf8" : "#64748b");
         const sw = pos.cap || isNextPivot ? 3 : 2;
-        html += `<g opacity="${opacity}">
+        const nTitle = pos.cap ? `${pos.label} (Boundary Door)` : `${pos.label} (Internal Node)`;
+        const nBody = pos.cap
+          ? "Kept on the subsystem boundary (CapturingStates). All internal paths fold onto shortcuts between these doors."
+          : (!alive
+              ? "Already folded away into gold shortcut edges on an earlier pass."
+              : (isNextPivot ? "Highlighted blue: this internal node folds away on the next 2×2 elimination pass." : "Active internal node inside the box; will fold on a later pass."));
+        html += `<g opacity="${opacity}" class="svg-hit" data-tip-title="${escAttr(nTitle)}" data-tip-body="${escAttr(nBody)}">
           <circle cx="${pos.x}" cy="${pos.y}" r="${pos.cap ? 24 : 21}" fill="#1b2430" stroke="${stroke}" stroke-width="${sw}" />
           <text x="${pos.x}" y="${pos.y+4}" text-anchor="middle" fill="${pos.cap ? '#f5b942' : '#e2e8f0'}" font-size="11" font-weight="${pos.cap ? '700' : '500'}">${pos.label}</text>
         </g>`;
@@ -528,11 +698,18 @@
         meter, capturingStates: [1, 2], edges: p.edges(loop)
       })));
       const box = document.getElementById("evoReading");
+      const bd = document.getElementById("evoBreakdown");
       document.getElementById("evoAha").textContent = p.aha;
       if (!resp.ok) {
         box.classList.add("error");
         document.getElementById("evoBig").textContent = "GUARD TRIPPED";
         document.getElementById("evoNarration").textContent = resp.error;
+        bd.textContent = "A loop with retry weight p ≥ 1.0 never terminates (geometric sum 1/(1−p) diverges), so SumProductGuard stops the fold before NaN/Inf can corrupt downstream metrics.";
+        for (const id of ["e00", "e01", "e10", "e11"]) {
+          const el = document.getElementById(id);
+          el.textContent = "—";
+          setTip(el, "Guard Tripped", "Reduction halted by SumProductGuard before producing a boundary matrix.");
+        }
         return;
       }
       box.classList.remove("error");
@@ -540,10 +717,20 @@
       if (currentStep >= evoSteps.length) currentStep = evoSteps.length - 1;
       const v01 = resp.values[0][1];
       document.getElementById("evoBig").textContent = p.unit ? `${v01} ${p.unit}` : v01;
-      document.getElementById("e00").textContent = resp.values[0][0];
-      document.getElementById("e01").textContent = resp.values[0][1];
-      document.getElementById("e10").textContent = resp.values[1][0];
-      document.getElementById("e11").textContent = resp.values[1][1];
+      bd.style.whiteSpace = "pre-line";
+      bd.textContent = evoBreakdownText(meter, loop);
+
+      const cells = [
+        ["e00", resp.values[0][0], "Door 1 → Door 1", "No path loops back to Door 1, so this cell reads 'no path' (semiring Zero)."],
+        ["e01", resp.values[0][1], "Door 1 → Door 2", evoBreakdownText(meter, loop)],
+        ["e10", resp.values[1][0], "Door 2 → Door 1", "No edges point backward from Door 2 to Door 1, so this cell reads 'no path' (semiring Zero)."],
+        ["e11", resp.values[1][1], "Door 2 → Door 2", "No path leaves Door 2 and loops back to Door 2, so this cell reads 'no path' (semiring Zero)."],
+      ];
+      for (const [id, val, title, body] of cells) {
+        const el = document.getElementById(id);
+        el.textContent = p.unit && val !== "+Inf" && val !== "-Inf" ? `${val} ${p.unit}` : val;
+        setTip(el, `${title}: ${el.textContent}`, body);
+      }
       renderEvoSvg();
     }
 
@@ -561,24 +748,49 @@
         subdomains: { "3": "box-a", "4": "box-a", "5": "box-b", "6": "box-b" }
       })));
 
+      const tbEdges = [
+        { x1: 115, y1: 145, x2: 212, y2: 92, lbl: "6 ms", title: "Box A: Door 1 → Node 3 (6 ms)", body: "First hop into Subdomain Box A." },
+        { x1: 250, y1: 85, x2: 370, y2: 85, lbl: "5 ms", title: "Box A: Node 3 → Node 4 (5 ms)", body: "Internal hop inside Subdomain Box A." },
+        { x1: 408, y1: 92, x2: 505, y2: 145, lbl: "4 ms", title: "Box A: Node 4 → Door 2 (4 ms)", body: "Exit hop from Box A. Total Box A route = 6 + 5 + 4 = 15 ms." },
+        { x1: 115, y1: 165, x2: 212, y2: 218, lbl: "9 ms", title: "Box B: Door 1 → Node 5 (9 ms)", body: "First hop into Subdomain Box B." },
+        { x1: 250, y1: 225, x2: 370, y2: 225, lbl: "3 ms", title: "Box B: Node 5 → Node 6 (3 ms)", body: "Internal hop inside Subdomain Box B." },
+        { x1: 408, y1: 218, x2: 505, y2: 165, lbl: "5 ms", title: "Box B: Node 6 → Door 2 (5 ms)", body: "Exit hop from Box B. Total Box B route = 9 + 3 + 5 = 17 ms." },
+      ];
+
       const svg = document.getElementById("twoBoxSvg");
+      let edgeSvg = "";
+      for (const e of tbEdges) {
+        const mx = (e.x1 + e.x2) / 2, my = (e.y1 + e.y2) / 2 - 6;
+        edgeSvg += `<g class="svg-hit" data-tip-title="${escAttr(e.title)}" data-tip-body="${escAttr(e.body)}">
+          <line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="transparent" stroke-width="14" />
+          <line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="#64748b" stroke-width="2" />
+          <rect x="${mx-20}" y="${my-11}" width="40" height="15" rx="4" fill="#0c1116" fill-opacity="0.9" />
+          <text x="${mx}" y="${my}" text-anchor="middle" fill="#cbd5e1" font-size="11">${e.lbl}</text>
+        </g>`;
+      }
+
       svg.innerHTML = `
-        <rect x="110" y="25" width="400" height="115" rx="14" fill="rgba(56,189,248,0.05)" stroke="#38bdf8" stroke-width="2" stroke-dasharray="6 4" />
-        <text x="310" y="44" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="600">SUBDOMAIN BOX A (Nodes 3, 4)</text>
-        <rect x="110" y="170" width="400" height="115" rx="14" fill="rgba(52,211,153,0.05)" stroke="#34d399" stroke-width="2" stroke-dasharray="6 4" />
-        <text x="310" y="274" text-anchor="middle" fill="#34d399" font-size="11" font-weight="600">SUBDOMAIN BOX B (Nodes 5, 6)</text>
-        <line x1="115" y1="145" x2="220" y2="88" stroke="#64748b" stroke-width="2" />
-        <line x1="242" y1="85" x2="378" y2="85" stroke="#64748b" stroke-width="2" />
-        <line x1="400" y1="88" x2="505" y2="145" stroke="#64748b" stroke-width="2" />
-        <line x1="115" y1="165" x2="220" y2="222" stroke="#64748b" stroke-width="2" />
-        <line x1="242" y1="225" x2="378" y2="225" stroke="#64748b" stroke-width="2" />
-        <line x1="400" y1="222" x2="505" y2="165" stroke="#64748b" stroke-width="2" />
-        ${hasBackdoor ? `<line x1="390" y1="106" x2="232" y2="205" stroke="#f87171" stroke-width="4" stroke-dasharray="5 3" />
-          <text x="310" y="158" text-anchor="middle" fill="#f87171" font-size="12" font-weight="700">BACKDOOR LEAK (4 → 5)</text>` : ""}
-        <circle cx="95" cy="155" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" />
-        <text x="95" y="159" text-anchor="middle" fill="#f5b942" font-size="11" font-weight="700">Door 1</text>
-        <circle cx="525" cy="155" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" />
-        <text x="525" y="159" text-anchor="middle" fill="#f5b942" font-size="11" font-weight="700">Door 2</text>
+        <rect x="110" y="25" width="400" height="115" rx="14" fill="rgba(56,189,248,0.05)" stroke="#38bdf8" stroke-width="2" stroke-dasharray="6 4"
+          class="svg-hit" data-tip-title="Subdomain Box A (Nodes 3, 4)" data-tip-body="Folds independently on Worker A: 6 + 5 + 4 = 15 ms." />
+        <text x="310" y="44" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="600">SUBDOMAIN BOX A (Nodes 3, 4 → 15 ms)</text>
+        <rect x="110" y="170" width="400" height="115" rx="14" fill="rgba(52,211,153,0.05)" stroke="#34d399" stroke-width="2" stroke-dasharray="6 4"
+          class="svg-hit" data-tip-title="Subdomain Box B (Nodes 5, 6)" data-tip-body="Folds independently on Worker B: 9 + 3 + 5 = 17 ms." />
+        <text x="310" y="274" text-anchor="middle" fill="#34d399" font-size="11" font-weight="600">SUBDOMAIN BOX B (Nodes 5, 6 → 17 ms)</text>
+        ${edgeSvg}
+        ${hasBackdoor ? `<g class="svg-hit" data-tip-title="BACKDOOR LEAK: Node 4 → Node 5 (1 ms)" data-tip-body="Connects internal Box A directly to internal Box B without passing through Door 1 or Door 2. Parallel scatter-gather rejects this with SemiringBackdoorEdgesError.">
+          <line x1="390" y1="106" x2="232" y2="205" stroke="transparent" stroke-width="16" />
+          <line x1="390" y1="106" x2="232" y2="205" stroke="#f87171" stroke-width="4" stroke-dasharray="5 3" />
+          <rect x="235" y="145" width="150" height="18" rx="4" fill="#0c1116" fill-opacity="0.92" />
+          <text x="310" y="158" text-anchor="middle" fill="#f87171" font-size="11" font-weight="700">BACKDOOR 4 → 5 (1 ms)</text>
+        </g>` : ""}
+        <g class="svg-hit" data-tip-title="Door 1 (Shared Ingress)" data-tip-body="Declared boundary door shared by both Box A and Box B.">
+          <circle cx="95" cy="155" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" />
+          <text x="95" y="159" text-anchor="middle" fill="#f5b942" font-size="11" font-weight="700">Door 1</text>
+        </g>
+        <g class="svg-hit" data-tip-title="Door 2 (Shared Egress)" data-tip-body="Declared boundary door where Box A (15 ms) and Box B (17 ms) gather via min(15, 17).">
+          <circle cx="525" cy="155" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" />
+          <text x="525" y="159" text-anchor="middle" fill="#f5b942" font-size="11" font-weight="700">Door 2</text>
+        </g>
         <circle cx="230" cy="85" r="20" fill="#1e293b" stroke="#38bdf8" stroke-width="2" /><text x="230" y="89" text-anchor="middle" fill="#e2e8f0" font-size="11">3</text>
         <circle cx="390" cy="85" r="20" fill="#1e293b" stroke="#38bdf8" stroke-width="2" /><text x="390" y="89" text-anchor="middle" fill="#e2e8f0" font-size="11">4</text>
         <circle cx="230" cy="225" r="20" fill="#1e293b" stroke="#34d399" stroke-width="2" /><text x="230" y="229" text-anchor="middle" fill="#e2e8f0" font-size="11">5</text>
@@ -586,23 +798,96 @@
       `;
 
       const box = document.getElementById("twoBoxReading");
+      const bd = document.getElementById("twoBoxBreakdown");
+      bd.style.whiteSpace = "pre-line";
       if (!resp.ok) {
         box.classList.add("error");
         document.getElementById("twoBoxBig").textContent = "BACKDOOR DETECTED";
         document.getElementById("twoBoxNarration").textContent = resp.error;
+        bd.textContent = "Why rejected: Node 4 (Box A) → Node 5 (Box B) crosses between subdomains without going through Door 1 or Door 2. Either promote Node 4 or 5 to a Boundary Door, or merge the two boxes.";
       } else {
         box.classList.remove("error");
         document.getElementById("twoBoxBig").textContent = `${resp.values[0][1]} ms`;
-        document.getElementById("twoBoxNarration").textContent = "Clean separation! Box A (15 ms) and Box B (17 ms) folded in parallel and gathered to min(15, 17) = 15 ms.";
+        document.getElementById("twoBoxNarration").textContent = "Clean separation! Box A and Box B folded in parallel with zero inter-worker communication.";
+        bd.textContent = "• Box A (1→3→4→2): 6 + 5 + 4 = 15 ms\n• Box B (1→5→6→2): 9 + 3 + 5 = 17 ms\n• Gather at boundary: min(15, 17) = 15 ms";
       }
     }
 
     function runAgent() {
       if (!wasmReady) return;
-      const p = parseFloat(document.getElementById("agRetrySlider").value);
-      document.getElementById("agRetryVal").textContent = p.toFixed(2);
-      document.getElementById("agRetryLbl").textContent = `retry p = ${p.toFixed(2)} (+50ms)`;
-      const resp = JSON.parse(window.dgsAnalyzeAgent(JSON.stringify({ retryProb: p })));
+      const r = parseFloat(document.getElementById("agRetrySlider").value);
+      const passProb = (1.0 - r) * 0.8;
+      const escProb = (1.0 - r) * 0.2;
+      document.getElementById("agRetryVal").textContent = r.toFixed(2);
+
+      const svg = document.getElementById("agentSvg");
+      svg.innerHTML = `
+        <defs>
+          <marker id="agArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+          </marker>
+          <marker id="agArrGold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#f5b942" />
+          </marker>
+        </defs>
+        <rect x="115" y="25" width="380" height="220" rx="16" fill="rgba(56,189,248,0.04)" stroke="#38bdf8" stroke-width="2" stroke-dasharray="7 5" />
+        <text x="305" y="18" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="600">AGENT EXECUTION SUBSYSTEM</text>
+
+        <g class="svg-hit" data-tip-title="Prompt → Planner" data-tip-body="p = 1.00 • Latency: 0 ms • Hops: 1 • Token Cost: $0.000\nEntry handoff from user prompt into the Planner.">
+          <line x1="120" y1="135" x2="180" y2="135" stroke="transparent" stroke-width="14" />
+          <line x1="120" y1="135" x2="180" y2="135" stroke="#64748b" stroke-width="2" marker-end="url(#agArr)" />
+          <text x="150" y="126" text-anchor="middle" fill="#94a3b8" font-size="10">0ms</text>
+        </g>
+
+        <g class="svg-hit" data-tip-title="Planner → ToolCall" data-tip-body="p = 1.00 • Latency: 100 ms • Hops: 1 • Token Cost: $0.020\nPlanner LLM generates tool arguments.">
+          <line x1="230" y1="135" x2="285" y2="135" stroke="transparent" stroke-width="14" />
+          <line x1="230" y1="135" x2="285" y2="135" stroke="#64748b" stroke-width="2" marker-end="url(#agArr)" />
+          <text x="257" y="123" text-anchor="middle" fill="#cbd5e1" font-size="10">100ms</text>
+          <text x="257" y="150" text-anchor="middle" fill="#94a3b8" font-size="9">$0.02</text>
+        </g>
+
+        <g class="svg-hit" data-tip-title="ToolCall → Verify" data-tip-body="p = 1.00 • Latency: 200 ms • Hops: 1 • Token Cost: $0.010\nExternal tool execution + result formatting.">
+          <line x1="335" y1="135" x2="390" y2="135" stroke="transparent" stroke-width="14" />
+          <line x1="335" y1="135" x2="390" y2="135" stroke="#64748b" stroke-width="2" marker-end="url(#agArr)" />
+          <text x="362" y="123" text-anchor="middle" fill="#cbd5e1" font-size="10">200ms</text>
+          <text x="362" y="150" text-anchor="middle" fill="#94a3b8" font-size="9">$0.01</text>
+        </g>
+
+        <g class="svg-hit" data-tip-title="Verify → Resolved" data-tip-body="p = 0.8 × (1 − ${r.toFixed(2)}) = ${passProb.toFixed(2)}\nLatency: 60 ms • Hops: 1 • Token Cost: $0.010\nSurprisal: −ln(${passProb.toFixed(2)}) = ${(-Math.log(passProb)).toFixed(3)} nats">
+          <line x1="435" y1="122" x2="495" y2="85" stroke="transparent" stroke-width="14" />
+          <line x1="435" y1="122" x2="495" y2="85" stroke="#34d399" stroke-width="2.2" marker-end="url(#agArr)" />
+          <text x="462" y="92" text-anchor="middle" fill="#34d399" font-size="10" font-weight="600">p=${passProb.toFixed(2)}</text>
+          <text x="476" y="114" text-anchor="middle" fill="#94a3b8" font-size="9">60ms</text>
+        </g>
+
+        <g class="svg-hit" data-tip-title="Verify → Escalate" data-tip-body="p = 0.2 × (1 − ${r.toFixed(2)}) = ${escProb.toFixed(2)}\nLatency: 70 ms • Hops: 1 • Token Cost: $0.010\nSurprisal: −ln(${escProb.toFixed(2)}) = ${(-Math.log(escProb)).toFixed(3)} nats">
+          <line x1="435" y1="148" x2="495" y2="185" stroke="transparent" stroke-width="14" />
+          <line x1="435" y1="148" x2="495" y2="185" stroke="#f87171" stroke-width="2.2" marker-end="url(#agArr)" />
+          <text x="462" y="182" text-anchor="middle" fill="#f87171" font-size="10" font-weight="600">p=${escProb.toFixed(2)}</text>
+          <text x="476" y="162" text-anchor="middle" fill="#94a3b8" font-size="9">70ms</text>
+        </g>
+
+        <g class="svg-hit" data-tip-title="Verify → Planner (Retry Loop)" data-tip-body="p = ${r.toFixed(2)} • Latency: 50 ms • Hops: 1 • Token Cost: $0.005\nOne full retry cycle (Verify→Planner→Tool→Verify) adds 50 + 100 + 200 = 350 ms, 3 hops, and $0.035.\nSurprisal per retry: −ln(${r.toFixed(2)}) = ${(-Math.log(r)).toFixed(3)} nats">
+          <path d="M 412 160 C 380 225, 240 225, 205 160" fill="none" stroke="transparent" stroke-width="16" />
+          <path d="M 412 160 C 380 225, 240 225, 205 160" fill="none" stroke="#f5b942" stroke-width="2.4" marker-end="url(#agArrGold)" />
+          <text id="agRetryLbl" x="305" y="218" text-anchor="middle" fill="#f5b942" font-size="11" font-weight="700">retry r = ${r.toFixed(2)} (+50ms, $0.005)</text>
+        </g>
+
+        <circle cx="95" cy="135" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" />
+        <text x="95" y="139" text-anchor="middle" fill="#f5b942" font-size="11" font-weight="700">Prompt</text>
+        <circle cx="205" cy="135" r="23" fill="#1e293b" stroke="#64748b" stroke-width="2" />
+        <text x="205" y="139" text-anchor="middle" fill="#e2e8f0" font-size="11">Planner</text>
+        <circle cx="310" cy="135" r="23" fill="#1e293b" stroke="#64748b" stroke-width="2" />
+        <text x="310" y="139" text-anchor="middle" fill="#e2e8f0" font-size="11">Tool</text>
+        <circle cx="415" cy="135" r="23" fill="#1e293b" stroke="#64748b" stroke-width="2" />
+        <text x="415" y="139" text-anchor="middle" fill="#e2e8f0" font-size="11">Verify</text>
+        <circle cx="520" cy="75" r="24" fill="#1b2430" stroke="#34d399" stroke-width="3" />
+        <text x="520" y="79" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700">Resolved</text>
+        <circle cx="520" cy="195" r="24" fill="#1b2430" stroke="#f87171" stroke-width="3" />
+        <text x="520" y="199" text-anchor="middle" fill="#f87171" font-size="10" font-weight="700">Escalate</text>
+      `;
+
+      const resp = JSON.parse(window.dgsAnalyzeAgent(JSON.stringify({ retryProb: r })));
       if (!resp.ok) return;
       document.getElementById("agProb").textContent = `${(resp.resolvedProb * 100).toFixed(1)}%`;
       document.getElementById("agMean").textContent = `${resp.meanLatencyMS.toFixed(1)} ms`;
@@ -610,20 +895,98 @@
       document.getElementById("agHops").textContent = resp.meanHops.toFixed(2);
       document.getElementById("agCost").textContent = `$${resp.meanTokenCost.toFixed(4)}`;
       document.getElementById("agSurp").textContent = resp.meanSurprisal.toFixed(3);
+
+      const expRetries = r / (1 - r);
+      setTip(
+        document.getElementById("tileAgProb"),
+        `P(Resolved) = ${(resp.resolvedProb * 100).toFixed(1)}%`,
+        `Exit split is 80% Resolved / 20% Escalate on every non-retry step:\nP(Resolved) = ${passProb.toFixed(2)} / (1 − ${r.toFixed(2)}) = 0.800 (80.0%).\nRetries delay completion without changing the final 80/20 split.`
+      );
+      setTip(
+        document.getElementById("tileAgMean"),
+        `Mean Latency (for resolved runs) = ${resp.meanLatencyMS.toFixed(1)} ms`,
+        `Among runs that resolve:\nFirst pass (0 + 100 + 200 + 60) = 360 ms.\nAverage retries = r/(1−r) = ${expRetries.toFixed(3)}.\nEach retry loop (50 + 100 + 200) adds 350 ms:\n360 + ${expRetries.toFixed(3)} × 350 = ${resp.meanLatencyMS.toFixed(1)} ms.`
+      );
+      setTip(
+        document.getElementById("tileAgStd"),
+        `Tail Spread (for resolved runs) = ${resp.stdDevLatencyMS.toFixed(1)} ms`,
+        `Random retries stretch tail latency much faster than the average:\nSpread (StdDev) = 350 × √r / (1−r) = 350 × ${Math.sqrt(r).toFixed(3)} / ${(1-r).toFixed(2)} = ${resp.stdDevLatencyMS.toFixed(1)} ms.\nComputed in 1 pass via SecondOrderExpectation.`
+      );
+      setTip(
+        document.getElementById("tileAgHops"),
+        `Mean Hops (for resolved runs) = ${resp.meanHops.toFixed(2)}`,
+        `Among runs that resolve:\nFirst pass = 4 hops (Prompt→Plan→Tool→Verify→Resolved).\nEach retry adds 3 hops (Verify→Plan→Tool→Verify):\n4 + ${expRetries.toFixed(3)} × 3 = ${resp.meanHops.toFixed(2)} hops.`
+      );
+      setTip(
+        document.getElementById("tileAgCost"),
+        `Mean Token Cost (for resolved runs) = $${resp.meanTokenCost.toFixed(4)}`,
+        `Among runs that resolve:\nFirst pass = $0.02 + $0.01 + $0.01 = $0.040.\nEach retry loop = $0.005 + $0.02 + $0.01 = $0.035:\n$0.040 + ${expRetries.toFixed(3)} × $0.035 = $${resp.meanTokenCost.toFixed(4)}.`
+      );
+      setTip(
+        document.getElementById("tileAgSurp"),
+        `Mean Surprisal = ${resp.meanSurprisal.toFixed(3)} nats`,
+        `Expected negative log-probability along resolved trajectories:\n−ln(${passProb.toFixed(2)}) + ${expRetries.toFixed(3)} × (−ln(${r.toFixed(2)}))\n= ${(-Math.log(passProb)).toFixed(3)} + ${(expRetries * (-Math.log(r))).toFixed(3)} = ${resp.meanSurprisal.toFixed(3)} nats.`
+      );
     }
 
     function runKron() {
       if (!wasmReady) return;
+      const y12 = 1.0;
       const y13 = parseFloat(document.getElementById("y13Slider").value);
       const y23 = parseFloat(document.getElementById("y23Slider").value);
       document.getElementById("y13Val").textContent = y13.toFixed(1);
       document.getElementById("y23Val").textContent = y23.toFixed(1);
-      document.getElementById("kLbl13").textContent = `y13 = ${y13.toFixed(1)} S (watched)`;
-      document.getElementById("kLbl23").textContent = `y23 = ${y23.toFixed(1)} S`;
-      const resp = JSON.parse(window.dgsKronSensitivity(JSON.stringify({ y12: 1.0, y13, y23 })));
+
+      const svg = document.getElementById("kronSvg");
+      svg.innerHTML = `
+        <rect x="130" y="25" width="360" height="180" rx="16" fill="rgba(56,189,248,0.04)" stroke="#38bdf8" stroke-width="2" stroke-dasharray="7 5" />
+        <text x="310" y="18" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="600">PASSIVE INTERIOR NETWORK</text>
+
+        <g class="svg-hit" data-tip-title="Watched Line 1–3 (y13 = ${y13.toFixed(1)} S)" data-tip-body="Seeded with Dual(y13, 1.0) so forward-mode autodiff tracks exact ∂y_eff / ∂y13 through the Kron fold.">
+          <line x1="154" y1="150" x2="290" y2="80" stroke="transparent" stroke-width="14" />
+          <line x1="154" y1="150" x2="290" y2="80" stroke="#f5b942" stroke-width="3" />
+          <text id="kLbl13" x="200" y="100" fill="#f5b942" font-size="12" font-weight="700">y13 = ${y13.toFixed(1)} S (watched)</text>
+        </g>
+
+        <g class="svg-hit" data-tip-title="Interior Line 2–3 (y23 = ${y23.toFixed(1)} S)" data-tip-body="In series with line 1–3 through passive Bus 3. Combined series admittance is (y13 × y23) / (y13 + y23).">
+          <line x1="330" y1="80" x2="466" y2="150" stroke="transparent" stroke-width="14" />
+          <line x1="330" y1="80" x2="466" y2="150" stroke="#64748b" stroke-width="2.5" />
+          <text id="kLbl23" x="415" y="100" fill="#cbd5e1" font-size="12">y23 = ${y23.toFixed(1)} S</text>
+        </g>
+
+        <g class="svg-hit" data-tip-title="Direct Terminal Line 1–2 (y12 = 1.0 S)" data-tip-body="Sits directly between Terminal Buses 1 and 2, in parallel with the folded Bus 3 path.">
+          <line x1="154" y1="155" x2="466" y2="155" stroke="transparent" stroke-width="14" />
+          <line x1="154" y1="155" x2="466" y2="155" stroke="#64748b" stroke-width="2.5" />
+          <text id="kLbl12" x="310" y="178" text-anchor="middle" fill="#cbd5e1" font-size="12">y12 = 1.0 S</text>
+        </g>
+
+        <g class="svg-hit" data-tip-title="Bus 3 (Passive Interior Bus)" data-tip-body="Eliminated by Kron reduction (Schur complement): zero net current injection, folded into an equivalent wire between Bus 1 and Bus 2.">
+          <circle cx="310" cy="72" r="22" fill="#1e293b" stroke="#64748b" stroke-width="2" />
+          <text x="310" y="76" text-anchor="middle" fill="#e2e8f0" font-size="11">Bus 3</text>
+        </g>
+        <g class="svg-hit" data-tip-title="Bus 1 (Boundary Terminal)" data-tip-body="Kept in BoundaryBuses (CapturingStates).">
+          <circle cx="130" cy="155" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" />
+          <text x="130" y="159" text-anchor="middle" fill="#f5b942" font-size="11" font-weight="700">Bus 1</text>
+        </g>
+        <g class="svg-hit" data-tip-title="Bus 2 (Boundary Terminal)" data-tip-body="Kept in BoundaryBuses (CapturingStates).">
+          <circle cx="490" cy="155" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" />
+          <text x="490" y="159" text-anchor="middle" fill="#f5b942" font-size="11" font-weight="700">Bus 2</text>
+        </g>
+      `;
+
+      const resp = JSON.parse(window.dgsKronSensitivity(JSON.stringify({ y12, y13, y23 })));
       if (!resp.ok) return;
       document.getElementById("kEff").textContent = `${resp.effectiveY.toFixed(3)} S`;
       document.getElementById("kSens").textContent = `${resp.sensitivity.toFixed(3)}`;
+
+      const sum = y13 + y23;
+      const effFormula = `y_eff = y12 + (y13 × y23) / (y13 + y23)\n= ${y12.toFixed(1)} + (${y13.toFixed(1)} × ${y23.toFixed(1)}) / ${sum.toFixed(1)} = ${resp.effectiveY.toFixed(3)} S`;
+      const sensFormula = `∂y_eff / ∂y13 = y23² / (y13 + y23)²\n= ${y23.toFixed(1)}² / ${sum.toFixed(1)}² = ${(y23 * y23).toFixed(2)} / ${(sum * sum).toFixed(2)} = ${resp.sensitivity.toFixed(3)}`;
+      setTip(document.getElementById("tileKEff"), `Equivalent Admittance = ${resp.effectiveY.toFixed(3)} S`, effFormula);
+      setTip(document.getElementById("tileKSens"), `Exact Sensitivity = ${resp.sensitivity.toFixed(3)}`, `${sensFormula}\nRule of thumb: a small +0.1 S change on line 1–3 shifts the equivalent wire by about +${(0.1 * resp.sensitivity).toFixed(4)} S.`);
+      const kb = document.getElementById("kronBreakdown");
+      kb.style.whiteSpace = "pre-line";
+      kb.textContent = `${effFormula}\n${sensFormula}`;
     }
 
     document.querySelectorAll("nav.tabs button").forEach(btn => {
@@ -655,6 +1018,7 @@
     });
     document.getElementById("agRetrySlider").addEventListener("input", runAgent);
     document.getElementById("y13Slider").addEventListener("input", runKron);
+    document.getElementById("y23Slider").addEventListener("input", runKron);
 
     const go = new Go();
     WebAssembly.instantiateStreaming(fetch("dgs.wasm"), go.importObject).then((result) => {
