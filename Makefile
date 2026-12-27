@@ -10,7 +10,7 @@ BLAS_ENV := OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MK
 	specs specs-graph specs-semiring specs-reducer specs-measurement specs-streaming sql-doc py-doc \
 	lean-install verify-formal \
 	go-fmt go-fmt-check go-fix go-vet go-lint go-test go-doc go-check go-bench go-bench-reducer \
-	migrate db-reset seed bench bench-paper benchstat clean
+	migrate db-reset seed bench bench-paper benchstat learn clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -172,6 +172,9 @@ seed: migrate ## Seed repeatable benchmark datasets into DB_PATH
 
 bench: ## Run fast daily Python/SQLite benchmarks against DB_PATH
 	$(BLAS_ENV) $(UV) run python benchmarks/run_bench.py $(DB_PATH) --repeats 5 --warmup 2 --min-sample-ms 20
+
+learn: ## Build and start the standalone interactive learning app (learn/) at http://localhost:8080
+	$(MAKE) -C learn start
 
 clean: ## Remove caches and local SQLite databases
 	rm -rf .pytest_cache .ruff_cache data
