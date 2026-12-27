@@ -272,7 +272,7 @@
         <div class="controls">
           <select id="meterSelect">
             <option value="fastest">⏱️ Fastest Route (best-case min latency)</option>
-            <option value="expected">🎯 Expected Latency + Retries (mean ± spread)</option>
+            <option value="expected">🎯 Expected Latency + Retries (avg &amp; spread)</option>
             <option value="widest">🌊 Widest Pipe (max bottleneck capacity)</option>
             <option value="reachable">🔌 Reachability / Continuity (yes/no)</option>
             <option value="probability">🎲 Total Path Weight + Retries</option>
@@ -568,7 +568,7 @@
         const overallMean = 0.6 * upperMean + 0.4 * 26;
         const overallVar = 0.6 * (100 * loop / ((1 - loop) * (1 - loop))) + 0.24 * Math.pow(upperMean - 26, 2);
         const overallStd = Math.sqrt(overallVar);
-        return `Same latencies as Fastest Route, now weighted by traffic & retries (r = ${(loop * 100).toFixed(0)}%):\n• Upper branch (60% of traffic): 21 ms + ${expRetries.toFixed(2)} avg retries × 10 ms = ${upperMean.toFixed(1)} ms\n• Lower branch (40% of traffic): 26.0 ms (no retries)\n• Overall edge reading: ${overallMean.toFixed(1)} ± ${overallStd.toFixed(1)} ms (mean ± tail spread).`;
+        return `Same latencies as Fastest Route, now weighted by traffic & retries (r = ${(loop * 100).toFixed(0)}%):\n• Upper branch (60% of traffic): 21 ms + ${expRetries.toFixed(2)} avg retries × 10 ms = ${upperMean.toFixed(1)} ms\n• Lower branch (40% of traffic): 26.0 ms (no retries)\n• Overall: ${overallMean.toFixed(1)} ms avg, ${overallStd.toFixed(1)} ms tail spread (σ).\nNote: Retries only stretch the slow tail upward — no run finishes below the 21 ms floor.`;
       }
       if (meter === "widest") {
         return `Bottleneck capacity of each Door 1 → Door 2 path:\n• 1→3→5→2: min(25, 10, 30) = 10 Gbps\n• 1→3→6→2: min(25, 15, 22) = 15 Gbps\n• 1→4→6→2: min(20, 18, 22) = 18 Gbps\nWidest = max(10, 15, 18) = 18 Gbps. Node 3's loop (${loop} Gbps) never widens a bottleneck.`;

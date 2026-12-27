@@ -130,7 +130,7 @@ func formatExpectedEdge(v semiring.SecondOrderExpectationValue) string {
 	mean := v.MeanFirst()
 	sd := math.Sqrt(v.Variance())
 	if sd > 0.05 {
-		return fmt.Sprintf("%.1f±%.1fms", mean, sd)
+		return fmt.Sprintf("%.1fms (σ=%.1f)", mean, sd)
 	}
 	return fmt.Sprintf("%.1fms (p=%.2g)", mean, p)
 }
@@ -268,7 +268,7 @@ func traceFold(_ js.Value, args []js.Value) any {
 				if v.Probability() == 0 {
 					vals[i][j] = "no path"
 				} else {
-					vals[i][j] = fmt.Sprintf("%.1f ± %.1f ms", v.MeanFirst(), math.Sqrt(v.Variance()))
+					vals[i][j] = fmt.Sprintf("%.1f ms avg (spread %.1f ms)", v.MeanFirst(), math.Sqrt(v.Variance()))
 				}
 			}
 		}
