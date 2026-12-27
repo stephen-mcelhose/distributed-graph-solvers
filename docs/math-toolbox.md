@@ -181,3 +181,21 @@ The paper's core bet is **problem-space reduction before inference**:
 - **Verifiable References:**
   - Higham, N. J. (2002). *Accuracy and Stability of Numerical Algorithms* (2nd ed., Ch. 4: Summation). SIAM — [https://doi.org/10.1137/1.9780898718027](https://doi.org/10.1137/1.9780898718027)
   - Wikipedia: *Catastrophic cancellation* — [https://en.wikipedia.org/wiki/Catastrophic_cancellation](https://en.wikipedia.org/wiki/Catastrophic_cancellation)
+
+---
+
+### Trick T-13 — Generic Dual-Number (Split-Extension) Star-Semiring & Forward-Mode Autodiff (`C-20`)
+- **Status:** Implemented in `go/semiring/dual.go` (`Dual[T]`, `VectorDual4[T]`), `go/semiring/second_order_expectation.go` (`SecondOrderExpectation`), and `go/reducer/guards.go` (`LinearFieldGuard`, `DualGuard`, `VectorDual4Guard`, `Dual*Guard`, `SecondOrderExpectationGuard`); algebraically certified in `formal/DGS/SemiringCatalog.lean` (`dualStarSemiring`, `dualConway`, `dual_star_unfolds_left`, `dual_star_sum`, `dual_star_product`).
+- **Naive baseline:** Running $K$ separate graph reductions for $K$ simultaneous expectations, computing finite-difference sensitivities $\frac{S(g + h) - S(g)}{h}$ over `LinearField`, or hand-rolling bespoke 4-tuple second-order `Star` algebra.
+- **Why it works:** For **any** (even non-commutative) star-semiring $(K, \oplus, \otimes, \bar{0}, \bar{1}, *)$, the split extension $K[\varepsilon]/(\varepsilon^2)$ with $(k_1, d_1) \otimes (k_2, d_2) = (k_1 \otimes k_2,\; (k_1 \otimes d_2) \oplus (d_1 \otimes k_2))$ and exact cyclic closure
+  $$(k, d)^* = \bigl(k^*,\; k^* \otimes d \otimes k^*\bigr)$$
+  preserves both `StarSemiring` and `ConwayStarSemiring` axioms unconditionally whenever $k$ is convergent. Passing `Dual[T]` through our untouched `Star2x2` / `ReduceSemiringAcrossSubdomains` engine performs exact **forward-mode automatic differentiation** of the entire elimination pass:
+  - `Dual(SumProduct)` recovers first-order `Expectation`; `VectorDual4(SumProduct)` shares one `k*` across 4 channels.
+  - Nesting `Dual(Dual(SumProduct))` yields exact second-order moments $(p, r, s, t)$ (variance, covariance, varentropy) with zero bespoke 4-tuple algebra.
+  - `Dual(LinearField)` over Fundamental Form $M(\varepsilon) = (I - L) + \varepsilon(-\dot{L})$ computes $\mathbf{L}_{\text{red}} = I - S.\text{Primary}$ and exact $\partial \mathbf{L}_{\text{red}} / \partial g_e = -S.\text{Derivative}$ in one pass.
+  - Short-circuiting `kStar == kStar && a.Derivative == zero` in `Star` prevents `0 * +Inf = NaN` overflow poisoning while still propagating genuine `NaN` divergence.
+- **Verifiable References:**
+  - Li, Z., & Eisner, J. (2009). *First- and Second-Order Expectation Semirings with Applications to Minimum-Risk Training on Translation Forests*. EMNLP 2009 — [https://aclanthology.org/D09-1005/](https://aclanthology.org/D09-1005/)
+  - Eisner, J. (2002). *Parameter Estimation for Probabilistic Finite-State Transducers*. ACL 2002 — [https://doi.org/10.3115/1073083.1073085](https://doi.org/10.3115/1073083.1073085)
+  - Cortes, C., Mohri, M., Rastogi, A., & Riley, M. (2008). *On the Computation of the Relative Entropy of Probabilistic Automata*. IJFCS 19(1):219–242 — [https://doi.org/10.1142/S0129054108005644](https://doi.org/10.1142/S0129054108005644)
+  - Baydin, A. G., Pearlmutter, B. A., Radul, A. A., & Siskind, J. M. (2018). *Automatic Differentiation in Machine Learning: a Survey*. JMLR 18(153):1–43 — [https://arxiv.org/abs/1502.05767](https://arxiv.org/abs/1502.05767)

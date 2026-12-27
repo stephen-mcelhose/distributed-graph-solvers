@@ -84,6 +84,11 @@ TRICK_TO_THEOREMS: dict[str, list[str] | str] = {
     "T-10": ["expected_sojourn_is_unique_and_nonnegative"],
     "T-11": "io-only (OTLP child span interval-union clock clamping, tested via rapid)",
     "T-12": ["streaming_delta_update_equals_full_resum"],
+    "T-13": [
+        "dual_star_unfolds_left",
+        "dual_star_sum",
+        "dual_star_product",
+    ],
 }
 
 
