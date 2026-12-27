@@ -35,15 +35,34 @@ type subdomainUpdate struct {
 	passes      int
 }
 
+// frobeniusNorm computes ||M||_F using two-pass maxAbs rescaling to prevent float64
+// overflow on large matrices (e.g., 1e200) and underflow on tiny ones (e.g., 1e-200).
+// For background on safe norm scaling (single-pass three-band variant), see
+// Anderson, E. (2017), Algorithm 978, ACM TOMS 44(1), https://doi.org/10.1145/3061665.
 func frobeniusNorm(m workingMatrix[float64]) float64 {
-	var sumSq float64
+	var maxAbs float64
 	for row := range m.activeCount {
 		rowSlice := m.values[row*m.stride : row*m.stride+m.activeCount]
 		for _, val := range rowSlice {
-			sumSq += val * val
+			if absVal := math.Abs(val); absVal > maxAbs {
+				maxAbs = absVal
+			} else if val != val {
+				return math.NaN()
+			}
 		}
 	}
-	return math.Sqrt(sumSq)
+	if maxAbs == 0.0 || math.IsInf(maxAbs, 1) {
+		return maxAbs
+	}
+	var scaledSumSq float64
+	for row := range m.activeCount {
+		rowSlice := m.values[row*m.stride : row*m.stride+m.activeCount]
+		for _, val := range rowSlice {
+			scaled := val / maxAbs
+			scaledSumSq += scaled * scaled
+		}
+	}
+	return maxAbs * math.Sqrt(scaledSumSq)
 }
 
 type partitionedNodes struct {
@@ -70,6 +89,9 @@ func partitionIntoCapturingAndInternalNodes(
 
 	internalSet := make(map[graph.NodeID]struct{})
 	for _, edge := range systemGraph.Edges {
+		if edgeCarriesNoCoupling(edge, systemGraph.OperatorFamily) {
+			continue
+		}
 		if _, isCap := capturingSet[edge.SourceNode]; !isCap {
 			internalSet[edge.SourceNode] = struct{}{}
 		}
@@ -121,9 +143,19 @@ func indexSystemGraphByNodeID(
 	}
 }
 
-func validateFiniteEdges(edges []graph.Edge) error {
+func validateEdgesForFamily(edges []graph.Edge, family graph.OperatorFamily) error {
 	for _, edge := range edges {
-		if math.IsNaN(edge.Weight) || math.IsInf(edge.Weight, 0) {
+		if family == graph.OperatorFamilyTropicalMinPlus {
+			// In TropicalMinPlus, +Inf is Zero() (absent edge); reject NaN and -Inf.
+			if !(edge.Weight > math.Inf(-1)) {
+				return fmt.Errorf(
+					"edge (%d -> %d) has invalid weight %v for %q",
+					edge.SourceNode, edge.TargetNode, edge.Weight, family,
+				)
+			}
+			continue
+		}
+		if !(edge.Weight-edge.Weight == 0.0) {
 			return fmt.Errorf(
 				"edge (%d -> %d) has non-finite weight %v",
 				edge.SourceNode, edge.TargetNode, edge.Weight,
@@ -257,6 +289,12 @@ func eliminateScalarPivotInPlace(
 		)
 	}
 	inv00 := 1.0 / p00
+	if !(inv00-inv00 == 0.0) {
+		return fmt.Errorf(
+			"1x1 scalar pivot %d inversion overflowed: p00=%e, inv00=%e",
+			matrix.nodes[p0], p00, inv00,
+		)
+	}
 
 	rowP0 := vals[p0*stride : p0*stride+p0]
 	for row := range p0 {
@@ -307,12 +345,21 @@ func evaluatePivotPairConditioning(
 		)
 	}
 
-	return [4]float64{
+	inv := [4]float64{
 		(s11 / scaledDet) / maxAbs,
 		(-s01 / scaledDet) / maxAbs,
 		(-s10 / scaledDet) / maxAbs,
 		(s00 / scaledDet) / maxAbs,
-	}, nil
+	}
+	for _, entry := range inv {
+		if !(entry-entry == 0.0) {
+			return [4]float64{}, fmt.Errorf(
+				"2x2 pivot block inversion overflowed to non-finite value %e (maxAbs=%e)",
+				entry, maxAbs,
+			)
+		}
+	}
+	return inv, nil
 }
 
 func edgeCarriesNoCoupling(edge graph.Edge, family graph.OperatorFamily) bool {

@@ -15,9 +15,17 @@ type Lexicographic[A comparable, B any] struct {
 }
 
 // Plus compares primary weights using SemiringA.
+//   - If either First operand is NaN: propagates NaN symmetrically (both argument orders).
 //   - If a.First != b.First: returns the entire Tuple whose First element wins under SemiringA.Plus.
 //   - If a.First == b.First: retains the tied First value and resolves the tie using SemiringB.Plus(a.Second, b.Second).
 func (l Lexicographic[A, B]) Plus(a, b Tuple[A, B]) Tuple[A, B] {
+	// Propagate NaN symmetrically (Go's != is true for NaN != NaN).
+	if a.First != a.First {
+		return a
+	}
+	if b.First != b.First {
+		return b
+	}
 	if a.First == b.First {
 		return Tuple[A, B]{
 			First:  a.First,
