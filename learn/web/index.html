@@ -171,6 +171,35 @@
       font-size: 0.85rem;
     }
     .aha strong { color: var(--purple); }
+    .rig-card {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: #0c1116;
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+    }
+    .rig-card .rig-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+      font-weight: 700;
+      color: var(--teal);
+      font-size: 0.82rem;
+    }
+    .rig-card .rig-hdr code {
+      color: var(--gold);
+      background: rgba(245, 185, 66, 0.12);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.76rem;
+    }
+    .rig-card table { margin-top: 6px; font-size: 0.78rem; }
+    .rig-card th, .rig-card td { text-align: left; padding: 4px 7px; }
+    .rig-card td:first-child { font-weight: 700; color: var(--gold); white-space: nowrap; width: 92px; }
     table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.84rem; }
     th, td { border: 1px solid var(--border); padding: 6px 8px; text-align: center; }
     th { background: #1c2632; color: var(--muted); }
@@ -275,7 +304,8 @@
           <select id="meterSelect">
             <option value="fastest">⏱️ Fastest Route (best-case min latency)</option>
             <option value="expected">🎯 Expected Latency + Retries (avg &amp; spread)</option>
-            <option value="widest">🌊 Widest Pipe (max bottleneck capacity)</option>
+            <option value="widest">🌊 Widest Pipe (single stream, max bottleneck)</option>
+            <option value="maxflow">🌊+ Splittable Max-Flow (composed from Bottleneck)</option>
             <option value="reachable">🔌 Reachability / Continuity (yes/no)</option>
             <option value="probability">🎲 Total Path Weight + Retries</option>
           </select>
@@ -295,6 +325,10 @@
         <div id="retryStoryCallout" class="breakdown" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
           <span><strong>Why doesn't 21 ms move?</strong> Best-case routing assumes you get lucky and never hit Node 3's retry loop. To price in retry % when picking a route, swap the edge meter:</span>
           <button id="switchToExpectedBtn" class="primary" type="button">Try Expected Latency + Retries →</button>
+        </div>
+        <div id="maxFlowCallout" class="breakdown" style="display:none;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span><strong>Why 18 Gbps instead of 25?</strong> Widest Pipe routes one un-splittable stream. Want Step 3 to fan out across parallel links? Compose <code>Bottleneck</code> with a residual-capacity loop:</span>
+          <button id="switchToMaxFlowBtn" class="primary" type="button">Try Splittable Max-Flow →</button>
         </div>
       </div>
 
@@ -389,6 +423,21 @@
         <div class="aha">
           <strong>Aha! Choose the Right Edge Meter:</strong> Use <code>Lexicographic[TropicalMinPlus, TropicalMinPlus]</code> whenever a tie-breaker must stay attached to the winning route (never <code>Product</code>). And when <code>Boolean</code> only says "DB is reachable," swapping the meter to <code>Regexp</code> exposes the exact hop sequence — catching a firewall bypass immediately.
         </div>
+        <div class="rig-card">
+          <div class="rig-hdr">
+            <span>Under the Hood: Semiring Blueprint</span>
+            <code>Lexicographic[TropicalMinPlus, TropicalMinPlus] · Regexp</code>
+          </div>
+          <table>
+            <thead><tr><th>Method</th><th>Mesh Tie-Breaker (<code>Lexicographic</code>)</th><th>Firewall Path Audit (<code>Regexp</code>)</th></tr></thead>
+            <tbody>
+              <tr><td>Plus (⊕)</td><td>Pick lower latency; break exact ties by fewer hops</td><td>Union allowed paths: <code>(a|b)</code></td></tr>
+              <tr><td>Times (⊗)</td><td>Chain hops: <code>(lat₁+lat₂, hops₁+hops₂)</code></td><td>Concatenate hop labels: <code>a·b</code></td></tr>
+              <tr><td>Zero / One</td><td><code>(+Inf, +Inf)</code> no route / <code>(0, 0)</code> passthrough</td><td><code>"∅"</code> blocked / <code>""</code> zero-hop ε</td></tr>
+              <tr><td>Star (*)</td><td>Skip non-negative loops → <code>(0, 0)</code></td><td>Repeat internal cycle: <code>(a)*</code></td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -428,6 +477,21 @@
         <div class="aha">
           <strong>Aha! One Box, Two Questions:</strong> Every microservice pipeline has both a <em>performance</em> question (<code>Expectation</code> → exact SLA dwell time across cache misses and DB retries) and an <em>audit</em> question (<code>Provenance</code> → exact symbolic lineage showing every service combination that can affect a response).
         </div>
+        <div class="rig-card">
+          <div class="rig-hdr">
+            <span>Under the Hood: Semiring Blueprint</span>
+            <code>Expectation (+ ExpectationGuard) · Provenance</code>
+          </div>
+          <table>
+            <thead><tr><th>Method</th><th>SLA Dwell Time (<code>Expectation</code>)</th><th>Dependency Lineage (<code>Provenance</code>)</th></tr></thead>
+            <tbody>
+              <tr><td>Plus (⊕)</td><td>Sum parallel branches: <code>(p₁+p₂, v₁+v₂)</code></td><td>Either branch can fire: <code>(a + b)</code></td></tr>
+              <tr><td>Times (⊗)</td><td>Chain steps (Leibniz): <code>(p₁p₂, p₁v₂ + p₂v₁)</code></td><td>Both steps in sequence: <code>(a · b)</code></td></tr>
+              <tr><td>Zero / One</td><td><code>(0, 0)</code> absent / <code>(1, 0)</code> zero-cost passthrough</td><td><code>"0"</code> unreachable / <code>"1"</code> ground truth</td></tr>
+              <tr><td>Star (*)</td><td>Collapse retries: <code>(1/(1−p), v/(1−p)²)</code></td><td>0 or more retries: <code>(a)*</code></td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -460,6 +524,21 @@
         </div>
         <div class="aha">
           <strong>Aha! Multi-Measurement at the Edge:</strong> You are still just asking <em>"what do I want to measure at the edge of this box?"</em> Nesting <code>Dual(Dual(SumProduct))</code> (<code>SecondOrderExpectation</code>) gives exact mean + variance across infinite retries in 1 pass, and <code>VectorDual4</code> measures 4 operational cost channels simultaneously.
+        </div>
+        <div class="rig-card">
+          <div class="rig-hdr">
+            <span>Under the Hood: Composed Semiring Blueprint</span>
+            <code>Dual[Dual[SumProduct]] · VectorDual4[SumProduct]</code>
+          </div>
+          <table>
+            <thead><tr><th>Building Block</th><th>What It Composes</th><th>Edge Metrics Returned in 1 Pass</th></tr></thead>
+            <tbody>
+              <tr><td>Base Rig</td><td><code>SumProduct</code> (<code>+, ×, 1/(1−p)</code>)</td><td>Exact absorbing probability <code>P(Resolved)</code></td></tr>
+              <tr><td>1st Lift</td><td><code>VectorDual4[SumProduct]</code></td><td>4 simultaneous means: latency, hops, token cost, surprisal</td></tr>
+              <tr><td>2nd Lift</td><td><code>SecondOrderExpectation</code> (<code>Dual²</code>)</td><td>Exact mean + variance/StdDev across infinite retry loops</td></tr>
+              <tr><td>Guard</td><td><code>SecondOrderExpectationGuard()</code></td><td>Halts fold if any internal retry cycle reaches <code>p ≥ 1</code></td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -495,6 +574,21 @@
         <div id="kronBreakdown" class="breakdown"></div>
         <div class="aha">
           <strong>Aha! Forward-Mode Autodiff on Graphs:</strong> Lifting <code>LinearField</code> with <code>Dual[float64]</code> differentiates the entire Kron reduction in one pass — exact partial derivatives with zero finite-difference noise.
+        </div>
+        <div class="rig-card">
+          <div class="rig-hdr">
+            <span>Under the Hood: Autodiff Semiring Blueprint</span>
+            <code>Dual[LinearField] (+ DualLinearFieldGuard)</code>
+          </div>
+          <table>
+            <thead><tr><th>Method</th><th>Base (<code>LinearField</code>)</th><th>Lifted (<code>Dual[float64]</code> Value + Derivative)</th></tr></thead>
+            <tbody>
+              <tr><td>Plus (⊕)</td><td><code>a + b</code></td><td><code>(a + b, da + db)</code></td></tr>
+              <tr><td>Times (⊗)</td><td><code>a × b</code></td><td>Product rule: <code>(a·b, a·db + da·b)</code></td></tr>
+              <tr><td>Zero / One</td><td><code>0</code> / <code>1</code></td><td><code>(0, 0)</code> / <code>(1, 0)</code></td></tr>
+              <tr><td>Star (*)</td><td><code>1 / (1 − a)</code></td><td>Quotient rule: <code>(1/(1−a), da/(1−a)²)</code></td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -559,7 +653,19 @@
           { from: 1, to: 4, weight: 20 }, { from: 4, to: 6, weight: 18 },
           { from: 6, to: 2, weight: 22 }, { from: 3, to: 6, weight: 15 },
         ],
-        aha: "Your 'widest pipe' question maps onto Bottleneck (max, min): sequential links choke at the narrowest link (min), and parallel routes pick the widest (max)."
+        aha: "Your 'widest pipe' question maps onto Bottleneck (max, min): sequential links choke at the narrowest link (min), and parallel routes pick the widest (max) for one indivisible stream."
+      },
+      maxflow: {
+        unit: "Gbps",
+        loopLabel: "Shared exit wire Step 6 → Door 2 capacity (Gbps)",
+        min: 10, max: 40, step: 2, def: 22,
+        edges: (cap62) => [
+          { from: 1, to: 3, weight: 25 },
+          { from: 3, to: 5, weight: 10 }, { from: 5, to: 2, weight: 30 },
+          { from: 1, to: 4, weight: 20 }, { from: 4, to: 6, weight: 18 },
+          { from: 6, to: 2, weight: cap62 }, { from: 3, to: 6, weight: 15 },
+        ],
+        aha: "Composability in action: capacitated Max-Flow cannot be solved by a single scalar semiring (shared wire caps break distributivity). Instead, we compose our Bottleneck (max, min) reducer with a residual-capacity loop — finding the widest remaining path each round until the cut saturates."
       },
       reachable: {
         unit: "",
@@ -657,7 +763,13 @@
         return `Same latencies as Fastest Route, now weighted by traffic & retries (r = ${(loop * 100).toFixed(0)}%):\n• Upper branch (60% of traffic): 21 ms + ${expRetries.toFixed(2)} avg retries × 10 ms = ${upperMean.toFixed(1)} ms\n• Lower branch (40% of traffic): 26.0 ms (no retries)\n• Overall: ${overallMean.toFixed(1)} ms avg, ${overallStd.toFixed(1)} ms tail spread (σ).\nNote: Retries only stretch the slow tail upward — no run finishes below the 21 ms floor.`;
       }
       if (meter === "widest") {
-        return `Bottleneck capacity of each Door 1 → Door 2 path:\n• 1→3→5→2: min(25, 10, 30) = 10 Gbps\n• 1→3→6→2: min(25, 15, 22) = 15 Gbps\n• 1→4→6→2: min(20, 18, 22) = 18 Gbps\nWidest = max(10, 15, 18) = 18 Gbps. Node 3's loop (${loop} Gbps) never widens a bottleneck.`;
+        return `Bottleneck capacity of each single Door 1 → Door 2 path:\n• 1→3→5→2: min(25, 10, 30) = 10 Gbps\n• 1→3→6→2: min(25, 15, 22) = 15 Gbps\n• 1→4→6→2: min(20, 18, 22) = 18 Gbps\nWidest single stream = max(10, 15, 18) = 18 Gbps. Node 3's loop (${loop} Gbps) never widens a bottleneck.`;
+      }
+      if (meter === "maxflow") {
+        const cap62 = loop;
+        const into6 = Math.min(cap62, 18 + 15);
+        const total = 10 + into6;
+        return `Splittable aggregate throughput (composed from Bottleneck + residual updates):\n• Step 3 → Step 5 → Door 2 pushes 10 Gbps (saturates 3→5)\n• Step 6 → Door 2 (shared cap ${cap62} Gbps) carries min(${cap62}, 18 + 15) = ${into6} Gbps across both Step 4 and Step 3\n• Total Max-Flow = 10 + ${into6} = ${total} Gbps. Step Next ▶ to watch each Bottleneck round drain the residual graph!`;
       }
       if (meter === "reachable") {
         return `Boolean continuity: at least one active path exists from Door 1 to Door 2 (1→3→5→2 and 1→4→6→2), so OR of all paths = YES.`;
@@ -802,9 +914,16 @@
       svg.innerHTML = html;
 
       document.getElementById("stepPill").textContent = `Step ${currentStep} / ${evoSteps.length - 1}`;
-      const narr = currentStep === 0
-        ? `Initial subsystem graph (${step.activeNodes.length} active nodes). Highlighted blue nodes ${JSON.stringify(nextStep ? nextStep.pivotNodes : [])} fold next.`
-        : `Pass ${step.pass}: folded internal pivot(s) ${JSON.stringify(step.pivotNodes)} into gold shortcut edges (${step.activeNodes.length} active nodes remaining).`;
+      let narr;
+      if (meter === "maxflow") {
+        narr = currentStep === 0
+          ? `Initial capacities (${evoSteps.length - 1} Bottleneck augmentation rounds). Click Next Fold ▶ to push flow along the widest remaining path.`
+          : `Round ${step.pass}: pushed widest augmenting path ${step.pivotNodes.join(" → ")} and updated residual capacities (${step.edges.length} residual edges left).`;
+      } else {
+        narr = currentStep === 0
+          ? `Initial subsystem graph (${step.activeNodes.length} active nodes). Highlighted blue nodes ${JSON.stringify(nextStep ? nextStep.pivotNodes : [])} fold next.`
+          : `Pass ${step.pass}: folded internal pivot(s) ${JSON.stringify(step.pivotNodes)} into gold shortcut edges (${step.activeNodes.length} active nodes remaining).`;
+      }
       document.getElementById("evoNarration").textContent = narr;
     }
 
@@ -821,6 +940,7 @@
       const bd = document.getElementById("evoBreakdown");
       document.getElementById("evoAha").textContent = p.aha;
       document.getElementById("retryStoryCallout").style.display = meter === "fastest" ? "flex" : "none";
+      document.getElementById("maxFlowCallout").style.display = meter === "widest" ? "flex" : "none";
       if (!resp.ok) {
         box.classList.add("error");
         document.getElementById("evoBig").textContent = "GUARD TRIPPED";
@@ -1297,6 +1417,9 @@
     });
     document.getElementById("switchToExpectedBtn").addEventListener("click", () => {
       selectEvoMeter("expected");
+    });
+    document.getElementById("switchToMaxFlowBtn").addEventListener("click", () => {
+      selectEvoMeter("maxflow");
     });
     document.getElementById("loopSlider").addEventListener("input", runEvo);
     document.getElementById("stepPrev").addEventListener("click", () => { if (currentStep > 0) { currentStep--; renderEvoSvg(); } });

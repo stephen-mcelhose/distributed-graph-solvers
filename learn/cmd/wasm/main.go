@@ -280,8 +280,166 @@ func traceFold(_ js.Value, args []js.Value) any {
 			EliminationPasses: res.EliminationPasses,
 			Steps:             convertExpectedSteps(steps),
 		})
+
+	case "maxflow":
+		return marshalJSON(runComposedMaxFlow(ctx, req))
 	default:
 		return marshalJSON(foldResponse{OK: false, Error: fmt.Sprintf("unknown meter %q", req.Meter)})
+	}
+}
+
+// runComposedMaxFlow demonstrates algebraic composition: capacitated Max-Flow is not
+// a single semiring fold (shared edge caps break distributivity), so we compose our
+// Bottleneck (max, min) reducer with a residual-capacity update loop (Widest-Augmenting-Path).
+func runComposedMaxFlow(ctx context.Context, req foldRequest) foldResponse {
+	if len(req.CapturingStates) < 2 {
+		return foldResponse{OK: false, Meter: "maxflow", Error: "need at least 2 boundary doors (source, sink)"}
+	}
+	src := req.CapturingStates[0]
+	sink := req.CapturingStates[1]
+
+	// Build residual capacity map and track all nodes.
+	nodeSet := map[int]bool{src: true, sink: true}
+	resCap := map[[2]int]float64{}
+	for _, e := range req.Edges {
+		nodeSet[e.From] = true
+		nodeSet[e.To] = true
+		if e.From != e.To && e.Weight > 0 {
+			resCap[[2]int{e.From, e.To}] += e.Weight
+		}
+	}
+	allNodes := make([]int, 0, len(nodeSet))
+	for id := range nodeSet {
+		allNodes = append(allNodes, id)
+	}
+	// Deterministic node order.
+	for i := 0; i < len(allNodes); i++ {
+		for j := i + 1; j < len(allNodes); j++ {
+			if allNodes[j] < allNodes[i] {
+				allNodes[i], allNodes[j] = allNodes[j], allNodes[i]
+			}
+		}
+	}
+
+	snapshot := func(pass int, augPath []int) traceStepOut {
+		edges := make([]traceEdgeOut, 0)
+		for _, u := range allNodes {
+			for _, v := range allNodes {
+				if c := resCap[[2]int{u, v}]; c > 1e-9 {
+					edges = append(edges, traceEdgeOut{
+						From:   u,
+						To:     v,
+						Weight: formatFloat(c),
+					})
+				}
+			}
+		}
+		return traceStepOut{
+			Pass:        pass,
+			PivotNodes:  augPath,
+			ActiveNodes: allNodes,
+			Edges:       edges,
+		}
+	}
+
+	caps := graph.CapturingStates{graph.NodeID(src), graph.NodeID(sink)}
+	steps := []traceStepOut{snapshot(0, nil)}
+	totalFlow := 0.0
+
+	for round := 1; round <= 16; round++ {
+		// 1. Use the real Bottleneck (max, min) reducer to check widest remaining capacity.
+		bEdges := make([]reducer.SemiringEdge[float64], 0, len(resCap))
+		for k, c := range resCap {
+			if c > 1e-9 {
+				bEdges = append(bEdges, reducer.SemiringEdge[float64]{
+					SourceNode: graph.NodeID(k[0]),
+					TargetNode: graph.NodeID(k[1]),
+					Weight:     c,
+				})
+			}
+		}
+		res, err := reducer.ReduceSemiringToCapturingStates(
+			ctx, semiring.Bottleneck{},
+			reducer.SemiringGraph[float64]{CapturingStates: caps, Edges: bEdges},
+			reducer.SemiringGuard[float64]{},
+		)
+		if err != nil {
+			return foldResponse{OK: false, Meter: "maxflow", Error: err.Error()}
+		}
+		widest := res.Values[0][1]
+		if widest <= 1e-9 || math.IsInf(widest, 1) || math.IsNaN(widest) {
+			break
+		}
+
+		// 2. Recover one widest augmenting path achieving `widest` via widest-path search.
+		best := map[int]float64{src: math.Inf(1)}
+		parent := map[int]int{}
+		visited := map[int]bool{}
+		for range allNodes {
+			u := -1
+			bestVal := -1.0
+			for _, id := range allNodes {
+				if !visited[id] && best[id] > bestVal {
+					bestVal = best[id]
+					u = id
+				}
+			}
+			if u == -1 || bestVal <= 1e-9 {
+				break
+			}
+			visited[u] = true
+			if u == sink {
+				break
+			}
+			for _, v := range allNodes {
+				c := resCap[[2]int{u, v}]
+				if c > 1e-9 {
+					cand := math.Min(best[u], c)
+					if cand > best[v] {
+						best[v] = cand
+						parent[v] = u
+					}
+				}
+			}
+		}
+		flow := best[sink]
+		if flow <= 1e-9 {
+			break
+		}
+
+		// Reconstruct path src -> ... -> sink and update residual capacities.
+		rev := []int{sink}
+		for cur := sink; cur != src; {
+			prev, ok := parent[cur]
+			if !ok {
+				break
+			}
+			rev = append(rev, prev)
+			cur = prev
+		}
+		path := make([]int, len(rev))
+		for i := range rev {
+			path[i] = rev[len(rev)-1-i]
+		}
+		for i := 0; i < len(path)-1; i++ {
+			u, v := path[i], path[i+1]
+			resCap[[2]int{u, v}] -= flow
+			resCap[[2]int{v, u}] += flow
+		}
+		totalFlow += flow
+		steps = append(steps, snapshot(round, path))
+	}
+
+	return foldResponse{
+		OK:              true,
+		Meter:           "maxflow",
+		CapturingStates: req.CapturingStates,
+		Values: [][]string{
+			{"0", formatFloat(totalFlow)},
+			{"0", "0"},
+		},
+		EliminationPasses: len(steps) - 1,
+		Steps:             steps,
 	}
 }
 
