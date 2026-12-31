@@ -38,8 +38,8 @@ func (s TropicalMinPlus) One() float64 {
 //   - If a >= 0: a* = 0 (taking 0 steps yields cost 0, taking k steps yields k*a >= 0)
 //   - If a < 0: a* = -∞ (negative weight cycle)
 func (s TropicalMinPlus) Star(a float64) float64 {
-	if a < 0 {
-		return math.Inf(-1) // Unbounded negative cycle
+	if !(a >= 0) {
+		return math.Inf(-1) // Negative cycle or NaN
 	}
 	return 0.0 // Identity element 1
 }
@@ -81,8 +81,8 @@ func (s TropicalMaxPlus) One() float64 {
 //   - If a <= 0: a* = 0.0 (0 steps gives cost 0, taking k steps gives k*a <= 0)
 //   - If a > 0: a* = +∞ (unbounded positive weight cycle)
 func (s TropicalMaxPlus) Star(a float64) float64 {
-	if a > 0 {
-		return math.Inf(1) // Unbounded positive cycle
+	if !(a <= 0) {
+		return math.Inf(1) // Positive cycle or NaN
 	}
 	return 0.0 // Identity element 1
 }

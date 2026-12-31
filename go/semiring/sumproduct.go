@@ -34,8 +34,8 @@ func (s SumProduct) One() float64 {
 //   - If a < 1.0: returns 1 / (1 - a)
 //   - If a >= 1.0: returns +∞ (divergent probability accumulation)
 func (s SumProduct) Star(a float64) float64 {
-	if a >= 1.0 {
-		return math.Inf(1)
+	if !(0.0 <= a && a < 1.0) {
+		return math.Inf(1) // Divergent accumulation or NaN
 	}
 	return 1.0 / (1.0 - a)
 }

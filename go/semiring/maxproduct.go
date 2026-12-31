@@ -35,8 +35,8 @@ func (s MaxProduct) One() float64 {
 //   - If a <= 1.0: a* = 1.0 (taking 0 steps yields probability 1.0, taking k steps yields a^k <= 1.0)
 //   - If a > 1.0: +∞ (invalid probability amplification hazard)
 func (s MaxProduct) Star(a float64) float64 {
-	if a > 1.0 {
-		return math.Inf(1) // Probability amplification hazard (> 1.0)
+	if !(0.0 <= a && a <= 1.0) {
+		return math.Inf(1) // Out-of-domain probability amplification hazard or NaN
 	}
 	return 1.0
 }

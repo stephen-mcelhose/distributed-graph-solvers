@@ -1,6 +1,6 @@
 # `go/semiring` — Star-Semiring Catalog & Algebraic Metadata
 
-Single source of truth for the algebraic properties, value domains, convergence hazards, and operational routing of all 13 star-semirings implementing [`Semiring[T]`](semiring.go).
+Single source of truth for the algebraic properties, value domains, convergence hazards, and operational routing of all 15 star-semirings implementing [`Semiring[T]`](semiring.go).
 
 ---
 
@@ -17,6 +17,8 @@ Single source of truth for the algebraic properties, value domains, convergence 
 | [`Expectation`](expectation.go) | `ExpectationValue` (`Probability`, `WeightedValue`) | $\mathbb{R}_{\ge 0} \times \mathbb{R}$ ($\rho(D_P) < 1$) | $(p_1+p_2, v_1+v_2)$ | $(p_1p_2, p_1v_2+p_2v_1)$ | `(0, 0)` | `(1, 0)` | $(\frac{1}{1-p}, \frac{v}{(1-p)^2})$ | No | Yes | No *(on `Probability`)*; Yes *(on `WeightedValue`)* | Spectral radius $\rho(D_P) \ge 1$ or non-finite `WeightedValue` → `reducer.ExpectationGuard()` | Single-pass probability + expected latency/cost/dwell time |
 | [`Log`](log.go) | `float64` | $\mathbb{R}_{\le 0} \cup \{-\infty\}$ | $\operatorname{logaddexp}(a,b)$ | $a + b$ | $-\infty$ | `0.0` | $-\ln(-\operatorname{expm1}(a))$ ($+\infty$ if $a \ge 0$) | No | Yes | No | Non-negative log-loop ($a \ge 0$) → `reducer.LogGuard()` | Log-space forward marginals ([`viterbi`](../domain/viterbi)) |
 | [`Boolean`](boolean.go) | `bool` | $\{\text{false}, \text{true}\}$ | $a \lor b$ | $a \land b$ | `false` | `true` | `true` | Yes | Yes | No | None (always convergent) | Reachability / isolation ([`netkat`](../domain/netkat)) |
+| [`Divisibility`](divisibility.go) | `uint64` | $\mathbb{N}_0 = \{0, 1, 2, \dots\}$ | $\gcd(a, b)$ | $\operatorname{lcm}(a, b)$ | `0` | `1` | `1` | Yes | Yes | No | `uint64` `lcm` overflow → `WillLCMOverflow` / `reducer.DivisibilityGuard()` | Multi-rate SDF clock sync & divisibility bounds |
+| [`DualDivisibility`](divisibility.go) | `uint64` | $\mathbb{N}_0$ (`0` is top $\infty$) | $\operatorname{lcm}(a, b)$ | $\gcd(a, b)$ | `1` | `0` | `0` | Yes | Yes | No | `uint64` `lcm` overflow → `WillLCMOverflow` / `reducer.DualDivisibilityGuard()` | Simultaneous barrier-join hyperperiods & dual bounds |
 | [`Regexp`](regexp.go) | `string` | Formal languages over $\Sigma^*$ *(semiring modulo language equivalence, `C-15`)* | `(a\|b)` | `ab` | `"∅"` | `""` ($\varepsilon$) | `(a)*` (`""` for `"∅"` / `""`) | Yes | **No** | No | None (do not use `"∅"` as a literal label) | Path regex synthesis ([`netkat`](../domain/netkat)) |
 | [`Provenance`](provenance.go) | `string` | Symbolic polynomials *(acyclic $\mathbb{N}[X]$ semiring; `Star("1")="1"` is `StarSemiring`-sound only under idempotent/absorptive provenance, `C-15`)* | `(a + b)` | `(a · b)` | `"0"` | `"1"` | `(a)*` (`"1"` for `"0"` / `"1"`) | No *(syntactic)*; Yes required for `Star("1")="1"` | No *(syntactic)*; Yes modulo $\mathbb{N}[X]$ | No | Cyclic non-idempotent $\mathbb{N}[X]$ breaks $1^* = 1 \oplus 1 \otimes 1^*$ (use DAGs or idempotent `PosBool[X]`, `C-15`) | Relational query lineage |
 | [`Product[A, B]`](product.go) | `Tuple[A, B]` | $A \times B$ | Component-wise | Component-wise | `(0_A, 0_B)` | `(1_A, 1_B)` | `(a^*, b^*)` | Inherits | Inherits | Inherits | Inherits component hazards | Independent multi-attribute tracing |
@@ -74,6 +76,11 @@ Pick the story below that matches what you are trying to **measure** or **evolve
 
    > [!NOTE]
    > **Theory bridge:** *Provenance semirings* are like **algebraic data lineage** — treating query joins as multiplication (`·`) and unions as addition (`+`) so the final cell records *how* an answer was derived, not just its numeric value ([Green et al., PODS 2007](https://web.cs.ucdavis.edu/~green/papers/pods07.pdf)).
+
+10. **As a Distributed Systems / Embedded DSP Engineer**, in order to measure **exact integer base polling clocks and simultaneous barrier hyperperiods across multi-rate pipelines with feedback loops (zero floating-point drift)**, consider [`Divisibility`](divisibility.go) + [`DivisibilityGuard`](../reducer/guards.go) (and [`DualDivisibility`](divisibility.go) + [`DualDivisibilityGuard`](../reducer/guards.go), or paired via `Product[uint64, uint64]`) — serial stages combine via `lcm` (`Divisibility.Times`) to find each branch's hyperperiod, parallel branches combine via `gcd` (`Divisibility.Plus`) for the coarsest zero-jitter base tick or `lcm` (`DualDivisibility.Plus`) for the full-sync barrier join, and feedback loops collapse unconditionally without diverging. Preconditions: pre-check all input periods with `MacroHyperperiodOverflows(periods...)` to guarantee global `uint64` overflow immunity (divisors of any hyperperiod $\le 2^{64}-1$ are closed under both `gcd` and `lcm`); and in `DualDivisibility`, always use `dual.One()` (`0`, absorbing top) / `dual.Zero()` (`1`, absent edge) explicitly because Go's zero value `0` silently absorbs `lcm` instead of acting as an absent edge.
+
+    > [!NOTE]
+    > **Theory bridge:** The *Divisibility* $(\gcd, \operatorname{lcm})$ and *DualDivisibility* $(\operatorname{lcm}, \gcd)$ Conway star-semirings are **exact integer distributive lattices** — prime factorization turns every integer into a vector of prime exponents where $\gcd$ is $\min$ and $\operatorname{lcm}$ is $\max$, making them a multi-prime generalization of the Bottleneck semiring ([Wikipedia: Distributive lattice](https://en.wikipedia.org/wiki/Distributive_lattice); [Wikipedia: Synchronous dataflow](https://en.wikipedia.org/wiki/Synchronous_dataflow)).
 
 ---
 
