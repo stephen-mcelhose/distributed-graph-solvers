@@ -150,7 +150,7 @@ func ReduceLowestCostFewestHops(ctx context.Context, topology Topology) (CostHop
 
 func validateFiniteLinks(links []Link) error {
 	for _, link := range links {
-		if math.IsNaN(link.Weight) || math.IsInf(link.Weight, 0) {
+		if !(math.Abs(link.Weight) < math.Inf(1)) {
 			return fmt.Errorf("link (%d -> %d) has non-finite weight %v", link.Source, link.Target, link.Weight)
 		}
 	}
@@ -159,7 +159,7 @@ func validateFiniteLinks(links []Link) error {
 
 func validateNonNegativeLinks(links []Link) error {
 	for _, link := range links {
-		if math.IsNaN(link.Weight) || math.IsInf(link.Weight, 0) || link.Weight < 0.0 {
+		if !(0.0 <= link.Weight && link.Weight < math.Inf(1)) {
 			return fmt.Errorf("link (%d -> %d) must have finite non-negative weight, got %v", link.Source, link.Target, link.Weight)
 		}
 	}

@@ -30,13 +30,13 @@ type StateReducer struct {
 
 // NewStateReducer constructs a validated StateReducer.
 func NewStateReducer(policy ConditioningPolicy) (*StateReducer, error) {
-	if policy.MaxFrobeniusConditionNumber < 2.0 {
+	if !(policy.MaxFrobeniusConditionNumber >= 2.0) {
 		return nil, fmt.Errorf(
 			"max Frobenius condition number must be >= 2.0, got %g",
 			policy.MaxFrobeniusConditionNumber,
 		)
 	}
-	if policy.MinScalarPivotRelativeRatio <= 0.0 {
+	if !(policy.MinScalarPivotRelativeRatio > 0.0) {
 		return nil, fmt.Errorf(
 			"min scalar pivot relative ratio must be > 0, got %g",
 			policy.MinScalarPivotRelativeRatio,

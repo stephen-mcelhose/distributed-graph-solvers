@@ -7,6 +7,7 @@ import (
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/viterbi"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 )
@@ -62,14 +63,34 @@ func TestReduceMAPLikelihoods_Properties(t *testing.T) {
 			require.InDelta(rt, expected, actual, 1e-12)
 		})
 	})
+}
 
-	t.Run("MUST reject mismatched belief length in StepMAP", func(t *testing.T) {
+func TestLikelihoodTable_Properties(t *testing.T) {
+	t.Run("MUST compute max_i (belief[i] * Values[i][j]) in StepMAP and reject invalid beliefs or malformed tables", func(t *testing.T) {
 		tbl := viterbi.LikelihoodTable{
 			CheckpointStates: graph.CapturingStates{0, 1},
 			Values:           [][]float64{{0.5, 0.2}, {0.1, 0.8}},
 		}
-		_, err := tbl.StepMAP([]float64{1.0})
+		next, err := tbl.StepMAP([]float64{0.6, 0.4})
+		require.NoError(t, err)
+		require.InDelta(t, 0.30, next[0], 1e-12) // max(0.6*0.5, 0.4*0.1) = 0.30
+		require.InDelta(t, 0.32, next[1], 1e-12) // max(0.6*0.2, 0.4*0.8) = 0.32
+
+		_, err = tbl.StepMAP([]float64{1.0})
 		require.ErrorContains(t, err, "does not match checkpoint count")
+
+		_, err = tbl.StepMAP([]float64{-0.1, 0.5})
+		require.ErrorContains(t, err, "finite and non-negative")
+
+		_, err = tbl.StepMAP([]float64{math.NaN(), 0.5})
+		require.ErrorContains(t, err, "finite and non-negative")
+
+		malformed := viterbi.LikelihoodTable{CheckpointStates: graph.CapturingStates{0, 1}}
+		_, err = malformed.StepMAP([]float64{0.5, 0.5})
+		require.ErrorContains(t, err, "rows")
+
+		_, ok := tbl.At(999, 1)
+		require.False(t, ok)
 	})
 }
 
@@ -83,5 +104,58 @@ func TestReduceLogMarginals_Properties(t *testing.T) {
 			_, err := viterbi.ReduceLogMarginals(context.Background(), tr)
 			require.ErrorContains(t, err, "log-probability must be finite and <= 0")
 		}
+	})
+
+	t.Run("MUST reject divergent zero-log-weight interior cycles with CycleHazardError", func(t *testing.T) {
+		var hazErr *reducer.CycleHazardError
+		_, err := viterbi.ReduceLogMarginals(context.Background(), viterbi.Trellis{
+			CheckpointStates: graph.CapturingStates{0, 1},
+			Transitions: []viterbi.Transition{
+				{From: 0, To: 10, Weight: -1.0},
+				{From: 10, To: 10, Weight: 0.0}, // prob 1.0 self-loop -> divergent
+				{From: 10, To: 1, Weight: -1.0},
+			},
+		})
+		require.ErrorAs(t, err, &hazErr)
+		require.Equal(t, "log", hazErr.Domain)
+	})
+
+	t.Run("MUST match unrolled 3-step forward log-marginal across arbitrary log-probabilities", func(t *testing.T) {
+		rapid.Check(t, func(rt *rapid.T) {
+			var p0 [2]float64
+			var p12 [2][2]float64
+			var pEnd [2]float64
+			var transitions []viterbi.Transition
+			for i := range 2 {
+				p0[i] = rapid.Float64Range(0.05, 0.9).Draw(rt, "p0")
+				pEnd[i] = rapid.Float64Range(0.05, 0.9).Draw(rt, "pEnd")
+				transitions = append(transitions,
+					viterbi.Transition{From: 0, To: graph.NodeID(10 + i), Weight: math.Log(p0[i])},
+					viterbi.Transition{From: graph.NodeID(20 + i), To: 1, Weight: math.Log(pEnd[i])},
+				)
+				for j := range 2 {
+					p12[i][j] = rapid.Float64Range(0.05, 0.9).Draw(rt, "p12")
+					transitions = append(transitions, viterbi.Transition{
+						From: graph.NodeID(10 + i), To: graph.NodeID(20 + j), Weight: math.Log(p12[i][j]),
+					})
+				}
+			}
+
+			got, err := viterbi.ReduceLogMarginals(context.Background(), viterbi.Trellis{
+				CheckpointStates: graph.CapturingStates{0, 1},
+				Transitions:      transitions,
+			})
+			require.NoError(rt, err)
+
+			var totalProb float64
+			for i := range 2 {
+				for j := range 2 {
+					totalProb += p0[i] * p12[i][j] * pEnd[j]
+				}
+			}
+			actualLog, ok := got.At(0, 1)
+			require.True(rt, ok)
+			require.InDelta(rt, math.Log(totalProb), actualLog, 1e-9)
+		})
 	})
 }

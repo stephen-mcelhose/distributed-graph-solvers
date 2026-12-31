@@ -75,7 +75,7 @@ func MarginalizeInterior(ctx context.Context, fg FactorGraph) (MarginalTable, er
 
 func validatePotentials(potentials []Potential) error {
 	for _, p := range potentials {
-		if math.IsNaN(p.Value) || math.IsInf(p.Value, 0) || p.Value < 0.0 {
+		if !(0.0 <= p.Value && p.Value < math.Inf(1)) {
 			return fmt.Errorf("potential (%d -> %d) must be finite and non-negative, got %v", p.From, p.To, p.Value)
 		}
 	}
