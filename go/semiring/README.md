@@ -1,6 +1,6 @@
 # `go/semiring` — Star-Semiring Catalog & Algebraic Metadata
 
-Single source of truth for the algebraic properties, value domains, convergence hazards, and operational routing of all 19 star-semirings implementing [`Semiring[T]`](semiring.go). Building a custom domain wrapper? Start with **[Bring Your Own Graph: Thin Wrapper Generator](../../docs/bring-your-own-graph.md)**.
+Single source of truth for the algebraic properties, value domains, convergence hazards, and operational routing of all 19 star-semirings implementing [`Semiring[T]`](semiring.go). For per-rig RFD cards (contract tables, numerical hazards, verified DOIs, and Lean 4 proofs), see **[`docs/semiring-catalog/`](../../docs/semiring-catalog/README.md)**. Building a custom domain wrapper? Start with **[Bring Your Own Graph: Thin Wrapper Generator](../../docs/bring-your-own-graph.md)**.
 
 ---
 
