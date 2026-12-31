@@ -280,8 +280,166 @@ func traceFold(_ js.Value, args []js.Value) any {
 			EliminationPasses: res.EliminationPasses,
 			Steps:             convertExpectedSteps(steps),
 		})
+
+	case "maxflow":
+		return marshalJSON(runComposedMaxFlow(ctx, req))
 	default:
 		return marshalJSON(foldResponse{OK: false, Error: fmt.Sprintf("unknown meter %q", req.Meter)})
+	}
+}
+
+// runComposedMaxFlow demonstrates algebraic composition: capacitated Max-Flow is not
+// a single semiring fold (shared edge caps break distributivity), so we compose our
+// Bottleneck (max, min) reducer with a residual-capacity update loop (Widest-Augmenting-Path).
+func runComposedMaxFlow(ctx context.Context, req foldRequest) foldResponse {
+	if len(req.CapturingStates) < 2 {
+		return foldResponse{OK: false, Meter: "maxflow", Error: "need at least 2 boundary doors (source, sink)"}
+	}
+	src := req.CapturingStates[0]
+	sink := req.CapturingStates[1]
+
+	// Build residual capacity map and track all nodes.
+	nodeSet := map[int]bool{src: true, sink: true}
+	resCap := map[[2]int]float64{}
+	for _, e := range req.Edges {
+		nodeSet[e.From] = true
+		nodeSet[e.To] = true
+		if e.From != e.To && e.Weight > 0 {
+			resCap[[2]int{e.From, e.To}] += e.Weight
+		}
+	}
+	allNodes := make([]int, 0, len(nodeSet))
+	for id := range nodeSet {
+		allNodes = append(allNodes, id)
+	}
+	// Deterministic node order.
+	for i := 0; i < len(allNodes); i++ {
+		for j := i + 1; j < len(allNodes); j++ {
+			if allNodes[j] < allNodes[i] {
+				allNodes[i], allNodes[j] = allNodes[j], allNodes[i]
+			}
+		}
+	}
+
+	snapshot := func(pass int, augPath []int) traceStepOut {
+		edges := make([]traceEdgeOut, 0)
+		for _, u := range allNodes {
+			for _, v := range allNodes {
+				if c := resCap[[2]int{u, v}]; c > 1e-9 {
+					edges = append(edges, traceEdgeOut{
+						From:   u,
+						To:     v,
+						Weight: formatFloat(c),
+					})
+				}
+			}
+		}
+		return traceStepOut{
+			Pass:        pass,
+			PivotNodes:  augPath,
+			ActiveNodes: allNodes,
+			Edges:       edges,
+		}
+	}
+
+	caps := graph.CapturingStates{graph.NodeID(src), graph.NodeID(sink)}
+	steps := []traceStepOut{snapshot(0, nil)}
+	totalFlow := 0.0
+
+	for round := 1; round <= 16; round++ {
+		// 1. Use the real Bottleneck (max, min) reducer to check widest remaining capacity.
+		bEdges := make([]reducer.SemiringEdge[float64], 0, len(resCap))
+		for k, c := range resCap {
+			if c > 1e-9 {
+				bEdges = append(bEdges, reducer.SemiringEdge[float64]{
+					SourceNode: graph.NodeID(k[0]),
+					TargetNode: graph.NodeID(k[1]),
+					Weight:     c,
+				})
+			}
+		}
+		res, err := reducer.ReduceSemiringToCapturingStates(
+			ctx, semiring.Bottleneck{},
+			reducer.SemiringGraph[float64]{CapturingStates: caps, Edges: bEdges},
+			reducer.SemiringGuard[float64]{},
+		)
+		if err != nil {
+			return foldResponse{OK: false, Meter: "maxflow", Error: err.Error()}
+		}
+		widest := res.Values[0][1]
+		if widest <= 1e-9 || math.IsInf(widest, 1) || math.IsNaN(widest) {
+			break
+		}
+
+		// 2. Recover one widest augmenting path achieving `widest` via widest-path search.
+		best := map[int]float64{src: math.Inf(1)}
+		parent := map[int]int{}
+		visited := map[int]bool{}
+		for range allNodes {
+			u := -1
+			bestVal := -1.0
+			for _, id := range allNodes {
+				if !visited[id] && best[id] > bestVal {
+					bestVal = best[id]
+					u = id
+				}
+			}
+			if u == -1 || bestVal <= 1e-9 {
+				break
+			}
+			visited[u] = true
+			if u == sink {
+				break
+			}
+			for _, v := range allNodes {
+				c := resCap[[2]int{u, v}]
+				if c > 1e-9 {
+					cand := math.Min(best[u], c)
+					if cand > best[v] {
+						best[v] = cand
+						parent[v] = u
+					}
+				}
+			}
+		}
+		flow := best[sink]
+		if flow <= 1e-9 {
+			break
+		}
+
+		// Reconstruct path src -> ... -> sink and update residual capacities.
+		rev := []int{sink}
+		for cur := sink; cur != src; {
+			prev, ok := parent[cur]
+			if !ok {
+				break
+			}
+			rev = append(rev, prev)
+			cur = prev
+		}
+		path := make([]int, len(rev))
+		for i := range rev {
+			path[i] = rev[len(rev)-1-i]
+		}
+		for i := 0; i < len(path)-1; i++ {
+			u, v := path[i], path[i+1]
+			resCap[[2]int{u, v}] -= flow
+			resCap[[2]int{v, u}] += flow
+		}
+		totalFlow += flow
+		steps = append(steps, snapshot(round, path))
+	}
+
+	return foldResponse{
+		OK:              true,
+		Meter:           "maxflow",
+		CapturingStates: req.CapturingStates,
+		Values: [][]string{
+			{"0", formatFloat(totalFlow)},
+			{"0", "0"},
+		},
+		EliminationPasses: len(steps) - 1,
+		Steps:             steps,
 	}
 }
 
@@ -445,11 +603,185 @@ func marshalJSON(v any) string {
 	return string(b)
 }
 
+type devopsRequest struct {
+	DirectLatency float64 `json:"directLatency"`
+	LeakRule      bool    `json:"leakRule"`
+}
+
+type devopsResponse struct {
+	OK           bool    `json:"ok"`
+	Error        string  `json:"error,omitempty"`
+	ProdLatency  float64 `json:"prodLatency"`
+	ProdHops     float64 `json:"prodHops"`
+	LexLatency   float64 `json:"lexLatency"`
+	LexHops      float64 `json:"lexHops"`
+	FWReachable  bool    `json:"fwReachable"`
+	FWPattern    string  `json:"fwPattern"`
+}
+
+func devopsAudit(_ js.Value, args []js.Value) any {
+	var req devopsRequest
+	if len(args) < 1 || json.Unmarshal([]byte(args[0].String()), &req) != nil {
+		return marshalJSON(devopsResponse{OK: false, Error: "invalid devops request"})
+	}
+	ctx := context.Background()
+	caps := graph.CapturingStates{1, 2}
+	meshEdges := []reducer.SemiringEdge[semiring.Tuple[float64, float64]]{
+		{SourceNode: 1, TargetNode: 2, Weight: semiring.Tuple[float64, float64]{First: req.DirectLatency, Second: 1}},
+		{SourceNode: 1, TargetNode: 5, Weight: semiring.Tuple[float64, float64]{First: 7, Second: 1}},
+		{SourceNode: 5, TargetNode: 2, Weight: semiring.Tuple[float64, float64]{First: 8, Second: 1}},
+		{SourceNode: 1, TargetNode: 3, Weight: semiring.Tuple[float64, float64]{First: 5, Second: 1}},
+		{SourceNode: 3, TargetNode: 4, Weight: semiring.Tuple[float64, float64]{First: 5, Second: 1}},
+		{SourceNode: 4, TargetNode: 2, Weight: semiring.Tuple[float64, float64]{First: 5, Second: 1}},
+	}
+	prodRig := semiring.Product[float64, float64]{
+		SemiringA: semiring.TropicalMinPlus{},
+		SemiringB: semiring.TropicalMinPlus{},
+	}
+	lexRig := semiring.Lexicographic[float64, float64]{
+		SemiringA: semiring.TropicalMinPlus{},
+		SemiringB: semiring.TropicalMinPlus{},
+	}
+	prodRes, err := reducer.ReduceSemiringToCapturingStates(
+		ctx, prodRig,
+		reducer.SemiringGraph[semiring.Tuple[float64, float64]]{CapturingStates: caps, Edges: meshEdges},
+		reducer.SemiringGuard[semiring.Tuple[float64, float64]]{},
+	)
+	if err != nil {
+		return marshalJSON(devopsResponse{OK: false, Error: err.Error()})
+	}
+	lexRes, err := reducer.ReduceSemiringToCapturingStates(
+		ctx, lexRig,
+		reducer.SemiringGraph[semiring.Tuple[float64, float64]]{CapturingStates: caps, Edges: meshEdges},
+		reducer.SemiringGuard[semiring.Tuple[float64, float64]]{},
+	)
+	if err != nil {
+		return marshalJSON(devopsResponse{OK: false, Error: err.Error()})
+	}
+
+	// Firewall policy audit: 1=Edge, 2=DB, 3=DMZ, 4=App
+	boolEdges := []reducer.SemiringEdge[bool]{
+		{SourceNode: 1, TargetNode: 3, Weight: true},
+		{SourceNode: 3, TargetNode: 4, Weight: true},
+		{SourceNode: 4, TargetNode: 2, Weight: true},
+	}
+	rxEdges := []reducer.SemiringEdge[string]{
+		{SourceNode: 1, TargetNode: 3, Weight: "edge→dmz"},
+		{SourceNode: 3, TargetNode: 4, Weight: "→app"},
+		{SourceNode: 4, TargetNode: 2, Weight: "→db"},
+	}
+	if req.LeakRule {
+		boolEdges = append(boolEdges, reducer.SemiringEdge[bool]{SourceNode: 3, TargetNode: 2, Weight: true})
+		rxEdges = append(rxEdges, reducer.SemiringEdge[string]{SourceNode: 3, TargetNode: 2, Weight: "→[BYPASS]→db"})
+	}
+	boolRes, err := reducer.ReduceSemiringToCapturingStates(
+		ctx, semiring.Boolean{},
+		reducer.SemiringGraph[bool]{CapturingStates: caps, Edges: boolEdges},
+		reducer.SemiringGuard[bool]{},
+	)
+	if err != nil {
+		return marshalJSON(devopsResponse{OK: false, Error: err.Error()})
+	}
+	rxRes, err := reducer.ReduceSemiringToCapturingStates(
+		ctx, semiring.Regexp{},
+		reducer.SemiringGraph[string]{CapturingStates: caps, Edges: rxEdges},
+		reducer.SemiringGuard[string]{},
+	)
+	if err != nil {
+		return marshalJSON(devopsResponse{OK: false, Error: err.Error()})
+	}
+	return marshalJSON(devopsResponse{
+		OK:          true,
+		ProdLatency: prodRes.Values[0][1].First,
+		ProdHops:    prodRes.Values[0][1].Second,
+		LexLatency:  lexRes.Values[0][1].First,
+		LexHops:     lexRes.Values[0][1].Second,
+		FWReachable: boolRes.Values[0][1],
+		FWPattern:   rxRes.Values[0][1],
+	})
+}
+
+type softwareRequest struct {
+	CacheHitRate float64 `json:"cacheHitRate"`
+	DBRetryRate  float64 `json:"dbRetryRate"`
+}
+
+type softwareResponse struct {
+	OK          bool    `json:"ok"`
+	Error       string  `json:"error,omitempty"`
+	ReachProb   float64 `json:"reachProb"`
+	MeanDwellMS float64 `json:"meanDwellMS"`
+	Lineage     string  `json:"lineage"`
+}
+
+func softwareAudit(_ js.Value, args []js.Value) any {
+	var req softwareRequest
+	if len(args) < 1 || json.Unmarshal([]byte(args[0].String()), &req) != nil {
+		return marshalJSON(softwareResponse{OK: false, Error: "invalid software request"})
+	}
+	ctx := context.Background()
+	caps := graph.CapturingStates{1, 2}
+	missRate := 1.0 - req.CacheHitRate
+	dbExit := 1.0 - req.DBRetryRate
+
+	expEdges := []reducer.SemiringEdge[semiring.ExpectationValue]{
+		{SourceNode: 1, TargetNode: 3, Weight: semiring.NewExpectationEdge(1.0, 15)},
+		{SourceNode: 3, TargetNode: 4, Weight: semiring.NewExpectationEdge(1.0, 5)},
+		{SourceNode: 4, TargetNode: 2, Weight: semiring.NewExpectationEdge(req.CacheHitRate, 2)},
+		{SourceNode: 4, TargetNode: 5, Weight: semiring.NewExpectationEdge(missRate, 10)},
+		{SourceNode: 5, TargetNode: 5, Weight: semiring.NewExpectationEdge(req.DBRetryRate, 40)},
+		{SourceNode: 5, TargetNode: 2, Weight: semiring.NewExpectationEdge(dbExit, 30)},
+	}
+	expRes, err := reducer.ReduceSemiringToCapturingStates(
+		ctx, semiring.Expectation{},
+		reducer.SemiringGraph[semiring.ExpectationValue]{CapturingStates: caps, Edges: expEdges},
+		reducer.ExpectationGuard(),
+	)
+	if err != nil {
+		return marshalJSON(softwareResponse{OK: false, Error: err.Error()})
+	}
+
+	provEdges := []reducer.SemiringEdge[string]{
+		{SourceNode: 1, TargetNode: 3, Weight: "auth"},
+		{SourceNode: 3, TargetNode: 4, Weight: "cache"},
+	}
+	if req.CacheHitRate > 0 {
+		provEdges = append(provEdges, reducer.SemiringEdge[string]{SourceNode: 4, TargetNode: 2, Weight: "hit"})
+	}
+	if missRate > 0 {
+		provEdges = append(provEdges,
+			reducer.SemiringEdge[string]{SourceNode: 4, TargetNode: 5, Weight: "miss"},
+			reducer.SemiringEdge[string]{SourceNode: 5, TargetNode: 2, Weight: "db"},
+		)
+		if req.DBRetryRate > 0 {
+			provEdges = append(provEdges, reducer.SemiringEdge[string]{SourceNode: 5, TargetNode: 5, Weight: "db_retry"})
+		}
+	}
+	provRes, err := reducer.ReduceSemiringToCapturingStates(
+		ctx, semiring.Provenance{},
+		reducer.SemiringGraph[string]{CapturingStates: caps, Edges: provEdges},
+		reducer.SemiringGuard[string]{},
+	)
+	if err != nil {
+		return marshalJSON(softwareResponse{OK: false, Error: err.Error()})
+	}
+
+	ev := expRes.Values[0][1]
+	return marshalJSON(softwareResponse{
+		OK:          true,
+		ReachProb:   ev.Probability,
+		MeanDwellMS: ev.ConditionalMean(),
+		Lineage:     provRes.Values[0][1],
+	})
+}
+
 func main() {
 	js.Global().Set("dgsFoldBox", js.FuncOf(traceFold))
 	js.Global().Set("dgsTraceFold", js.FuncOf(traceFold))
 	js.Global().Set("dgsScatterGather", js.FuncOf(scatterGather))
 	js.Global().Set("dgsAnalyzeAgent", js.FuncOf(analyzeAgent))
 	js.Global().Set("dgsKronSensitivity", js.FuncOf(kronSensitivity))
+	js.Global().Set("dgsDevOpsAudit", js.FuncOf(devopsAudit))
+	js.Global().Set("dgsSoftwareAudit", js.FuncOf(softwareAudit))
 	select {}
 }

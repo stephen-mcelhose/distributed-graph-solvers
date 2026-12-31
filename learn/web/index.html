@@ -171,6 +171,35 @@
       font-size: 0.85rem;
     }
     .aha strong { color: var(--purple); }
+    .rig-card {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: #0c1116;
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+    }
+    .rig-card .rig-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+      font-weight: 700;
+      color: var(--teal);
+      font-size: 0.82rem;
+    }
+    .rig-card .rig-hdr code {
+      color: var(--gold);
+      background: rgba(245, 185, 66, 0.12);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.76rem;
+    }
+    .rig-card table { margin-top: 6px; font-size: 0.78rem; }
+    .rig-card th, .rig-card td { text-align: left; padding: 4px 7px; }
+    .rig-card td:first-child { font-weight: 700; color: var(--gold); white-space: nowrap; width: 92px; }
     table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.84rem; }
     th, td { border: 1px solid var(--border); padding: 6px 8px; text-align: center; }
     th { background: #1c2632; color: var(--muted); }
@@ -257,6 +286,8 @@
   <nav class="tabs" role="tablist">
     <button class="active" data-tab="evolution">0.1–0.3 Step-by-Step Box Fold</button>
     <button data-tab="twobox">0.4 Two Boxes &amp; Backdoor Audit</button>
+    <button data-tab="devops">DevOps: Service Mesh &amp; Firewall</button>
+    <button data-tab="software">Software: SLA Dwell &amp; Lineage</button>
     <button data-tab="agent">Agentic Retry-Loop &amp; 4-Metric Probe</button>
     <button data-tab="kron">Power Grid Terminal Sensitivity</button>
   </nav>
@@ -273,7 +304,8 @@
           <select id="meterSelect">
             <option value="fastest">⏱️ Fastest Route (best-case min latency)</option>
             <option value="expected">🎯 Expected Latency + Retries (avg &amp; spread)</option>
-            <option value="widest">🌊 Widest Pipe (max bottleneck capacity)</option>
+            <option value="widest">🌊 Widest Pipe (single stream, max bottleneck)</option>
+            <option value="maxflow">🌊+ Splittable Max-Flow (composed from Bottleneck)</option>
             <option value="reachable">🔌 Reachability / Continuity (yes/no)</option>
             <option value="probability">🎲 Total Path Weight + Retries</option>
           </select>
@@ -293,6 +325,10 @@
         <div id="retryStoryCallout" class="breakdown" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
           <span><strong>Why doesn't 21 ms move?</strong> Best-case routing assumes you get lucky and never hit Node 3's retry loop. To price in retry % when picking a route, swap the edge meter:</span>
           <button id="switchToExpectedBtn" class="primary" type="button">Try Expected Latency + Retries →</button>
+        </div>
+        <div id="maxFlowCallout" class="breakdown" style="display:none;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span><strong>Why 18 Gbps instead of 25?</strong> Widest Pipe routes one un-splittable stream. Want Step 3 to fan out across parallel links? Compose <code>Bottleneck</code> with a residual-capacity loop:</span>
+          <button id="switchToMaxFlowBtn" class="primary" type="button">Try Splittable Max-Flow →</button>
         </div>
       </div>
 
@@ -314,6 +350,16 @@
         </table>
         <div class="aha">
           <strong>Aha! Mapping:</strong> <span id="evoAha"></span>
+        </div>
+        <div id="evoRigCard" class="rig-card">
+          <div class="rig-hdr">
+            <span>Under the Hood: Semiring Blueprint</span>
+            <code id="evoRigType">—</code>
+          </div>
+          <table>
+            <thead><tr><th>Method</th><th>How This Meter Works</th></tr></thead>
+            <tbody id="evoRigRows"></tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -342,6 +388,134 @@
         </div>
         <div class="aha">
           <strong>Aha! Boundary Precondition:</strong> Parallel scatter-gather is mathematically exact <em>if and only if</em> zero edges bypass the declared Edge Doors (<code>CapturingStates</code>). A single wire poked through the wall triggers <code>SemiringBackdoorEdgesError</code> immediately instead of silently returning a wrong answer.
+        </div>
+        <div class="rig-card">
+          <div class="rig-hdr">
+            <span>Under the Hood: Scatter-Gather Blueprint</span>
+            <code>TropicalMinPlus · ReduceSemiringAcrossSubdomains</code>
+          </div>
+          <table>
+            <thead><tr><th>Phase</th><th>What Runs</th></tr></thead>
+            <tbody>
+              <tr><td>Scatter</td><td>Fold Box A (<code>{3,4} → 15 ms</code>) and Box B (<code>{5,6} → 17 ms</code>) in parallel</td></tr>
+              <tr><td>Gather (⊕)</td><td>Merge boundary summaries at Doors 1 &amp; 2 via <code>Plus</code>: <code>min(15, 17) = 15 ms</code></td></tr>
+              <tr><td>Chain (⊗)</td><td>Sequential hops inside each box add: <code>6 + 5 + 4</code> and <code>9 + 3 + 5</code></td></tr>
+              <tr><td>Guard</td><td><code>SemiringBackdoorEdgesError</code> halts if any edge crosses subdomain walls</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: DEVOPS SERVICE MESH & FIREWALL POLICY -->
+    <section id="view-devops" class="view">
+      <div class="card">
+        <h2>DevOps: Coupled Latency + Hops &amp; Firewall Path Audit</h2>
+        <p class="subtitle">
+          Draw a box around your <strong>Service Mesh</strong> (Ingress → Egress). When you want the <em>fastest route, breaking ties by fewest hops</em>, measuring latency and hops independently creates an impossible "Frankenstein" answer.
+        </p>
+        <svg id="devopsSvg" viewBox="0 0 620 265"></svg>
+        <div class="tip-hint">Hover any route or metric tile to inspect why independent channels disagree with a true tie-breaker.</div>
+        <div class="slider-row">
+          <label for="directLatSlider">Direct Ingress → Egress latency (ms) — slide past 15 ms to trigger the Frankenstein trap:</label>
+          <strong id="directLatVal">20 ms</strong>
+          <input id="directLatSlider" type="range" min="10" max="25" step="1" value="20" />
+        </div>
+        <div class="controls" style="margin-top:14px;margin-bottom:0;">
+          <button id="fwLeakBtn" class="danger" type="button">🔓 Expose Direct DMZ → DB Bypass Rule</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Service Mesh &amp; Firewall Edge Readings</h2>
+        <p class="subtitle">Computed live by <code>Product</code>, <code>Lexicographic</code>, <code>Boolean</code> &amp; <code>Regexp</code> in Go WASM.</p>
+        <div class="metric-grid">
+          <div id="tileDevProd" class="metric-tile">
+            <div class="k">Independent Channels (Product)</div>
+            <div id="devProdVal" class="v">—</div>
+          </div>
+          <div id="tileDevLex" class="metric-tile">
+            <div class="k">True Tie-Breaker (Lexicographic)</div>
+            <div id="devLexVal" class="v">—</div>
+          </div>
+        </div>
+        <div id="devMeshNote" class="breakdown"></div>
+        <div id="devFwBox" class="meter-box" style="margin-top:12px;">
+          <div style="font-size:0.8rem;color:var(--muted);">Firewall Policy Audit: Edge → DB</div>
+          <div style="margin-top:4px;font-size:0.86rem;">Reachable (<code>Boolean</code>): <strong id="devFwBool" style="color:var(--green);">—</strong></div>
+          <div style="margin-top:4px;font-size:0.86rem;">Allowed Path Pattern (<code>Regexp</code>): <code id="devFwPattern" style="color:var(--gold);">—</code></div>
+        </div>
+        <div class="aha">
+          <strong>Aha! Choose the Right Edge Meter:</strong> Use <code>Lexicographic[TropicalMinPlus, TropicalMinPlus]</code> whenever a tie-breaker must stay attached to the winning route (never <code>Product</code>). And when <code>Boolean</code> only says "DB is reachable," swapping the meter to <code>Regexp</code> exposes the exact hop sequence — catching a firewall bypass immediately.
+        </div>
+        <div class="rig-card">
+          <div class="rig-hdr">
+            <span>Under the Hood: Semiring Blueprint</span>
+            <code>Lexicographic[TropicalMinPlus, TropicalMinPlus] · Regexp</code>
+          </div>
+          <table>
+            <thead><tr><th>Method</th><th>Mesh Tie-Breaker (<code>Lexicographic</code>)</th><th>Firewall Path Audit (<code>Regexp</code>)</th></tr></thead>
+            <tbody>
+              <tr><td>Plus (⊕)</td><td>Pick lower latency; break exact ties by fewer hops</td><td>Union allowed paths: <code>(a|b)</code></td></tr>
+              <tr><td>Times (⊗)</td><td>Chain hops: <code>(lat₁+lat₂, hops₁+hops₂)</code></td><td>Concatenate hop labels: <code>a·b</code></td></tr>
+              <tr><td>Zero / One</td><td><code>(+Inf, +Inf)</code> no route / <code>(0, 0)</code> passthrough</td><td><code>"∅"</code> blocked / <code>""</code> zero-hop ε</td></tr>
+              <tr><td>Star (*)</td><td>Skip non-negative loops → <code>(0, 0)</code></td><td>Repeat internal cycle: <code>(a)*</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: TRADITIONAL SOFTWARE SLA DWELL & PROVENANCE -->
+    <section id="view-software" class="view">
+      <div class="card">
+        <h2>Software Systems: SLA Dwell Time &amp; Dependency Lineage</h2>
+        <p class="subtitle">
+          Draw a box around <strong>Auth → Cache → DB</strong> between <code>API</code> and <code>Response</code>. Clip two meters to the exact same box: <strong>expected SLA dwell time</strong> and <strong>which upstream services can touch a response</strong>.
+        </p>
+        <svg id="softwareSvg" viewBox="0 0 620 265"></svg>
+        <div class="tip-hint">Hover any service hop or tile to see its dwell-time contribution and dependency tag.</div>
+        <div class="slider-row">
+          <label for="cacheHitSlider">Cache hit rate (slide to 100% to watch DB vanish from lineage!):</label>
+          <strong id="cacheHitVal">70%</strong>
+          <input id="cacheHitSlider" type="range" min="0" max="1" step="0.05" value="0.70" />
+        </div>
+        <div class="slider-row">
+          <label for="dbRetrySlider">DB lock-retry rate (40 ms per retry; slide to 100% to trip guard!):</label>
+          <strong id="dbRetryVal">20%</strong>
+          <input id="dbRetrySlider" type="range" min="0" max="1" step="0.05" value="0.20" />
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Pipeline Edge Meter &amp; Lineage</h2>
+        <p class="subtitle">Computed live by <code>Expectation</code> &amp; <code>Provenance</code> in Go WASM.</p>
+        <div id="swBox" class="meter-box">
+          <div style="font-size:0.8rem;color:var(--muted);">API → Response SLA Dwell Time</div>
+          <div id="swDwell" class="big-num">—</div>
+          <div id="swBreakdown" class="breakdown"></div>
+        </div>
+        <div id="tileSwLineage" class="metric-tile">
+          <div class="k">Exact Dependency Lineage (Provenance)</div>
+          <div id="swLineage" class="v" style="font-size:0.95rem;word-break:break-word;">—</div>
+        </div>
+        <div class="aha">
+          <strong>Aha! One Box, Two Questions:</strong> Every microservice pipeline has both a <em>performance</em> question (<code>Expectation</code> → exact SLA dwell time across cache misses and DB retries) and an <em>audit</em> question (<code>Provenance</code> → exact symbolic lineage showing every service combination that can affect a response).
+        </div>
+        <div class="rig-card">
+          <div class="rig-hdr">
+            <span>Under the Hood: Semiring Blueprint</span>
+            <code>Expectation (+ ExpectationGuard) · Provenance</code>
+          </div>
+          <table>
+            <thead><tr><th>Method</th><th>SLA Dwell Time (<code>Expectation</code>)</th><th>Dependency Lineage (<code>Provenance</code>)</th></tr></thead>
+            <tbody>
+              <tr><td>Plus (⊕)</td><td>Sum parallel branches: <code>(p₁+p₂, v₁+v₂)</code></td><td>Either branch can fire: <code>(a + b)</code></td></tr>
+              <tr><td>Times (⊗)</td><td>Chain steps (Leibniz): <code>(p₁p₂, p₁v₂ + p₂v₁)</code></td><td>Both steps in sequence: <code>(a · b)</code></td></tr>
+              <tr><td>Zero / One</td><td><code>(0, 0)</code> absent / <code>(1, 0)</code> zero-cost passthrough</td><td><code>"0"</code> unreachable / <code>"1"</code> ground truth</td></tr>
+              <tr><td>Star (*)</td><td>Collapse retries: <code>(1/(1−p), v/(1−p)²)</code></td><td>0 or more retries: <code>(a)*</code></td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -375,6 +549,21 @@
         </div>
         <div class="aha">
           <strong>Aha! Multi-Measurement at the Edge:</strong> You are still just asking <em>"what do I want to measure at the edge of this box?"</em> Nesting <code>Dual(Dual(SumProduct))</code> (<code>SecondOrderExpectation</code>) gives exact mean + variance across infinite retries in 1 pass, and <code>VectorDual4</code> measures 4 operational cost channels simultaneously.
+        </div>
+        <div class="rig-card">
+          <div class="rig-hdr">
+            <span>Under the Hood: Composed Semiring Blueprint</span>
+            <code>Dual[Dual[SumProduct]] · VectorDual4[SumProduct]</code>
+          </div>
+          <table>
+            <thead><tr><th>Building Block</th><th>What It Composes</th><th>Edge Metrics Returned in 1 Pass</th></tr></thead>
+            <tbody>
+              <tr><td>Base Rig</td><td><code>SumProduct</code> (<code>+, ×, 1/(1−p)</code>)</td><td>Exact absorbing probability <code>P(Resolved)</code></td></tr>
+              <tr><td>1st Lift</td><td><code>VectorDual4[SumProduct]</code></td><td>4 simultaneous means: latency, hops, token cost, surprisal</td></tr>
+              <tr><td>2nd Lift</td><td><code>SecondOrderExpectation</code> (<code>Dual²</code>)</td><td>Exact mean + variance/StdDev across infinite retry loops</td></tr>
+              <tr><td>Guard</td><td><code>SecondOrderExpectationGuard()</code></td><td>Halts fold if any internal retry cycle reaches <code>p ≥ 1</code></td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -411,6 +600,21 @@
         <div class="aha">
           <strong>Aha! Forward-Mode Autodiff on Graphs:</strong> Lifting <code>LinearField</code> with <code>Dual[float64]</code> differentiates the entire Kron reduction in one pass — exact partial derivatives with zero finite-difference noise.
         </div>
+        <div class="rig-card">
+          <div class="rig-hdr">
+            <span>Under the Hood: Autodiff Semiring Blueprint</span>
+            <code>Dual[LinearField] (+ DualLinearFieldGuard)</code>
+          </div>
+          <table>
+            <thead><tr><th>Method</th><th>Base (<code>LinearField</code>)</th><th>Lifted (<code>Dual[float64]</code> Value + Derivative)</th></tr></thead>
+            <tbody>
+              <tr><td>Plus (⊕)</td><td><code>a + b</code></td><td><code>(a + b, da + db)</code></td></tr>
+              <tr><td>Times (⊗)</td><td><code>a × b</code></td><td>Product rule: <code>(a·b, a·db + da·b)</code></td></tr>
+              <tr><td>Zero / One</td><td><code>0</code> / <code>1</code></td><td><code>(0, 0)</code> / <code>(1, 0)</code></td></tr>
+              <tr><td>Star (*)</td><td><code>1 / (1 − a)</code></td><td>Quotient rule: <code>(1/(1−a), da/(1−a)²)</code></td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
   </main>
@@ -421,6 +625,7 @@
     let evoSteps = [];
     let currentStep = 0;
     let hasBackdoor = false;
+    let hasFwLeak = false;
 
     const evoCoords = {
       1: { x: 95, y: 155, label: "Door 1", cap: true },
@@ -442,7 +647,14 @@
           { from: 1, to: 4, weight: 12 }, { from: 4, to: 6, weight: 5 },
           { from: 6, to: 2, weight: 9 }, { from: 3, to: 6, weight: 4 },
         ],
-        aha: "Your 'fastest route' question maps onto TropicalMinPlus (min, +): sequential hops add, parallel routes take the minimum, and non-negative loops are skipped (assuming the lucky 0-retry path)."
+        aha: "Your 'fastest route' question maps onto TropicalMinPlus (min, +): sequential hops add, parallel routes take the minimum, and non-negative loops are skipped (assuming the lucky 0-retry path).",
+        rigType: "TropicalMinPlus (+ TropicalMinPlusGuard)",
+        rigRows: [
+          ["Plus (⊕)", "Pick faster parallel route: min(a, b)"],
+          ["Times (⊗)", "Add sequential hop delays: a + b"],
+          ["Zero / One", "+Inf (no path) / 0 ms (passthrough)"],
+          ["Star (*)", "Non-negative retry loop → 0 ms (skipped; lucky 0-retry path)"]
+        ]
       },
       expected: {
         unit: "",
@@ -461,7 +673,14 @@
             { from: 3, to: 6, weight: 4, prob: exitHalf },
           ];
         },
-        aha: "Same 6-node box, retry-aware meter: mapping onto SecondOrderExpectation folds Node 3's retry loop (1/(1−r)) right into the boundary, returning exact Mean Latency AND Tail Spread (StdDev) in one pass."
+        aha: "Same 6-node box, retry-aware meter: mapping onto SecondOrderExpectation folds Node 3's retry loop (1/(1−r)) right into the boundary, returning exact Mean Latency AND Tail Spread (StdDev) in one pass.",
+        rigType: "SecondOrderExpectation (+ SecondOrderExpectationGuard)",
+        rigRows: [
+          ["Plus (⊕)", "Add parallel branch weights, means, and 2nd moments"],
+          ["Times (⊗)", "Chain sequential steps via nested product rule (Dual²)"],
+          ["Zero / One", "(0, 0, 0, 0) absent / (1, 0, 0, 0) zero-delay passthrough"],
+          ["Star (*)", "Collapse retry loop (1/(1−r)) into exact avg latency + tail spread"]
+        ]
       },
       widest: {
         unit: "Gbps",
@@ -473,7 +692,33 @@
           { from: 1, to: 4, weight: 20 }, { from: 4, to: 6, weight: 18 },
           { from: 6, to: 2, weight: 22 }, { from: 3, to: 6, weight: 15 },
         ],
-        aha: "Your 'widest pipe' question maps onto Bottleneck (max, min): sequential links choke at the narrowest link (min), and parallel routes pick the widest (max)."
+        aha: "Your 'widest pipe' question maps onto Bottleneck (max, min): sequential links choke at the narrowest link (min), and parallel routes pick the widest (max) for one indivisible stream.",
+        rigType: "Bottleneck (max, min)",
+        rigRows: [
+          ["Plus (⊕)", "Pick wider parallel single route: max(a, b)"],
+          ["Times (⊗)", "Choke at narrowest sequential link: min(a, b)"],
+          ["Zero / One", "0 Gbps (blocked) / +Inf (uncapped passthrough)"],
+          ["Star (*)", "Internal loop → +Inf (loops never widen a bottleneck)"]
+        ]
+      },
+      maxflow: {
+        unit: "Gbps",
+        loopLabel: "Shared exit wire Step 6 → Door 2 capacity (Gbps)",
+        min: 10, max: 40, step: 2, def: 22,
+        edges: (cap62) => [
+          { from: 1, to: 3, weight: 25 },
+          { from: 3, to: 5, weight: 10 }, { from: 5, to: 2, weight: 30 },
+          { from: 1, to: 4, weight: 20 }, { from: 4, to: 6, weight: 18 },
+          { from: 6, to: 2, weight: cap62 }, { from: 3, to: 6, weight: 15 },
+        ],
+        aha: "Composability in action: capacitated Max-Flow cannot be solved by a single scalar semiring (shared wire caps break distributivity). Instead, we compose our Bottleneck (max, min) reducer with a residual-capacity loop — finding the widest remaining path each round until the cut saturates.",
+        rigType: "Composed: Bottleneck + Residual-Capacity Loop",
+        rigRows: [
+          ["Why compose?", "(+, min) violates distributivity on shared wire Step 6 → Door 2"],
+          ["Inner Fold", "Bottleneck (max, min) finds widest remaining path each round"],
+          ["Transform", "Subtract pushed flow from forward edges, add to reverse edges"],
+          ["Stop", "Halts when residual Bottleneck(Door 1 → Door 2) reaches 0"]
+        ]
       },
       reachable: {
         unit: "",
@@ -485,7 +730,14 @@
           { from: 1, to: 4, weight: 1, active: true }, { from: 4, to: 6, weight: 1, active: true },
           { from: 6, to: 2, weight: 1, active: true },
         ],
-        aha: "Your 'can traffic reach Door 2?' question maps onto Boolean (OR, AND) transitive closure — internal loops never break convergence."
+        aha: "Your 'can traffic reach Door 2?' question maps onto Boolean (OR, AND) transitive closure — internal loops never break convergence.",
+        rigType: "Boolean (OR, AND)",
+        rigRows: [
+          ["Plus (⊕)", "Either parallel route works: a OR b"],
+          ["Times (⊗)", "Both sequential hops must be up: a AND b"],
+          ["Zero / One", "false (no path) / true (passthrough)"],
+          ["Star (*)", "Always true (0 or more hops never breaks connectivity)"]
+        ]
       },
       probability: {
         unit: "",
@@ -497,7 +749,14 @@
           { from: 1, to: 4, weight: 0.4 }, { from: 4, to: 6, weight: 0.5 },
           { from: 6, to: 2, weight: 1.0 },
         ],
-        aha: "Your 'total probability across all retries' question maps onto SumProduct (+, ×) with geometric loop closure 1/(1-p), guarded by SumProductGuard."
+        aha: "Your 'total probability across all retries' question maps onto SumProduct (+, ×) with geometric loop closure 1/(1-p), guarded by SumProductGuard.",
+        rigType: "SumProduct (+ SumProductGuard)",
+        rigRows: [
+          ["Plus (⊕)", "Sum weights of parallel paths: a + b"],
+          ["Times (⊗)", "Multiply sequential step weights: a × b"],
+          ["Zero / One", "0 (no path) / 1 (passthrough)"],
+          ["Star (*)", "Geometric retry sum: 1 / (1 − p) (guarded for p < 1)"]
+        ]
       }
     };
 
@@ -571,7 +830,13 @@
         return `Same latencies as Fastest Route, now weighted by traffic & retries (r = ${(loop * 100).toFixed(0)}%):\n• Upper branch (60% of traffic): 21 ms + ${expRetries.toFixed(2)} avg retries × 10 ms = ${upperMean.toFixed(1)} ms\n• Lower branch (40% of traffic): 26.0 ms (no retries)\n• Overall: ${overallMean.toFixed(1)} ms avg, ${overallStd.toFixed(1)} ms tail spread (σ).\nNote: Retries only stretch the slow tail upward — no run finishes below the 21 ms floor.`;
       }
       if (meter === "widest") {
-        return `Bottleneck capacity of each Door 1 → Door 2 path:\n• 1→3→5→2: min(25, 10, 30) = 10 Gbps\n• 1→3→6→2: min(25, 15, 22) = 15 Gbps\n• 1→4→6→2: min(20, 18, 22) = 18 Gbps\nWidest = max(10, 15, 18) = 18 Gbps. Node 3's loop (${loop} Gbps) never widens a bottleneck.`;
+        return `Bottleneck capacity of each single Door 1 → Door 2 path:\n• 1→3→5→2: min(25, 10, 30) = 10 Gbps\n• 1→3→6→2: min(25, 15, 22) = 15 Gbps\n• 1→4→6→2: min(20, 18, 22) = 18 Gbps\nWidest single stream = max(10, 15, 18) = 18 Gbps. Node 3's loop (${loop} Gbps) never widens a bottleneck.`;
+      }
+      if (meter === "maxflow") {
+        const cap62 = loop;
+        const into6 = Math.min(cap62, 18 + 15);
+        const total = 10 + into6;
+        return `Splittable aggregate throughput (composed from Bottleneck + residual updates):\n• Step 3 → Step 5 → Door 2 pushes 10 Gbps (saturates 3→5)\n• Step 6 → Door 2 (shared cap ${cap62} Gbps) carries min(${cap62}, 18 + 15) = ${into6} Gbps across both Step 4 and Step 3\n• Total Max-Flow = 10 + ${into6} = ${total} Gbps. Step Next ▶ to watch each Bottleneck round drain the residual graph!`;
       }
       if (meter === "reachable") {
         return `Boolean continuity: at least one active path exists from Door 1 to Door 2 (1→3→5→2 and 1→4→6→2), so OR of all paths = YES.`;
@@ -716,9 +981,16 @@
       svg.innerHTML = html;
 
       document.getElementById("stepPill").textContent = `Step ${currentStep} / ${evoSteps.length - 1}`;
-      const narr = currentStep === 0
-        ? `Initial subsystem graph (${step.activeNodes.length} active nodes). Highlighted blue nodes ${JSON.stringify(nextStep ? nextStep.pivotNodes : [])} fold next.`
-        : `Pass ${step.pass}: folded internal pivot(s) ${JSON.stringify(step.pivotNodes)} into gold shortcut edges (${step.activeNodes.length} active nodes remaining).`;
+      let narr;
+      if (meter === "maxflow") {
+        narr = currentStep === 0
+          ? `Initial capacities (${evoSteps.length - 1} Bottleneck augmentation rounds). Click Next Fold ▶ to push flow along the widest remaining path.`
+          : `Round ${step.pass}: pushed widest augmenting path ${step.pivotNodes.join(" → ")} and updated residual capacities (${step.edges.length} residual edges left).`;
+      } else {
+        narr = currentStep === 0
+          ? `Initial subsystem graph (${step.activeNodes.length} active nodes). Highlighted blue nodes ${JSON.stringify(nextStep ? nextStep.pivotNodes : [])} fold next.`
+          : `Pass ${step.pass}: folded internal pivot(s) ${JSON.stringify(step.pivotNodes)} into gold shortcut edges (${step.activeNodes.length} active nodes remaining).`;
+      }
       document.getElementById("evoNarration").textContent = narr;
     }
 
@@ -734,7 +1006,12 @@
       const box = document.getElementById("evoReading");
       const bd = document.getElementById("evoBreakdown");
       document.getElementById("evoAha").textContent = p.aha;
+      document.getElementById("evoRigType").textContent = p.rigType;
+      document.getElementById("evoRigRows").innerHTML = p.rigRows
+        .map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`)
+        .join("");
       document.getElementById("retryStoryCallout").style.display = meter === "fastest" ? "flex" : "none";
+      document.getElementById("maxFlowCallout").style.display = meter === "widest" ? "flex" : "none";
       if (!resp.ok) {
         box.classList.add("error");
         document.getElementById("evoBig").textContent = "GUARD TRIPPED";
@@ -1024,6 +1301,168 @@
       kb.textContent = `${effFormula}\n${sensFormula}`;
     }
 
+    function runDevOps() {
+      if (!wasmReady) return;
+      const directLat = parseFloat(document.getElementById("directLatSlider").value);
+      document.getElementById("directLatVal").textContent = `${directLat} ms`;
+      const resp = JSON.parse(window.dgsDevOpsAudit(JSON.stringify({
+        directLatency: directLat,
+        leakRule: hasFwLeak
+      })));
+      if (!resp.ok) return;
+
+      const svg = document.getElementById("devopsSvg");
+      const frankenstein = (resp.prodLatency !== resp.lexLatency) || (resp.prodHops !== resp.lexHops);
+      svg.innerHTML = `
+        <defs>
+          <marker id="doArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+          </marker>
+          <marker id="doArrGold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#f5b942" />
+          </marker>
+        </defs>
+        <rect x="95" y="22" width="430" height="225" rx="16" fill="rgba(56,189,248,0.04)" stroke="#38bdf8" stroke-width="2" stroke-dasharray="7 5" />
+        <text x="310" y="15" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="600">SERVICE MESH SUBSYSTEM (3 ROUTES)</text>
+
+        <g class="svg-hit" data-tip-title="3-Hop Route: Ingress → Svc A → Svc B → Egress" data-tip-body="Latency: 5 + 5 + 5 = 15 ms • Hops: 3\nTies the 2-hop route on latency, loses tie-break on hops.">
+          <line x1="114" y1="120" x2="215" y2="68" stroke="#64748b" stroke-width="2" marker-end="url(#doArr)" />
+          <line x1="255" y1="62" x2="365" y2="62" stroke="#64748b" stroke-width="2" marker-end="url(#doArr)" />
+          <line x1="405" y1="68" x2="506" y2="120" stroke="#64748b" stroke-width="2" marker-end="url(#doArr)" />
+          <text x="160" y="84" text-anchor="middle" fill="#94a3b8" font-size="10">5ms</text>
+          <text x="310" y="54" text-anchor="middle" fill="#94a3b8" font-size="10">5ms (3 hops total = 15ms)</text>
+          <text x="460" y="84" text-anchor="middle" fill="#94a3b8" font-size="10">5ms</text>
+        </g>
+
+        <g class="svg-hit" data-tip-title="2-Hop Route: Ingress → Svc C → Egress" data-tip-body="Latency: 7 + 8 = 15 ms • Hops: 2\nWins whenever the direct route is slower than 15 ms.">
+          <line x1="118" y1="135" x2="286" y2="135" stroke="${directLat > 15 ? '#f5b942' : '#64748b'}" stroke-width="${directLat > 15 ? 3 : 2}" marker-end="url(#${directLat > 15 ? 'doArrGold' : 'doArr'})" />
+          <line x1="334" y1="135" x2="500" y2="135" stroke="${directLat > 15 ? '#f5b942' : '#64748b'}" stroke-width="${directLat > 15 ? 3 : 2}" marker-end="url(#${directLat > 15 ? 'doArrGold' : 'doArr'})" />
+          <text x="200" y="126" text-anchor="middle" fill="${directLat > 15 ? '#f5b942' : '#cbd5e1'}" font-size="10.5" font-weight="600">7ms</text>
+          <text x="415" y="126" text-anchor="middle" fill="${directLat > 15 ? '#f5b942' : '#cbd5e1'}" font-size="10.5" font-weight="600">8ms (2 hops = 15ms)</text>
+        </g>
+
+        <g class="svg-hit" data-tip-title="Direct Route: Ingress → Egress" data-tip-body="Latency: ${directLat} ms • Hops: 1\nFewest hops (1), but slower than 15 ms whenever you slide above 15 ms.">
+          <path d="M 110 155 Q 310 238, 508 155" fill="none" stroke="transparent" stroke-width="16" />
+          <path d="M 110 155 Q 310 238, 508 155" fill="none" stroke="${directLat <= 15 ? '#f5b942' : '#38bdf8'}" stroke-width="${directLat <= 15 ? 3 : 2.2}" marker-end="url(#${directLat <= 15 ? 'doArrGold' : 'doArr'})" />
+          <rect x="235" y="186" width="150" height="16" rx="4" fill="#0c1116" fill-opacity="0.92" />
+          <text x="310" y="198" text-anchor="middle" fill="${directLat <= 15 ? '#f5b942' : '#38bdf8'}" font-size="11" font-weight="700">Direct: ${directLat} ms (1 hop)</text>
+        </g>
+
+        <circle cx="95" cy="135" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" />
+        <text x="95" y="139" text-anchor="middle" fill="#f5b942" font-size="10.5" font-weight="700">Ingress</text>
+        <circle cx="525" cy="135" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" />
+        <text x="525" y="139" text-anchor="middle" fill="#f5b942" font-size="10.5" font-weight="700">Egress</text>
+        <circle cx="235" cy="62" r="19" fill="#1e293b" stroke="#64748b" stroke-width="2" /><text x="235" y="66" text-anchor="middle" fill="#e2e8f0" font-size="10">Svc A</text>
+        <circle cx="385" cy="62" r="19" fill="#1e293b" stroke="#64748b" stroke-width="2" /><text x="385" y="66" text-anchor="middle" fill="#e2e8f0" font-size="10">Svc B</text>
+        <circle cx="310" cy="135" r="20" fill="#1e293b" stroke="${directLat > 15 ? '#f5b942' : '#64748b'}" stroke-width="2" /><text x="310" y="139" text-anchor="middle" fill="#e2e8f0" font-size="10">Svc C</text>
+      `;
+
+      document.getElementById("devProdVal").textContent = `${resp.prodLatency} ms, ${resp.prodHops} hop${resp.prodHops === 1 ? '' : 's'}`;
+      document.getElementById("devLexVal").textContent = `${resp.lexLatency} ms, ${resp.lexHops} hop${resp.lexHops === 1 ? '' : 's'}`;
+      const note = document.getElementById("devMeshNote");
+      note.style.whiteSpace = "pre-line";
+      if (frankenstein) {
+        note.textContent = `⚠️ Frankenstein trap! Independent channels (Product) took 15 ms from Svc C and 1 hop from the Direct route — no single path has both (${resp.prodLatency} ms, 1 hop).\n✅ Lexicographic keeps them coupled and picks the real winner: Svc C (${resp.lexLatency} ms, ${resp.lexHops} hops).`;
+      } else {
+        note.textContent = `At ${directLat} ms, the Direct route is fastest AND fewest hops (1 hop), so both meters agree. Slide Direct latency above 15 ms to watch Product invent an impossible route!`;
+      }
+      setTip(
+        document.getElementById("tileDevProd"),
+        `Product: ${resp.prodLatency} ms, ${resp.prodHops} hop(s)`,
+        "Minimizes latency and hop count independently across different routes. Safe for unrelated counters, wrong for coupled tie-breaking."
+      );
+      setTip(
+        document.getElementById("tileDevLex"),
+        `Lexicographic: ${resp.lexLatency} ms, ${resp.lexHops} hop(s)`,
+        "Picks the fastest route first; only breaks exact latency ties by fewest hops. Always corresponds to a real path."
+      );
+
+      document.getElementById("devFwBool").textContent = resp.fwReachable ? "YES" : "NO";
+      document.getElementById("devFwPattern").textContent = resp.fwPattern;
+      const fwBox = document.getElementById("devFwBox");
+      if (hasFwLeak) fwBox.classList.add("error"); else fwBox.classList.remove("error");
+    }
+
+    function runSoftware() {
+      if (!wasmReady) return;
+      const hit = parseFloat(document.getElementById("cacheHitSlider").value);
+      const retry = parseFloat(document.getElementById("dbRetrySlider").value);
+      const miss = 1.0 - hit;
+      document.getElementById("cacheHitVal").textContent = `${Math.round(hit * 100)}%`;
+      document.getElementById("dbRetryVal").textContent = `${Math.round(retry * 100)}%`;
+
+      const svg = document.getElementById("softwareSvg");
+      svg.innerHTML = `
+        <defs>
+          <marker id="swArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+          </marker>
+          <marker id="swArrGold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#f5b942" />
+          </marker>
+        </defs>
+        <rect x="105" y="24" width="410" height="218" rx="16" fill="rgba(56,189,248,0.04)" stroke="#38bdf8" stroke-width="2" stroke-dasharray="7 5" />
+        <text x="310" y="17" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="600">MICROSERVICE REQUEST PIPELINE</text>
+
+        <g class="svg-hit" data-tip-title="API → Auth (15 ms)" data-tip-body="p = 1.00 • Latency: 15 ms • Lineage tag: auth">
+          <line x1="112" y1="130" x2="176" y2="130" stroke="#64748b" stroke-width="2" marker-end="url(#swArr)" />
+          <text x="144" y="121" text-anchor="middle" fill="#cbd5e1" font-size="10">15ms</text>
+        </g>
+        <g class="svg-hit" data-tip-title="Auth → Cache (5 ms)" data-tip-body="p = 1.00 • Latency: 5 ms • Lineage tag: cache">
+          <line x1="222" y1="130" x2="286" y2="130" stroke="#64748b" stroke-width="2" marker-end="url(#swArr)" />
+          <text x="254" y="121" text-anchor="middle" fill="#cbd5e1" font-size="10">5ms</text>
+        </g>
+        <g class="svg-hit" data-tip-title="Cache Hit → Response" data-tip-body="p = ${(hit * 100).toFixed(0)}% • Latency: 2 ms • Lineage tag: hit">
+          <line x1="330" y1="118" x2="500" y2="95" stroke="#34d399" stroke-width="${hit > 0 ? 2.4 : 1}" stroke-opacity="${hit > 0 ? 1 : 0.25}" marker-end="url(#swArr)" />
+          <text x="415" y="96" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="600">hit ${(hit * 100).toFixed(0)}% (2ms)</text>
+        </g>
+        <g class="svg-hit" data-tip-title="Cache Miss → DB" data-tip-body="p = ${(miss * 100).toFixed(0)}% • Latency: 10 ms • Lineage tag: miss">
+          <line x1="328" y1="145" x2="395" y2="180" stroke="#f5b942" stroke-width="${miss > 0 ? 2.2 : 1}" stroke-opacity="${miss > 0 ? 1 : 0.25}" marker-end="url(#swArrGold)" />
+          <text x="352" y="176" text-anchor="middle" fill="#f5b942" font-size="10">miss ${(miss * 100).toFixed(0)}% (10ms)</text>
+        </g>
+        <g class="svg-hit" data-tip-title="DB Lock Retry Loop" data-tip-body="p = ${(retry * 100).toFixed(0)}% • Latency: +40 ms per retry • Lineage tag: db_retry">
+          <path d="M 405 208 C 385 245, 445 245, 425 208" fill="none" stroke="#f5b942" stroke-width="${retry > 0 ? 2.2 : 1}" stroke-opacity="${retry > 0 ? 1 : 0.25}" marker-end="url(#swArrGold)" />
+          <text x="415" y="236" text-anchor="middle" fill="#f5b942" font-size="10" font-weight="600">retry ${(retry * 100).toFixed(0)}% (+40ms)</text>
+        </g>
+        <g class="svg-hit" data-tip-title="DB → Response" data-tip-body="p = ${((1 - retry) * 100).toFixed(0)}% • Latency: 30 ms • Lineage tag: db">
+          <line x1="436" y1="180" x2="504" y2="112" stroke="#64748b" stroke-width="${miss > 0 ? 2.2 : 1}" stroke-opacity="${miss > 0 ? 1 : 0.25}" marker-end="url(#swArr)" />
+          <text x="484" y="160" text-anchor="middle" fill="#cbd5e1" font-size="10">30ms</text>
+        </g>
+
+        <circle cx="88" cy="130" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" /><text x="88" y="134" text-anchor="middle" fill="#f5b942" font-size="11" font-weight="700">API</text>
+        <circle cx="200" cy="130" r="21" fill="#1e293b" stroke="#64748b" stroke-width="2" /><text x="200" y="134" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Auth</text>
+        <circle cx="310" cy="130" r="21" fill="#1e293b" stroke="#64748b" stroke-width="2" /><text x="310" y="134" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Cache</text>
+        <circle cx="415" cy="188" r="21" fill="#1e293b" stroke="#f5b942" stroke-width="2" /><text x="415" y="192" text-anchor="middle" fill="#e2e8f0" font-size="10.5">DB</text>
+        <circle cx="526" cy="94" r="25" fill="#1b2430" stroke="#34d399" stroke-width="3" /><text x="526" y="98" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700">Response</text>
+      `;
+
+      const resp = JSON.parse(window.dgsSoftwareAudit(JSON.stringify({
+        cacheHitRate: hit,
+        dbRetryRate: retry
+      })));
+      const swBox = document.getElementById("swBox");
+      const bd = document.getElementById("swBreakdown");
+      bd.style.whiteSpace = "pre-line";
+      if (!resp.ok) {
+        swBox.classList.add("error");
+        document.getElementById("swDwell").textContent = "GUARD TRIPPED";
+        bd.textContent = resp.error + "\nA 100% DB retry loop never finishes, so ExpectationGuard halts the fold.";
+        document.getElementById("swLineage").textContent = "—";
+        return;
+      }
+      swBox.classList.remove("error");
+      document.getElementById("swDwell").textContent = `${resp.meanDwellMS.toFixed(1)} ms`;
+      const dbExtra = retry / (1 - retry) * 40;
+      const missDwell = 60 + dbExtra;
+      bd.textContent = `• Cache hit (${Math.round(hit * 100)}%): 15 + 5 + 2 = 22.0 ms\n• Cache miss (${Math.round(miss * 100)}%): 15 + 5 + 10 + 30 + ${dbExtra.toFixed(1)} ms retries = ${missDwell.toFixed(1)} ms\n• Weighted SLA dwell time = ${resp.meanDwellMS.toFixed(1)} ms`;
+      document.getElementById("swLineage").textContent = resp.lineage;
+      setTip(
+        document.getElementById("tileSwLineage"),
+        "Dependency Lineage (Provenance)",
+        "Reads '+' as 'either path' (OR), '·' as 'both steps in sequence' (AND), and '(x)*' as '0 or more retries'."
+      );
+    }
+
     document.querySelectorAll("nav.tabs button").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
@@ -1050,6 +1489,9 @@
     document.getElementById("switchToExpectedBtn").addEventListener("click", () => {
       selectEvoMeter("expected");
     });
+    document.getElementById("switchToMaxFlowBtn").addEventListener("click", () => {
+      selectEvoMeter("maxflow");
+    });
     document.getElementById("loopSlider").addEventListener("input", runEvo);
     document.getElementById("stepPrev").addEventListener("click", () => { if (currentStep > 0) { currentStep--; renderEvoSvg(); } });
     document.getElementById("stepNext").addEventListener("click", () => { if (currentStep < evoSteps.length - 1) { currentStep++; renderEvoSvg(); } });
@@ -1063,6 +1505,16 @@
     document.getElementById("agRetrySlider").addEventListener("input", runAgent);
     document.getElementById("y13Slider").addEventListener("input", runKron);
     document.getElementById("y23Slider").addEventListener("input", runKron);
+    document.getElementById("directLatSlider").addEventListener("input", runDevOps);
+    document.getElementById("fwLeakBtn").addEventListener("click", () => {
+      hasFwLeak = !hasFwLeak;
+      document.getElementById("fwLeakBtn").textContent = hasFwLeak
+        ? "🔒 Revoke Direct DMZ → DB Bypass Rule"
+        : "🔓 Expose Direct DMZ → DB Bypass Rule";
+      runDevOps();
+    });
+    document.getElementById("cacheHitSlider").addEventListener("input", runSoftware);
+    document.getElementById("dbRetrySlider").addEventListener("input", runSoftware);
 
     const go = new Go();
     WebAssembly.instantiateStreaming(fetch("dgs.wasm"), go.importObject).then((result) => {
@@ -1073,6 +1525,8 @@
       badge.classList.remove("loading");
       runEvo();
       runTwoBox();
+      runDevOps();
+      runSoftware();
       runAgent();
       runKron();
     }).catch((err) => {
