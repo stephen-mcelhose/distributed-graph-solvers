@@ -6,8 +6,9 @@ DB_PATH ?= data/dgs.db
 SPEC_DIR ?= docs/specs
 BLAS_ENV := OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 
-.PHONY: help sync test test-unit test-claims lint fmt fmt-check prose-check integration-check check \
+.PHONY: help sync test test-unit test-claims lint fmt fmt-check prose-check formal-sync integration-check check \
 	specs specs-graph specs-semiring specs-reducer specs-measurement sql-doc py-doc \
+	lean-install verify-formal \
 	go-fmt go-fmt-check go-fix go-vet go-lint go-test go-doc go-check go-bench go-bench-reducer \
 	migrate db-reset seed bench bench-paper benchstat clean
 
@@ -38,6 +39,13 @@ fmt-check: ## Check Python formatting without modifying files
 prose-check: ## Verify clickable Domain Prose Read-Aloud file#L<line> anchors
 	$(UV) run python scripts/check_read_alouds.py
 
+formal-sync: ## Verify Lean 4 soundness escapes, DGS.lean imports, and math-toolbox coverage
+	@if command -v $(UV) >/dev/null 2>&1; then \
+	  $(UV) run python scripts/check_formal_sync.py; \
+	else \
+	  python3 scripts/check_formal_sync.py; \
+	fi
+
 specs: ## Generate all RFC 2119 runnable specs into SPEC_DIR (default: docs/specs)
 	$(UV) run python scripts/generate_specs.py --all --out-dir $(SPEC_DIR)
 
@@ -59,6 +67,24 @@ sql-doc: ## Render SQLite semiring reducer specifications and verified primary w
 py-doc: ## Render Python generic star-semiring specifications and verified primary web links
 	PYTHONPATH=src python3 -m pydoc dgs.solvers.semirings
 
+lean-install: ## Install elan (Lean 4), pinned formal/lean-toolchain, and prebuilt Mathlib cache
+	@if ! command -v elan >/dev/null 2>&1 && [ ! -x "$$HOME/.elan/bin/elan" ]; then \
+	  echo "Installing elan (Lean 4 version manager)..."; \
+	  curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none; \
+	fi
+	@ELAN_BIN="$$(command -v elan 2>/dev/null || echo "$$HOME/.elan/bin/elan")"; \
+	LAKE_BIN="$$(command -v lake 2>/dev/null || echo "$$HOME/.elan/bin/lake")"; \
+	TOOLCHAIN="$$(cat formal/lean-toolchain | tr -d '[:space:]')"; \
+	"$$ELAN_BIN" toolchain install "$$TOOLCHAIN"; \
+	"$$LAKE_BIN" -d formal update; \
+	"$$LAKE_BIN" -d formal exe cache get
+
+verify-formal: formal-sync ## Build Lean 4 proofs & dgs-oracle, check toolbox sync, and run Go rapid differential tests
+	@LAKE_BIN="$$(command -v lake 2>/dev/null || ([ -x "$$HOME/.elan/bin/lake" ] && echo "$$HOME/.elan/bin/lake"))"; \
+	test -n "$$LAKE_BIN" || { echo "Missing 'lake' (Lean 4); run 'make lean-install' first."; exit 1; }; \
+	"$$LAKE_BIN" -d formal build
+	cd go && DGS_REQUIRE_LEAN_ORACLE=1 go test -v -race -run TestLeanOracle ./reducer
+
 integration-check: ## Run Python -> SQLite -> Go cross-language parity test across all 9 OperatorFamilies
 	@tmpdir=$$(mktemp -d); \
 	trap 'rm -rf "$$tmpdir"' EXIT; \
@@ -66,7 +92,7 @@ integration-check: ## Run Python -> SQLite -> Go cross-language parity test acro
 	cd go && DGS_PARITY_DB="$$tmpdir/parity.db" DGS_PARITY_REF="$$tmpdir/parity.ref.json" \
 		go test -v -race -run TestCrossLanguageParity_PythonSeededSQLiteMatchesGoReducer ./internal/sqliteadapter
 
-check: lint fmt-check prose-check test go-check integration-check ## Run Python + prose + Go + cross-language parity checks
+check: lint fmt-check prose-check formal-sync test go-check integration-check ## Run Python + prose + formal-sync + Go + cross-language parity checks
 
 go-fmt: ## Format Go files with gofmt -s
 	cd go && gofmt -w -s .
