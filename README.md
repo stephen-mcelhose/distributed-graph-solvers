@@ -11,6 +11,7 @@ Algebraic **state reduction** over operational graphs (microservice meshes, agen
 - **[Math Toolbox](docs/math-toolbox.md)** — Implemented and reserve numerical & algebraic techniques (`T-01`–`T-13`) with primary literature links.
 - **[Formal Verification Companion (`formal/`)](formal/README.md)** — Lean 4 + Mathlib algebraic proofs (`StarSemiring`, `ConwayStarSemiring`, `Star2x2`, scatter-gather, hierarchical composition, Fundamental Form) and exact differential oracle (`dgs-oracle`).
 - **[Experiment Log](docs/experiment-log.md)** — Persistent record of Layers 1–5 empirical findings and measured benchmarks.
+- **[Worked Seam Examples](go/examples/README.md)** — Runnable Go examples bridging RelateDB exports, LangGraph JSONL traces, and CI artifact-gate logs into `StateReducer`.
 
 ## Quickstart
 
