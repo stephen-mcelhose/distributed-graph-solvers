@@ -2,7 +2,9 @@ package reducer
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 )
@@ -30,15 +32,15 @@ type StateReducer struct {
 
 // NewStateReducer constructs a validated StateReducer.
 func NewStateReducer(policy ConditioningPolicy) (*StateReducer, error) {
-	if !(policy.MaxFrobeniusConditionNumber >= 2.0) {
+	if !(policy.MaxFrobeniusConditionNumber >= 2.0 && policy.MaxFrobeniusConditionNumber < math.Inf(1)) {
 		return nil, fmt.Errorf(
-			"max Frobenius condition number must be >= 2.0, got %g",
+			"max Frobenius condition number must be finite and >= 2.0, got %g",
 			policy.MaxFrobeniusConditionNumber,
 		)
 	}
-	if !(policy.MinScalarPivotRelativeRatio > 0.0) {
+	if !(policy.MinScalarPivotRelativeRatio > 0.0 && policy.MinScalarPivotRelativeRatio < math.Inf(1)) {
 		return nil, fmt.Errorf(
-			"min scalar pivot relative ratio must be > 0, got %g",
+			"min scalar pivot relative ratio must be finite and > 0, got %g",
 			policy.MinScalarPivotRelativeRatio,
 		)
 	}
@@ -71,7 +73,13 @@ func (r *StateReducer) ReduceToCapturingStates(
 	ctx context.Context,
 	systemGraph graph.SystemGraph,
 ) (graph.BoundaryOperator, error) {
-	if err := validateFiniteEdges(systemGraph.Edges); err != nil {
+	if ctx == nil {
+		return graph.BoundaryOperator{}, errors.New("context cannot be nil")
+	}
+	if err := ctx.Err(); err != nil {
+		return graph.BoundaryOperator{}, err
+	}
+	if err := validateEdgesForFamily(systemGraph.Edges, systemGraph.OperatorFamily); err != nil {
 		return graph.BoundaryOperator{}, err
 	}
 
@@ -133,7 +141,13 @@ func (r *StateReducer) ReduceAcrossSubdomains(
 	ctx context.Context,
 	systemGraph graph.SystemGraph,
 ) (graph.BoundaryOperator, error) {
-	if err := validateFiniteEdges(systemGraph.Edges); err != nil {
+	if ctx == nil {
+		return graph.BoundaryOperator{}, errors.New("context cannot be nil")
+	}
+	if err := ctx.Err(); err != nil {
+		return graph.BoundaryOperator{}, err
+	}
+	if err := validateEdgesForFamily(systemGraph.Edges, systemGraph.OperatorFamily); err != nil {
 		return graph.BoundaryOperator{}, err
 	}
 

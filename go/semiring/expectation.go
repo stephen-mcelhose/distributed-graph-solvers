@@ -57,11 +57,11 @@ func (Expectation) Plus(a, b ExpectationValue) ExpectationValue {
 }
 
 // Times chains sequential edges via the Leibniz product rule:
-// (p1 * p2, p1 * v2 + p2 * v1).
+// (p1 * p2, p1 * v2 + p2 * v1). Preserves zero annihilation against ±Inf while propagating NaN.
 func (Expectation) Times(a, b ExpectationValue) ExpectationValue {
 	return ExpectationValue{
-		Probability:   a.Probability * b.Probability,
-		WeightedValue: a.Probability*b.WeightedValue + b.Probability*a.WeightedValue,
+		Probability:   mulZeroAnnihilates(a.Probability, b.Probability),
+		WeightedValue: mulZeroAnnihilates(a.Probability, b.WeightedValue) + mulZeroAnnihilates(b.Probability, a.WeightedValue),
 	}
 }
 
@@ -77,9 +77,10 @@ func (Expectation) One() ExpectationValue {
 }
 
 // Star computes the exact Kleene-star closure (p, v)* = (1/(1-p), v/(1-p)^2)
-// for 0 <= p < 1. Returns (+Inf, +Inf) when Probability >= 1.0 (guarded by reducer.ExpectationGuard).
+// for 0 <= p < 1. Returns (+Inf, +Inf) when Probability is outside [0, 1) or NaN
+// (guarded by reducer.ExpectationGuard).
 func (Expectation) Star(a ExpectationValue) ExpectationValue {
-	if a.Probability >= 1.0 {
+	if !(0.0 <= a.Probability && a.Probability < 1.0) {
 		return ExpectationValue{Probability: math.Inf(1), WeightedValue: math.Inf(1)}
 	}
 	inv := 1.0 / (1.0 - a.Probability)

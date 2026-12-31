@@ -16,8 +16,9 @@ func (s MaxProduct) Plus(a, b float64) float64 {
 }
 
 // Times chains sequential likelihoods together: a * b.
+// Preserves zero annihilation against ±Inf (0 * ±Inf = 0) while propagating NaN.
 func (s MaxProduct) Times(a, b float64) float64 {
-	return a * b
+	return mulZeroAnnihilates(a, b)
 }
 
 // Zero returns the additive identity (0.0).

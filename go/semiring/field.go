@@ -16,8 +16,9 @@ func (s LinearField) Plus(a, b float64) float64 {
 }
 
 // Times defines standard scalar multiplication: a * b.
+// Preserves zero annihilation against ±Inf (0 * ±Inf = 0) while propagating NaN.
 func (s LinearField) Times(a, b float64) float64 {
-	return a * b
+	return mulZeroAnnihilates(a, b)
 }
 
 // Zero returns the additive identity (0.0).

@@ -16,7 +16,15 @@ func (s SumProduct) Plus(a, b float64) float64 {
 }
 
 // Times multiplies joint factor potentials along connected factor graph edges: a * b.
+// Preserves zero annihilation against ±Inf (0 * ±Inf = 0) while propagating NaN.
 func (s SumProduct) Times(a, b float64) float64 {
+	return mulZeroAnnihilates(a, b)
+}
+
+func mulZeroAnnihilates(a, b float64) float64 {
+	if (a == 0.0 && b == b) || (b == 0.0 && a == a) {
+		return 0.0
+	}
 	return a * b
 }
 
