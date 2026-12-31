@@ -134,3 +134,27 @@ The paper's core bet is **problem-space reduction before inference**:
 - **Verifiable References:**
   - Blanchard, P., Higham, D. J., & Higham, N. J. (2021). *Accurately computing the log-sum-exp and softmax functions*. IMA Journal of Numerical Analysis, 41(4), 2311–2330 — [https://doi.org/10.1093/imanum/draa038](https://doi.org/10.1093/imanum/draa038)
   - Mächler, M. (2012). *Accurately Computing $\log(1 - \exp(-|a|))$* (CRAN Rmpfr vignette) — [https://cran.r-project.org/web/packages/Rmpfr/vignettes/log1mexp-note.pdf](https://cran.r-project.org/web/packages/Rmpfr/vignettes/log1mexp-note.pdf)
+
+---
+
+### Trick T-10 — Fundamental-Matrix Expected Interior Sojourn (`go/measurement/semiring_builder.go`)
+- **Status:** Implemented in `go/measurement/semiring_builder.go` (`ExpectedInteriorSojourn`).
+- **Naive baseline:** Eliminating interior states $Y$ via discrete-time Markov complementation $\mathbf{P}_X = \mathbf{A} + \mathbf{B}(\mathbf{I} - \mathbf{D})^{-1}\mathbf{C}$ preserves transition probabilities between Capturing States $X$, but collapses how much wall-clock time was spent dwelling inside $Y$.
+- **Implemented formula:** For a sub-stochastic interior transition block $\mathbf{P}_{YY}$ (with every interior outgoing row sum $\le 1$) and per-node mean holding-time vector $\mathbf{s}_Y$ (e.g., `"sojourn_ms"`), the expected total time spent in $Y$ before hitting $X$ satisfies the fundamental-matrix linear system:
+  $$(\mathbf{I} - \mathbf{P}_{YY})\,\mathbf{t}_Y = \mathbf{s}_Y \iff \mathbf{t}_Y = \mathbf{N}\,\mathbf{s}_Y, \quad \mathbf{N} = (\mathbf{I} - \mathbf{P}_{YY})^{-1}$$
+  Enforcing outgoing row sums $\sum_j P_{ij} \le 1$ guarantees $\mathbf{N} \ge 0$ (non-negative expected hitting times) and rejects non-sub-stochastic graphs before solving.
+- **Verifiable References:**
+  - Wikipedia: *Absorbing Markov chain — Expected number of steps* ($\mathbf{t} = (\mathbf{I} - \mathbf{Q})^{-1}\mathbf{1}$, generalized to weighted holding times $\mathbf{s}_Y$) — [https://en.wikipedia.org/wiki/Absorbing_Markov_chain#Expected_number_of_steps](https://en.wikipedia.org/wiki/Absorbing_Markov_chain#Expected_number_of_steps)
+  - Kemeny, J. G., & Snell, J. L. (1976). *Finite Markov Chains*. Springer-Verlag (Ch. 3, Fundamental Matrix $\mathbf{N} = (\mathbf{I} - \mathbf{Q})^{-1}$).
+
+---
+
+### Trick T-11 — Clamped Child Interval-Union Self-Time (`go/adapter/otel/leaves.go`)
+- **Status:** Implemented in `go/adapter/otel/leaves.go` (`computeClampedSelfTimeMS`).
+- **Naive baseline:** $\text{self\_time}(p) = \text{duration}(p) - \sum_{c \in \text{children}(p)} \text{duration}(c)$.
+- **Why it fails:** In microservices (fan-out RPCs) and LangGraph agents (parallel tool calls), child spans overlap in wall-clock time (and clock skew can extend a child slightly outside its parent), causing naive subtraction to produce **negative** sojourn times.
+- **Implemented formula:** Clamp every direct child interval $[s_c, e_c]$ to $[s_p, e_p]$, sort and merge overlapping intervals into disjoint intervals $\bigcup_k [a_k, b_k]$, and subtract only the merged union measure:
+  $$\text{sojourn\_ms}(p) = \max\!\left((e_p - s_p) - \sum_k (b_k - a_k),\; 0\right) / 10^6$$
+  Guarantees $0 \le \text{sojourn\_ms}(p) \le \text{duration\_ms}(p)$ unconditionally.
+- **Verifiable References:**
+  - OpenTelemetry Collector Contrib — `spanmetricsconnector` (`histogram.self_time` / `duration_self_time`, total span duration minus merged child span durations) — [https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/connector/spanmetricsconnector/README.md](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/connector/spanmetricsconnector/README.md)

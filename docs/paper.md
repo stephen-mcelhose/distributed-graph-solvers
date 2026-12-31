@@ -337,6 +337,17 @@ This is a **domain-modeling smell, not a hard mathematical limit**:
 
 ---
 
+## Appendix B: Empirical Verification Addendum (Phases 1–8)
+
+Subsequent ground-up implementation across Go (`go/`), relational SQLite (`migrations/`, `src/dgs/solvers/sql_semiring.py`), and Python (`src/dgs/solvers/semirings.py`) empirically verified the core thesis:
+
+1. **Unified 2×2 Star-Semiring Engine (`go/semiring/`, `go/reducer/`):** A single generic `Star2x2[T]` + in-place `workingMatrix[T]` engine with IEEE-754 pivot hazard guards eliminates interior states across 12 semirings (`TropicalMinPlus`, `TropicalMaxPlus`, `Bottleneck`, `LinearField`, `MaxProduct`, `SumProduct`, `Log`, `Boolean`, `Regexp`, `Provenance`, `Product`, `Lexicographic`) and 5 thin domain frontends (`routing`, `kron`, `netkat`, `factor`, `viterbi`) with zero duplicated elimination loops.
+2. **Hierarchical 2-Level Subsystem Breakout (`go/reducer/compose.go`, `hierarchical_test.go`):** On a 1,000-node 4-region shared-bus topology (Apple M2), 2-level hierarchical reduction matched monolithic reduction within `1e-9` while achieving a **12.95× speedup / −88.8% heap** on `TropicalMinPlus` and **9.72× speedup / −88.8% heap** on `SumProduct` (`docs/experiment-log.md`).
+3. **End-to-End Telemetry-to-Detector Loop (`go/adapter/otel/`, `go/measurement/`, `go/detector/`):** OpenTelemetry OTLP JSON spans (covering both microservices and LangChain/LangGraph agents) normalize deterministically into typed `TransitionEvent`s and non-negative interval-union `sojourn_ms` `NodeMetricEvent`s, feeding hygiene-gated `PathShiftDetector` and `RegimeShiftDetector` proposals directly into SQLite `suggested_optimizations`.
+4. **SQLite & Python Semiring Parity (`C-12`, `C-13`):** Relational SQLite `JOIN` ($\otimes$) + `GROUP BY` ($\oplus$) executes 2×2 Kleene-star elimination across all 6 scalar semirings (`migrations/0004_expand_semiring_operator_kinds.sql`) and matches Python and Go reference reductions within `1e-11`.
+
+---
+
 ## References
 
 1. **Abo Khamis, M., Ngo, H. Q., & Rudra, A.** (2016). *FAQ: Questions Asked Frequently*. ACM PODS / arXiv. [https://arxiv.org/abs/1504.04044](https://arxiv.org/abs/1504.04044)

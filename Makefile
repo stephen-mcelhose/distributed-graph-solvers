@@ -21,7 +21,7 @@ test: ## Run full pytest suite
 test-unit: ## Run unit tests only
 	$(UV) run pytest tests/unit
 
-test-claims: ## Run falsifiable claim tests (C-01 .. C-11)
+test-claims: ## Run falsifiable claim tests (C-01 .. C-13)
 	$(UV) run pytest tests/claims
 
 lint: ## Run ruff linter
@@ -53,6 +53,9 @@ specs-measurement: ## Generate RFC 2119 runnable specs for go/measurement
 
 sql-doc: ## Render SQLite semiring reducer specifications and verified primary web links
 	PYTHONPATH=src python3 -m pydoc dgs.solvers.sql_semiring
+
+py-doc: ## Render Python generic star-semiring specifications and verified primary web links
+	PYTHONPATH=src python3 -m pydoc dgs.solvers.semirings
 
 integration-check: ## Run Python -> SQLite -> Go cross-language parity test across all 9 OperatorFamilies
 	@tmpdir=$$(mktemp -d); \

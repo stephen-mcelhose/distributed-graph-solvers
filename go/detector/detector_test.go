@@ -405,6 +405,26 @@ func TestSQLiteCalibrationStore_Properties(t *testing.T) {
 		if len(pending) != 1 || pending[0].CalibrationStatus != "PENDING_APPROVAL" || pending[0].TargetKnob != "route:ingress->egress" {
 			t.Fatalf("unexpected pending proposals: %+v", pending)
 		}
+
+		// Upsert existing detector, reject unregistered FK, and filter out non-PENDING rows.
+		if err := store.RegisterDetector(ctx, "det_path", detector.SemiringMaxProduct, nil); err != nil {
+			t.Fatalf("RegisterDetector upsert: %v", err)
+		}
+		if _, err := store.RecordProposal(ctx, detector.CalibrationProposal{
+			DetectorID:     "unregistered_detector",
+			TargetKnob:     "route:a->b",
+			SuggestedDelta: 1.0,
+			Confidence:     1.0,
+		}); err == nil {
+			t.Fatal("expected FK error for unregistered detector_id")
+		}
+		if _, err := db.ExecContext(ctx, `UPDATE suggested_optimizations SET calibration_status = 'APPROVED' WHERE opt_id = ?`, optID); err != nil {
+			t.Fatalf("mark approved: %v", err)
+		}
+		afterApprove, err := store.ListPendingProposals(ctx, "det_path")
+		if err != nil || len(afterApprove) != 0 {
+			t.Fatalf("expected 0 pending proposals after approval, got (%+v, %v)", afterApprove, err)
+		}
 	})
 }
 
