@@ -7,7 +7,7 @@ SPEC_DIR ?= docs/specs
 BLAS_ENV := OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 
 .PHONY: help sync test test-unit test-claims lint fmt fmt-check prose-check formal-sync integration-check check \
-	specs specs-graph specs-semiring specs-reducer specs-measurement sql-doc py-doc \
+	specs specs-graph specs-semiring specs-reducer specs-measurement specs-streaming sql-doc py-doc \
 	lean-install verify-formal \
 	go-fmt go-fmt-check go-fix go-vet go-lint go-test go-doc go-check go-bench go-bench-reducer \
 	migrate db-reset seed bench bench-paper benchstat clean
@@ -60,6 +60,9 @@ specs-reducer: ## Generate RFC 2119 runnable specs for go/reducer
 
 specs-measurement: ## Generate RFC 2119 runnable specs for go/measurement
 	$(UV) run python scripts/generate_specs.py --pkg ./measurement --out-dir $(SPEC_DIR)
+
+specs-streaming: ## Generate RFC 2119 runnable specs for go/streaming
+	$(UV) run python scripts/generate_specs.py --pkg ./streaming --out-dir $(SPEC_DIR)
 
 sql-doc: ## Render SQLite semiring reducer specifications and verified primary web links
 	PYTHONPATH=src python3 -m pydoc dgs.solvers.sql_semiring
@@ -115,8 +118,8 @@ go-lint: ## Run golangci-lint (SonarQube complexity + gosec/revive/unparam/missp
 go-test: ## Run Go unit, property, and Example tests with race detector
 	cd go && go test -race ./...
 
-go-doc: ## Render Go package documentation for public packages
-	cd go && go doc ./graph && go doc ./reducer && go doc ./measurement
+go-doc: ## Render Go package documentation for all public packages
+	cd go && go doc ./graph && go doc ./semiring && go doc ./reducer && go doc ./measurement && go doc ./streaming && go doc ./adapter && go doc ./adapter/otel && go doc ./detector && go doc ./domain/routing && go doc ./domain/kron && go doc ./domain/netkat && go doc ./domain/factor && go doc ./domain/viterbi
 
 go-check: go-fmt-check go-vet go-test ## Run Go format check, vet, and race-checked tests
 

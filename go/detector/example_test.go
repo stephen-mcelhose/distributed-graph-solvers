@@ -29,21 +29,30 @@ func Example_otlpLangGraphPathShift() {
 		responderNode graph.NodeID = 4
 	)
 
-	registry, _ := adapter.NewNodeRegistry(map[string]graph.NodeID{
+	registry, err := adapter.NewNodeRegistry(map[string]graph.NodeID{
 		"router":      routerNode,
 		"retriever":   retrieverNode,
 		"tool_lookup": toolNode,
 		"responder":   responderNode,
 	})
-	otelAdapter, _ := otel.NewOTelSpanAdapter(registry, adapter.ObjectiveDurationMS)
+	if err != nil {
+		panic(err)
+	}
+	otelAdapter, err := otel.NewOTelSpanAdapter(registry, adapter.ObjectiveDurationMS)
+	if err != nil {
+		panic(err)
+	}
 
-	pathDetector, _ := detector.NewPathShiftDetector(detector.PathShiftConfig{
+	pathDetector, err := detector.NewPathShiftDetector(detector.PathShiftConfig{
 		DetectorID:          "langgraph_latency_guard",
 		Aggregation:         measurement.AggregateMean,
 		IncludeSojourn:      false,
 		RegressionThreshold: 20.0,
 		Hygiene:             detector.HygienePolicy{RequireCleanWindow: false},
 	})
+	if err != nil {
+		panic(err)
+	}
 
 	// Window 1 (baseline): router -> retriever (15 ms) -> responder (10 ms) = 25 ms.
 	baselineTrace := []byte(`{
@@ -84,17 +93,28 @@ func Example_otlpLangGraphPathShift() {
 	}`)
 
 	ctx := context.Background()
-	w1, _ := otelAdapter.Normalize(baselineTrace, measurement.WindowSpec{
+	w1, err := otelAdapter.Normalize(baselineTrace, measurement.WindowSpec{
 		WindowID: "run_001", StreamID: "support-agent",
 		CapturingStates: graph.CapturingStates{routerNode, responderNode},
 	})
-	w2, _ := otelAdapter.Normalize(regressedTrace, measurement.WindowSpec{
+	if err != nil {
+		panic(err)
+	}
+	w2, err := otelAdapter.Normalize(regressedTrace, measurement.WindowSpec{
 		WindowID: "run_002", StreamID: "support-agent",
 		CapturingStates: graph.CapturingStates{routerNode, responderNode},
 	})
+	if err != nil {
+		panic(err)
+	}
 
-	_, _ = pathDetector.Evaluate(ctx, w1)
-	proposals, _ := pathDetector.Evaluate(ctx, w2)
+	if _, err := pathDetector.Evaluate(ctx, w1); err != nil {
+		panic(err)
+	}
+	proposals, err := pathDetector.Evaluate(ctx, w2)
+	if err != nil {
+		panic(err)
+	}
 
 	for _, p := range proposals {
 		fmt.Printf("detector=%s knob=%s delta=+%.0fms\n", p.DetectorID, p.TargetKnob, p.SuggestedDelta)

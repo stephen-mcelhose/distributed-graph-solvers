@@ -35,8 +35,14 @@ func Example_andersonNetKATFirewall() {
 		},
 	}
 
-	reach, _ := netkat.VerifyReachability(context.Background(), policy)
-	exprs, _ := netkat.SynthesizePathExpressions(context.Background(), policy)
+	reach, err := netkat.VerifyReachability(context.Background(), policy)
+	if err != nil {
+		panic(err)
+	}
+	exprs, err := netkat.SynthesizePathExpressions(context.Background(), policy)
+	if err != nil {
+		panic(err)
+	}
 
 	httpOK, _ := reach.CanReach(ingressHTTP, egressTrusted)
 	sshOK, _ := reach.CanReach(ingressSSH, egressTrusted)

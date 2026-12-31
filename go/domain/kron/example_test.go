@@ -29,7 +29,10 @@ func Example_doerflerBulloThreeBus() {
 		},
 	}
 
-	circuit, _ := kron.ReduceGrid(context.Background(), grid, reducer.DefaultConditioningPolicy())
+	circuit, err := kron.ReduceGrid(context.Background(), grid, reducer.DefaultConditioningPolicy())
+	if err != nil {
+		panic(err)
+	}
 	y11, _ := circuit.At(1, 1)
 	y12, _ := circuit.At(1, 2)
 	eff, _ := circuit.EffectiveAdmittance(1, 2)

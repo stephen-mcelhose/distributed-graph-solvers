@@ -15,6 +15,7 @@ type NegativeCycleError struct {
 	CycleWeight float64
 }
 
+// Error implements the error interface.
 func (e *NegativeCycleError) Error() string {
 	return fmt.Sprintf(
 		"negative-weight cycle detected on internal pivot %v: cycle_weight=%g",

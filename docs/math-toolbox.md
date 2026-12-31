@@ -1,6 +1,6 @@
 # Math Toolbox & Problem-Space Reduction Notes
 
-> **Discipline:** None of the tricks below are applied speculatively. We implement the **naive paper baseline first**, prove empirically where it fails via `tests/claims/` and `go/` (`C-01`–`C-19`), and only activate a trick from this toolbox once a failing claim justifies it. Every trick lists its current `Status`, Lean 4 certification (or explicit exemption in `scripts/check_formal_sync.py`), and verifiable primary references.
+> **Discipline:** None of the tricks below are applied speculatively. We implement the **naive paper baseline first**, prove empirically where it fails via `tests/claims/` and `go/` (`C-01`–`C-20`), and only activate a trick from this toolbox once a failing claim justifies it. Every trick lists its current `Status`, Lean 4 certification (or explicit exemption in `scripts/check_formal_sync.py`), and verifiable primary references.
 
 ---
 
@@ -30,7 +30,7 @@ The paper's core bet is **problem-space reduction before inference**:
 - **Reserve formula:** For any $2 \times 2$ pivot block $\mathbf{D}$,
   $$\kappa_F(\mathbf{D}) = \|\mathbf{D}\|_F \|\mathbf{D}^{-1}\|_F = \frac{p_{00}^2 + p_{01}^2 + p_{10}^2 + p_{11}^2}{|\det(\mathbf{D})|}$$
   Note $\kappa_F(\mathbf{D}) \in [2, \infty)$ is exact, scale-invariant ($\kappa_F(\alpha \mathbf{D}) = \kappa_F(\mathbf{D})$), and requires only one extra sum-of-squares in SQL or Go/Python (zero SVD).
-- **Companion fallback:** **1×1 / 2×2 Bunch–Kaufman-style pivoting** — if a $2 \times 2$ pair violates $\kappa_F > \kappa_{\max}$, swap the pivot pairing or fall back to a $1 \times 1$ pivot before failing.
+- **Companion fallback:** **1×1 / 2×2 [Bunch–Kaufman (1977)](https://doi.org/10.1090/S0025-5718-1977-0428694-0)-style pivoting** — if a $2 \times 2$ pair violates $\kappa_F > \kappa_{\max}$, swap the pivot pairing or fall back to a $1 \times 1$ pivot before failing.
 - **Activation trigger:** `C-06` confirms false rejection and/or catastrophic cancellation under $|\det| > \epsilon$.
 - **Verifiable References:**
   - Higham, N. J. (2020). *What Is a Condition Number?* — [https://nhigham.com/2020/03/19/what-is-a-condition-number/](https://nhigham.com/2020/03/19/what-is-a-condition-number/)
@@ -74,9 +74,9 @@ The paper's core bet is **problem-space reduction before inference**:
   Using $s_{11} = s_{11}^{(0)} \oplus s_{10} d_{01} s_{11}^{(0)}$ rather than $(d_{11} \oplus d_{10} s_{00} d_{01})^*$ prevents cycle double-counting in non-idempotent semirings (`LinearField`, `SumProduct`, `Log`). In `TropicalMinPlus` with $p_{00} \ge 0$, $p_{11} \ge 0$, and $p_{01} + p_{10} \ge 0$, this collapses to $\mathbf{D}^* = \begin{pmatrix} 0 & p_{01} \\ p_{10} & 0 \end{pmatrix}$. Subdomains gather via $\mathbf{S} = \mathbf{A} \oplus \mathbf{V}_1 \oplus \dots \oplus \mathbf{V}_K$.
 - **Losslessness boundary:** Exact (lossless) for the reduced boundary operator on $X \times X$ over all $Y$-internal paths; lossy on internal argmax path reconstruction (requires backpointers or a `Product` / `Lexicographic` witness semiring).
 - **Primary references:**
-  - Lehmann, D. J. (1977). *Algebraic structures for transitive closure*. Theoretical Computer Science, 4(1), 59–76. https://doi.org/10.1016/0304-3975(77)90056-1
-  - Tarjan, R. E. (1981). *A unified approach to path problems*. Journal of the ACM, 28(3), 577–593. https://doi.org/10.1145/322261.322272
-  - Mohri, M. (2002). *Semiring frameworks and algorithms for shortest-distance problems*. Journal of Automata, Languages and Combinatorics, 7(3), 321–350.
+  - Lehmann, D. J. (1977). *Algebraic structures for transitive closure*. Theoretical Computer Science, 4(1), 59–76 — [https://doi.org/10.1016/0304-3975(77)90056-1](https://doi.org/10.1016/0304-3975(77)90056-1)
+  - Tarjan, R. E. (1981). *A unified approach to path problems*. Journal of the ACM, 28(3), 577–593 — [https://doi.org/10.1145/322261.322272](https://doi.org/10.1145/322261.322272)
+  - Mohri, M. (2002). *Semiring frameworks and algorithms for shortest-distance problems*. Journal of Automata, Languages and Combinatorics, 7(3), 321–350 — [https://doi.org/10.25596/jalc-2002-321](https://doi.org/10.25596/jalc-2002-321)
 
 ---
 
@@ -177,7 +177,7 @@ The paper's core bet is **problem-space reduction before inference**:
 - **Status:** **Reserve** (tracked in Issue #56 for $K \gg 100$ subdomains; algebraically certified in `formal/DGS/ScatterGather.lean` via `streaming_delta_update_equals_full_resum`). At $K = 8$, exact $O(K \cdot M^2)$ gather from cached `BoundaryContribution`s in `go/streaming/coordinator.go` is already `33.2 µs/op` (`11.0×` faster than batch, `77 allocs/op`) with **zero** floating-point cancellation drift (`C-18`).
 - **Naive baseline:** Applying incremental subtractive updates $\mathbf{S} \leftarrow \mathbf{S} + (\mathbf{V}_k^{\text{new}} - \mathbf{V}_k^{\text{old}})$ indefinitely in IEEE-754 `float64`.
 - **Why it fails:** Over thousands of streaming updates — especially after a large transient weight spike (e.g., `+1e6` followed by `-1e6`) — IEEE-754 catastrophic cancellation destroys low-order mantissa bits and leaves permanent rounding drift in $\mathbf{S}$.
-- **Implemented formula:** Cache each subdomain's latest `BoundaryContribution` ($\mathbf{V}_k$) alongside `baseBoundary` ($\mathbf{A}$). Use the $O(M^2)$ incremental delta fast path for consecutive updates over any `SubtractiveSemiring[T]`, and trigger an exact full re-sum $\mathbf{S} = \mathbf{A} \oplus \bigoplus_{k=1}^K \mathbf{V}_k$ every `ResumInterval` updates (and whenever a sequence number is skipped/reordered), resetting accumulated floating-point drift back to machine epsilon.
+- **Reserve formula:** Cache each subdomain's latest `BoundaryContribution` ($\mathbf{V}_k$) alongside `baseBoundary` ($\mathbf{A}$). Use the $O(M^2)$ incremental delta fast path for consecutive updates over any `SubtractiveSemiring[T]`, and trigger an exact full re-sum $\mathbf{S} = \mathbf{A} \oplus \bigoplus_{k=1}^K \mathbf{V}_k$ every `ResumInterval` updates (and whenever a sequence number is skipped/reordered), resetting accumulated floating-point drift back to machine epsilon.
 - **Verifiable References:**
   - Higham, N. J. (2002). *Accuracy and Stability of Numerical Algorithms* (2nd ed., Ch. 4: Summation). SIAM — [https://doi.org/10.1137/1.9780898718027](https://doi.org/10.1137/1.9780898718027)
   - Wikipedia: *Catastrophic cancellation* — [https://en.wikipedia.org/wiki/Catastrophic_cancellation](https://en.wikipedia.org/wiki/Catastrophic_cancellation)

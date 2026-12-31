@@ -31,7 +31,7 @@ Every critique, boundary, and capability claim in this repository is formulated 
 | `C-15` | `go/semiring/{regexp,provenance}.go` | Go `string` equality on `Regexp`/`Provenance` fails commutativity & distributivity syntactically; laws hold only modulo language/polynomial equivalence | `CONFIRMED (DOCUMENTED BOUNDARY)` |
 | `C-16` | `go/streaming/` | Streaming `SubdomainWorker` + `BoundaryCoordinator` matches batch reduction across semirings | `VERIFIED (go)` |
 | `C-17` | `go/streaming/` | Single-subdomain streaming update ($N_k=60, K=8, M=12$) is $\ge 5\times$ faster than full batch | `VERIFIED (go)` |
-| `C-18` | `go/streaming/` | 10,000 sequential updates + `+1e6` spike stay drift-free via periodic re-sum (`T-12`) | `VERIFIED (go)` |
+| `C-18` | `go/streaming/` | 10,000 sequential updates + `+1e6` spike stay drift-free via exact full gather (`T-12` reserve) | `VERIFIED (go)` |
 | `C-19` | `go/streaming/` | Out-of-order, skipped, and duplicate `SubdomainDelta`s never corrupt coordinator state | `VERIFIED (go)` |
 | `C-20` | `go/semiring/dual.go`, `second_order_expectation.go` | Single-pass `Dual[T]`, `VectorDual4[T]`, and `SecondOrderExpectation` match analytical moments, 4-pass `Expectation`, and Kron $\partial L_{\text{red}}/\partial g_e$ | `VERIFIED (go)` |
 

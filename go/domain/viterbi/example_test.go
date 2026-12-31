@@ -56,19 +56,28 @@ func Example_rabinerWeatherHMM() {
 		logTransitions[i] = viterbi.Transition{From: tr.From, To: tr.To, Weight: math.Log(tr.Weight)}
 	}
 
-	mapTbl, _ := viterbi.ReduceMAPLikelihoods(context.Background(), viterbi.Trellis{
+	mapTbl, err := viterbi.ReduceMAPLikelihoods(context.Background(), viterbi.Trellis{
 		CheckpointStates: graph.CapturingStates{start, end},
 		Transitions:      probTransitions,
 	})
-	logTbl, _ := viterbi.ReduceLogMarginals(context.Background(), viterbi.Trellis{
+	if err != nil {
+		panic(err)
+	}
+	logTbl, err := viterbi.ReduceLogMarginals(context.Background(), viterbi.Trellis{
 		CheckpointStates: graph.CapturingStates{start, end},
 		Transitions:      logTransitions,
 	})
+	if err != nil {
+		panic(err)
+	}
 
 	// Optimal MAP path is Sunny -> Rainy -> Rainy: 0.24 * 0.16 * 0.35 = 0.01344
 	mapProb, _ := mapTbl.At(start, end)
 	logProb, _ := logTbl.At(start, end)
-	nextBelief, _ := mapTbl.StepMAP([]float64{1.0, 0.0})
+	nextBelief, err := mapTbl.StepMAP([]float64{1.0, 0.0})
+	if err != nil {
+		panic(err)
+	}
 
 	fmt.Printf("MAP likelihood: %.5f\n", mapProb)
 	fmt.Printf("Forward P(O):   %.5f\n", math.Exp(logProb))

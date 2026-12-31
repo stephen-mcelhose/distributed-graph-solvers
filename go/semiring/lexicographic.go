@@ -7,6 +7,8 @@ package semiring
 //   - Multiplication (⊗): component-wise (A.Times, B.Times) with Zero() annihilation
 //   - Additive Identity (0): (A.Zero(), B.Zero())
 //   - Multiplicative Identity (1): (A.One(), B.One())
+//
+// Both SemiringA and SemiringB must be non-nil; calling methods on a zero-value Lexicographic[A, B]{} panics.
 type Lexicographic[A comparable, B any] struct {
 	SemiringA Semiring[A]
 	SemiringB Semiring[B]

@@ -42,7 +42,10 @@ func Example_kollerFriedmanChain() {
 		},
 	}
 
-	m, _ := factor.MarginalizeInterior(context.Background(), fg)
+	m, err := factor.MarginalizeInterior(context.Background(), fg)
+	if err != nil {
+		panic(err)
+	}
 	pD0, _ := m.At(a0, d0)
 	pD1, _ := m.At(a0, d1)
 

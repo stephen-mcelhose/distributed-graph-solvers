@@ -12,6 +12,8 @@ type Tuple[A, B any] struct {
 //   - Multiplication (⊗): (A.Times(a1, b1), B.Times(a2, b2))
 //   - Additive Identity (0): (A.Zero(), B.Zero())
 //   - Multiplicative Identity (1): (A.One(), B.One())
+//
+// Both SemiringA and SemiringB must be non-nil; calling methods on a zero-value Product[A, B]{} panics.
 type Product[A, B any] struct {
 	SemiringA Semiring[A]
 	SemiringB Semiring[B]

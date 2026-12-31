@@ -5,7 +5,7 @@ Unify discrete algebraic graph elimination and continuous telemetry optimization
 
 - **Reference & empirical baseline:** Validate claims from the ground up—Python (`src/dgs/`, SQLite `JOIN` ⊗ / `GROUP BY` ⊕) and Go (`go/semiring/`, `go/reducer/`)—using **Hybrid Ground-Up TDD + Falsifiable Claims** (`docs/falsifiable-claims.md`).
 - **Architectural pillars:**
-  1. **Generic elimination engine (`Star2x2` + `workingMatrix[T]`):** One in-place solver engine across domain semirings (`TropicalMinPlus`, `TropicalMaxPlus`, `Bottleneck`, `LinearField`, `SumProduct`, `MaxProduct`, `Log`, `Boolean`, `Regexp`, `Provenance`, `Product`, `Lexicographic`).
+  1. **Generic elimination engine (`Star2x2` + `workingMatrix[T]`):** One in-place solver engine across domain semirings (`TropicalMinPlus`, `TropicalMaxPlus`, `Bottleneck`, `LinearField`, `SumProduct`, `MaxProduct`, `Expectation`, `Log`, `Boolean`, `Divisibility`, `DualDivisibility`, `Regexp`, `Provenance`, `Product`, `Lexicographic`, `Dual`, `VectorDual4`, `SecondOrderExpectation`).
   2. **Capturing States ($X$):** Pre-designated boundary nodes (target $\le 12$) that separate subdomains, contain fill-in, and define the shared boundary-reduction interface. Solvers that do not naturally fit boundary elimination may define their own interfaces.
   3. **Parallel scatter-gather:** Eliminate disjoint internal subdomains ($Y_1, \dots, Y_K$) with zero inter-worker communication during scatter, then gather boundary updates onto $X$.
   4. **Telemetry-to-detector loops:** Dynamic decoders (e.g., Viterbi/HMM, RLS) operate over streaming telemetry to drive calibration updates.
@@ -13,11 +13,11 @@ Unify discrete algebraic graph elimination and continuous telemetry optimization
 ## Repo Layout & Frozen Baselines
 - `docs/paper.md` — research baseline; update only when empirical results justify revising claims.
 - `docs/adversarial-review.md` — initial adversarial review of the paper and v5 sketches.
-- `docs/falsifiable-claims.md` — executable claims (`C-01`–`C-11`); update `Status` only after running tests.
+- `docs/falsifiable-claims.md` — executable claims (`C-01`–`C-20`); update `Status` only after running tests.
 - `sketches/` — **frozen v5 prototypes** (do not modify). Keep untouched as reproducible baselines.
 - `migrations/` — numbered, idempotent SQLite migrations (`0001_...`, `0002_...`). Never mutate applied migrations in place; add a new numbered file.
 - `src/dgs/` — clean-room Python implementation built layer by layer.
-- `tests/unit/` — unit tests for each layer; `tests/claims/` — claim-falsification tests mapped 1:1 to `C-01`–`C-11`.
+- `tests/unit/` — unit tests for each layer; `tests/claims/` — Python claim-falsification tests (`C-01`–`C-13`; Go claims `C-14`–`C-20` live under `go/`).
 - `benchmarks/` — repeatable, seeded benchmarks (must include full I/O and LAPACK baselines; no synthetic timing formulas).
 
 ## Audience Calibration (Documentation & Prose)
@@ -31,14 +31,14 @@ Unify discrete algebraic graph elimination and continuous telemetry optimization
    - Whenever a step does not read naturally as domain prose, explicitly decide: **(1) rename/change the code**, or **(2) document the term in `docs/paper.md` §8 Glossary**.
    - **MUST** keep the **Domain Prose Read-Alouds** section in `README.md` up to date whenever public APIs, orchestrator steps, or domain terms change — linking **every** referenced type, function, and glossary concept directly to its file/line or glossary anchor.
 3. **Red → Green → Refactor:** Write failing unit and claim tests first (`make test` / `go test ./...`), implement the minimal clean code to pass, then run `make check`.
-3. **Build Order (Layers):**
+4. **Build Order (Layers):**
    - **Layer 1:** `db/loader.py` + `fixtures/generators.py` (deterministic seeded data, sparse/dense persistence, node-order alignment)
    - **Layer 2:** `solvers/operators.py` (reference linear Schur, absorbing/DAG `(I - D)^-1`, post-processing division, scale-invariant conditioning)
    - **Layer 3:** `solvers/sql_schur.py` (sparse-safe 2×2 + 1×1 SQLite reducer with intermediate table cleanup)
    - **Layer 4:** `benchmarks/` (file-backed migrated DB via `make seed`, honest SQL vs. LAPACK comparison)
    - **Layer 5:** `measurements/builder.py` (telemetry stream → measurement matrix constructors)
    - **Layer 6:** Port verified design and tests to `go/`
-4. **No Trust Without Evidence:** Neither paper claims nor review critiques are accepted by assertion—verify or falsify via `tests/claims/` and update `docs/falsifiable-claims.md`.
+5. **No Trust Without Evidence:** Neither paper claims nor review critiques are accepted by assertion—verify or falsify via `tests/claims/` and update `docs/falsifiable-claims.md`.
 
 ## Repeatable Data & Migrations
 - All tests use the `migrated_db` fixture (`tests/conftest.py`) backed by `:memory:` SQLite.
