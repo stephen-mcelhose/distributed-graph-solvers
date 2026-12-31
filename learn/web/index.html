@@ -200,6 +200,21 @@
     .rig-card table { margin-top: 6px; font-size: 0.78rem; }
     .rig-card th, .rig-card td { text-align: left; padding: 4px 7px; }
     .rig-card td:first-child { font-weight: 700; color: var(--gold); white-space: nowrap; width: 92px; }
+    .rig-api {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid var(--border);
+      font-size: 0.76rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .rig-api code { color: var(--green); font-size: 0.75rem; }
+    .rig-api a { color: var(--teal); text-decoration: none; font-weight: 600; }
+    .rig-api a:hover { text-decoration: underline; }
     table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.84rem; }
     th, td { border: 1px solid var(--border); padding: 6px 8px; text-align: center; }
     th { background: #1c2632; color: var(--muted); }
@@ -360,6 +375,7 @@
             <thead><tr><th>Method</th><th>How This Meter Works</th></tr></thead>
             <tbody id="evoRigRows"></tbody>
           </table>
+          <div id="evoRigApi" class="rig-api"></div>
         </div>
       </div>
     </section>
@@ -403,6 +419,10 @@
               <tr><td>Guard</td><td><code>SemiringBackdoorEdgesError</code> halts if any edge crosses subdomain walls</td></tr>
             </tbody>
           </table>
+          <div class="rig-api">
+            <span>Go API: <code>routing.ReduceShortestPaths(ctx, topo)</code></span>
+            <a href="https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/routing/routing.go" target="_blank" rel="noopener">View source ↗</a>
+          </div>
         </div>
       </div>
     </section>
@@ -462,6 +482,11 @@
               <tr><td>Star (*)</td><td>Skip non-negative loops → <code>(0, 0)</code></td><td>Repeat internal cycle: <code>(a)*</code></td></tr>
             </tbody>
           </table>
+          <div class="rig-api">
+            <span>Go API: <code>routing.ReduceLowestCostFewestHops</code> · <code>netkat.SynthesizePathExpressions</code></span>
+            <a href="https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/routing/routing.go" target="_blank" rel="noopener">routing.go ↗</a>
+            <a href="https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/netkat/netkat.go" target="_blank" rel="noopener">netkat.go ↗</a>
+          </div>
         </div>
       </div>
     </section>
@@ -516,6 +541,10 @@
               <tr><td>Star (*)</td><td>Collapse retries: <code>(1/(1−p), v/(1−p)²)</code></td><td>0 or more retries: <code>(a)*</code></td></tr>
             </tbody>
           </table>
+          <div class="rig-api">
+            <span>Go API: <code>pipeline.AnalyzeSLADwellTime</code> · <code>pipeline.TraceDependencyLineage</code></span>
+            <a href="https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/pipeline/pipeline.go" target="_blank" rel="noopener">pipeline.go ↗</a>
+          </div>
         </div>
       </div>
     </section>
@@ -564,6 +593,10 @@
               <tr><td>Guard</td><td><code>SecondOrderExpectationGuard()</code></td><td>Halts fold if any internal retry cycle reaches <code>p ≥ 1</code></td></tr>
             </tbody>
           </table>
+          <div class="rig-api">
+            <span>Go API: <code>agent.AnalyzeRetryLoop</code> · <code>agent.AnalyzeMultiMetric</code></span>
+            <a href="https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/agent/agent.go" target="_blank" rel="noopener">agent.go ↗</a>
+          </div>
         </div>
       </div>
     </section>
@@ -614,6 +647,10 @@
               <tr><td>Star (*)</td><td><code>1 / (1 − a)</code></td><td>Quotient rule: <code>(1/(1−a), da/(1−a)²)</code></td></tr>
             </tbody>
           </table>
+          <div class="rig-api">
+            <span>Go API: <code>kron.ReduceGridWithSensitivity(ctx, grid, 1, 3)</code></span>
+            <a href="https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/kron/sensitivity.go" target="_blank" rel="noopener">sensitivity.go ↗</a>
+          </div>
         </div>
       </div>
     </section>
@@ -649,6 +686,8 @@
         ],
         aha: "Your 'fastest route' question maps onto TropicalMinPlus (min, +): sequential hops add, parallel routes take the minimum, and non-negative loops are skipped (assuming the lucky 0-retry path).",
         rigType: "TropicalMinPlus (+ TropicalMinPlusGuard)",
+        rigApi: "routing.ReduceShortestPaths(ctx, topology)",
+        rigUrl: "https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/routing/routing.go",
         rigRows: [
           ["Plus (⊕)", "Pick faster parallel route: min(a, b)"],
           ["Times (⊗)", "Add sequential hop delays: a + b"],
@@ -675,6 +714,8 @@
         },
         aha: "Same 6-node box, retry-aware meter: mapping onto SecondOrderExpectation folds Node 3's retry loop (1/(1−r)) right into the boundary, returning exact Mean Latency AND Tail Spread (StdDev) in one pass.",
         rigType: "SecondOrderExpectation (+ SecondOrderExpectationGuard)",
+        rigApi: "agent.AnalyzeRetryLoop(ctx, workflow)",
+        rigUrl: "https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/agent/agent.go",
         rigRows: [
           ["Plus (⊕)", "Add parallel branch weights, means, and 2nd moments"],
           ["Times (⊗)", "Chain sequential steps via nested product rule (Dual²)"],
@@ -694,6 +735,8 @@
         ],
         aha: "Your 'widest pipe' question maps onto Bottleneck (max, min): sequential links choke at the narrowest link (min), and parallel routes pick the widest (max) for one indivisible stream.",
         rigType: "Bottleneck (max, min)",
+        rigApi: "routing.ReduceWidestPaths(ctx, topology)",
+        rigUrl: "https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/routing/routing.go",
         rigRows: [
           ["Plus (⊕)", "Pick wider parallel single route: max(a, b)"],
           ["Times (⊗)", "Choke at narrowest sequential link: min(a, b)"],
@@ -713,6 +756,8 @@
         ],
         aha: "Composability in action: capacitated Max-Flow cannot be solved by a single scalar semiring (shared wire caps break distributivity). Instead, we compose our Bottleneck (max, min) reducer with a residual-capacity loop — finding the widest remaining path each round until the cut saturates.",
         rigType: "Composed: Bottleneck + Residual-Capacity Loop",
+        rigApi: "routing.ComputeMaxFlow(ctx, topology, src, sink)",
+        rigUrl: "https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/routing/maxflow.go",
         rigRows: [
           ["Why compose?", "(+, min) violates distributivity on shared wire Step 6 → Door 2"],
           ["Inner Fold", "Bottleneck (max, min) finds widest remaining path each round"],
@@ -732,6 +777,8 @@
         ],
         aha: "Your 'can traffic reach Door 2?' question maps onto Boolean (OR, AND) transitive closure — internal loops never break convergence.",
         rigType: "Boolean (OR, AND)",
+        rigApi: "netkat.VerifyReachability(ctx, policy)",
+        rigUrl: "https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/netkat/netkat.go",
         rigRows: [
           ["Plus (⊕)", "Either parallel route works: a OR b"],
           ["Times (⊗)", "Both sequential hops must be up: a AND b"],
@@ -751,6 +798,8 @@
         ],
         aha: "Your 'total probability across all retries' question maps onto SumProduct (+, ×) with geometric loop closure 1/(1-p), guarded by SumProductGuard.",
         rigType: "SumProduct (+ SumProductGuard)",
+        rigApi: "reducer.ReduceSemiringToCapturingStates(ctx, SumProduct{}, g, guard)",
+        rigUrl: "https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/semiring/sum_product.go",
         rigRows: [
           ["Plus (⊕)", "Sum weights of parallel paths: a + b"],
           ["Times (⊗)", "Multiply sequential step weights: a × b"],
@@ -1010,6 +1059,7 @@
       document.getElementById("evoRigRows").innerHTML = p.rigRows
         .map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`)
         .join("");
+      document.getElementById("evoRigApi").innerHTML = `<span>Go API: <code>${p.rigApi}</code></span><a href="${p.rigUrl}" target="_blank" rel="noopener">View source ↗</a>`;
       document.getElementById("retryStoryCallout").style.display = meter === "fastest" ? "flex" : "none";
       document.getElementById("maxFlowCallout").style.display = meter === "widest" ? "flex" : "none";
       if (!resp.ok) {
