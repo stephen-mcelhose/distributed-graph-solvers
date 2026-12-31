@@ -103,12 +103,12 @@ func ComputeMaxFlowSemiring(
 			return nil, 0, nil
 		}
 
-		// Threshold subgraph: every s->t path using edges with c >= widest - eps
-		// has bottleneck capacity == widest. ShortLex extracts the fewest-hop witness.
-		threshold := widest - flowEpsilon
+		// Threshold subgraph: Bottleneck (max, min) performs zero arithmetic and
+		// copies exact float64 values from resCap, so c >= widest is bit-for-bit
+		// exact and guarantees every s->t path has bottleneck capacity == widest.
 		wEdges := make([]reducer.SemiringEdge[string], 0, len(bEdges))
 		for k, c := range resCap {
-			if c >= threshold {
+			if c >= widest {
 				wEdges = append(wEdges, reducer.SemiringEdge[string]{
 					SourceNode: k[0],
 					TargetNode: k[1],
@@ -136,7 +136,13 @@ func ComputeMaxFlowSemiring(
 		for _, id := range tailIDs {
 			path = append(path, graph.NodeID(id))
 		}
-		return path, widest, nil
+		pushed := widest
+		for i := range len(path) - 1 {
+			if c := resCap[[2]graph.NodeID{path[i], path[i+1]}]; c < pushed {
+				pushed = c
+			}
+		}
+		return path, pushed, nil
 	})
 }
 

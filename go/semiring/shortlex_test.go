@@ -83,7 +83,7 @@ func TestShortLex_LexicographicTropicalMinPlus_MUST_distribute(t *testing.T) {
 }
 
 func TestShortLex_TokenCodec_MUST_roundtrip_and_reject_malformed(t *testing.T) {
-	ids := []int64{0, 1, 42, 999999}
+	ids := []int64{-42, -1, 0, 1, 42, 999999}
 	encoded := ""
 	for _, id := range ids {
 		encoded += semiring.EncodeShortLexToken(id)
@@ -91,6 +91,8 @@ func TestShortLex_TokenCodec_MUST_roundtrip_and_reject_malformed(t *testing.T) {
 	got, err := semiring.DecodeShortLexTokens(encoded)
 	require.NoError(t, err)
 	require.Equal(t, ids, got)
+	require.True(t, semiring.EncodeShortLexToken(-1) < semiring.EncodeShortLexToken(0),
+		"signed token encoding must preserve -1 < 0 lexicographically")
 
 	empty, err := semiring.DecodeShortLexTokens("")
 	require.NoError(t, err)

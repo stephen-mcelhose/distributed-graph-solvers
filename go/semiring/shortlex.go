@@ -19,7 +19,17 @@ const ShortLexTokenWidth = 16
 //
 // Because shortlex is a compatible monoid well-order on Σ*, concatenation
 // distributes over min_shortlex on both left and right for all strings of any
-// length (https://en.wikipedia.org/wiki/Shortlex_order).
+// length over any alphabet Σ not containing the sentinel "∅" (e.g., ASCII or
+// fixed-width hex tokens from EncodeShortLexToken).
+//
+// References:
+//   - Sims, C. C. (1994), Computation with Finitely Presented Groups,
+//     https://doi.org/10.1017/CBO9780511574702
+//   - Overview: https://en.wikipedia.org/wiki/Shortlex_order
+//   - Mohri, M. (2002), Semiring Frameworks and Algorithms for Shortest-Distance
+//     Problems, https://doi.org/10.25596/jalc-2002-321
+//   - Green, Karvounarakis, Tannen (2007), Provenance Semirings,
+//     https://doi.org/10.1145/1265530.1265535
 //
 // Composed as the secondary rig of Lexicographic[A, string] with any cancellative
 // primary rig A (e.g., TropicalMinPlus or TropicalMaxPlus), ShortLex extracts a
@@ -65,15 +75,16 @@ func (s ShortLex) Times(a, b string) string {
 // for every string a ∈ Σ*.
 func (ShortLex) Star(string) string { return "" }
 
-// EncodeShortLexToken encodes an integer identifier as a fixed-width 16-char
-// zero-padded lowercase hex token so equal-hop paths have equal byte length and
-// lexicographic string comparison matches numeric order.
+// EncodeShortLexToken encodes a signed int64 identifier as a fixed-width 16-char
+// zero-padded lowercase hex token (biasing the sign bit via XOR 1<<63) so
+// equal-hop paths have equal byte length and lexicographic string comparison
+// matches true signed int64 order (including negative IDs).
 func EncodeShortLexToken(id int64) string {
-	return fmt.Sprintf("%016x", uint64(id))
+	return fmt.Sprintf("%016x", uint64(id)^(1<<63))
 }
 
 // DecodeShortLexTokens decodes a ShortLex concatenation of fixed-width tokens
-// produced by EncodeShortLexToken back into their integer sequence.
+// produced by EncodeShortLexToken back into their signed int64 sequence.
 func DecodeShortLexTokens(encoded string) ([]int64, error) {
 	if encoded == (ShortLex{}).Zero() {
 		return nil, fmt.Errorf("cannot decode unreachable ShortLex sentinel %q", encoded)
@@ -89,7 +100,7 @@ func DecodeShortLexTokens(encoded string) ([]int64, error) {
 		if err != nil {
 			return nil, fmt.Errorf("invalid ShortLex hex token %q at index %d: %w", chunk, i, err)
 		}
-		out[i] = int64(v)
+		out[i] = int64(v ^ (1 << 63))
 	}
 	return out, nil
 }

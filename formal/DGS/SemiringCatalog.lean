@@ -1034,7 +1034,7 @@ def lexLe : List ℕ → List ℕ → Bool
 
 theorem lexLe_refl : ∀ a : List ℕ, lexLe a a = true
   | [] => rfl
-  | x :: xs => by simp [lexLe, Nat.lt_irrefl, lexLe_refl xs]
+  | _ :: xs => by simp [lexLe, lexLe_refl xs]
 
 theorem lexLe_antisymm : ∀ {a b : List ℕ}, lexLe a b = true → lexLe b a = true → a = b
   | [], [], _, _ => rfl
@@ -1051,7 +1051,7 @@ theorem lexLe_antisymm : ∀ {a b : List ℕ}, lexLe a b = true → lexLe b a = 
       · rename_i h1' h2'
         have hxy : x = y := Nat.le_antisymm (Nat.not_lt.mp h2') (Nat.not_lt.mp h1')
         subst hxy
-        simp [Nat.lt_irrefl] at h2
+        simp at h2
         exact congrArg (x :: ·) (lexLe_antisymm h1 h2)
 
 theorem lexLe_total : ∀ a b : List ℕ, lexLe a b = true ∨ lexLe b a = true
@@ -1065,7 +1065,7 @@ theorem lexLe_total : ∀ a b : List ℕ, lexLe a b = true ∨ lexLe b a = true
       · exact Or.inr (by simp [h2])
       · have hxy : x = y := Nat.le_antisymm (Nat.not_lt.mp h2) (Nat.not_lt.mp h1)
         subst hxy
-        simpa [Nat.lt_irrefl] using lexLe_total xs ys
+        simpa using lexLe_total xs ys
 
 theorem lexLe_trans : ∀ {a b c : List ℕ}, lexLe a b = true → lexLe b c = true → lexLe a c = true
   | [], _, _, _, _ => rfl
@@ -1084,19 +1084,19 @@ theorem lexLe_trans : ∀ {a b c : List ℕ}, lexLe a b = true → lexLe b c = t
       · simp [hxy, hyx] at h1
       · have : x = y := Nat.le_antisymm (Nat.not_lt.mp hyx) (Nat.not_lt.mp hxy)
         subst this
-        simp [Nat.lt_irrefl] at h1
+        simp at h1
         by_cases hxz : x < z
         · simp [hxz]
         · by_cases hzx : z < x
           · simp [hxz, hzx] at h2
           · have : x = z := Nat.le_antisymm (Nat.not_lt.mp hzx) (Nat.not_lt.mp hxz)
             subst this
-            simp [Nat.lt_irrefl] at h2 ⊢
+            simp at h2 ⊢
             exact lexLe_trans h1 h2
 
 theorem lexLe_append_left : ∀ x a b : List ℕ, lexLe (x ++ a) (x ++ b) = lexLe a b
   | [], _, _ => rfl
-  | h :: t, a, b => by simp [lexLe, Nat.lt_irrefl, lexLe_append_left t a b]
+  | _ :: t, a, b => by simp [lexLe, lexLe_append_left t a b]
 
 theorem lexLe_append_right :
     ∀ {a b : List ℕ}, a.length = b.length → ∀ y : List ℕ, lexLe (a ++ y) (b ++ y) = lexLe a b
@@ -1184,26 +1184,26 @@ def shortLexMin (a b : List ℕ) : List ℕ :=
 theorem shortLexMin_comm (a b : List ℕ) : shortLexMin a b = shortLexMin b a := by
   simp only [shortLexMin]
   rcases shortLexLe_total a b with hab | hba
-  · cases h : shortLexLe b a
+  · by_cases h : shortLexLe b a = true
+    · simp [shortLexLe_antisymm hab h]
     · simp [hab, h]
-    · simp [hab, h, shortLexLe_antisymm hab h]
-  · cases h : shortLexLe a b
+  · by_cases h : shortLexLe a b = true
+    · simp [shortLexLe_antisymm h hba]
     · simp [hba, h]
-    · simp [hba, h, shortLexLe_antisymm h hba]
 
 theorem shortLexMin_assoc (a b c : List ℕ) :
     shortLexMin (shortLexMin a b) c = shortLexMin a (shortLexMin b c) := by
   simp only [shortLexMin]
-  cases hab : shortLexLe a b <;> cases hbc : shortLexLe b c
-  · have hba : shortLexLe b a = true := (shortLexLe_total a b).resolve_left (by simp [hab])
-    have hcb : shortLexLe c b = true := (shortLexLe_total b c).resolve_left (by simp [hbc])
+  by_cases hab : shortLexLe a b = true <;> by_cases hbc : shortLexLe b c = true
+  · simp [hab, hbc, shortLexLe_trans hab hbc]
+  · simp [hab, hbc]
+  · simp [hab, hbc]
+  · have hba : shortLexLe b a = true := (shortLexLe_total a b).resolve_left hab
+    have hcb : shortLexLe c b = true := (shortLexLe_total b c).resolve_left hbc
     have hca : shortLexLe c a = true := shortLexLe_trans hcb hba
-    cases hac : shortLexLe a c
-    · rfl
-    · exact (shortLexLe_antisymm hac hca).symm
-  · simp [hab]
-  · rfl
-  · simp [shortLexLe_trans hab hbc]
+    by_cases hac : shortLexLe a c = true
+    · simp [hbc, hcb, shortLexLe_antisymm hac hca]
+    · simp [hab, hbc, hac]
 
 theorem shortLexMin_append_left (x a b : List ℕ) :
     x ++ shortLexMin a b = shortLexMin (x ++ a) (x ++ b) := by
@@ -1267,5 +1267,13 @@ def shortLex : StarSemiring ShortLexValue where
     cases a <;> simp [ShortLexValue.times, ShortLexValue.plus, shortLexMin_nil_left]
   star_unfolds_right := fun a _ => by
     cases a <;> simp [ShortLexValue.times, ShortLexValue.plus, shortLexMin_nil_left]
+
+/-- `ShortLex` satisfies Conway's sum-star and product-star identities, certifying
+    elimination-order invariance via `BlockElimination.eliminate_one_node_is_order_invariant`. -/
+def shortLexConway : ConwayStarSemiring ShortLexValue where
+  toStarSemiring := shortLex
+  star_sum := fun _ _ => rfl
+  star_product := fun a b => by
+    cases a <;> cases b <;> simp [shortLex, ShortLexValue.times, ShortLexValue.plus, shortLexMin_nil_left]
 
 end DGS
