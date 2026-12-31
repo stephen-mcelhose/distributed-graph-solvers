@@ -4,7 +4,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -173,7 +173,7 @@ func referenceDenseBoundaryOperator(b *testing.B, g graph.SystemGraph) [][]float
 			}
 		}
 	}
-	sort.Slice(internal, func(i, j int) bool { return internal[i] < internal[j] })
+	slices.Sort(internal)
 	for i, id := range internal {
 		nodeToIdx[id] = m + i
 	}

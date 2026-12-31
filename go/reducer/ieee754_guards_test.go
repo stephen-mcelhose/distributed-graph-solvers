@@ -9,6 +9,7 @@ import (
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
 )
 
 func TestNewStateReducer_MUST_reject_nonfinite_policy_thresholds(t *testing.T) {
@@ -136,4 +137,70 @@ func TestStateReducer_MUST_validate_ctx_skip_zero_weight_phantoms_and_allow_trop
 		_, err = r.ReduceAcrossSubdomains(context.Background(), badGraph)
 		require.Error(t, err)
 	}
+}
+
+func TestSemiringGuard_CheckEdge_MUST_reject_invalid_boundary_edges(t *testing.T) {
+	ctx := t.Context()
+
+	t.Run("TropicalMinPlus_rejects_NaN_and_negInf_boundary_edge", func(t *testing.T) {
+		for _, bad := range []float64{math.NaN(), math.Inf(-1)} {
+			g := reducer.SemiringGraph[float64]{
+				CapturingStates: graph.CapturingStates{0, 1},
+				Edges:           []reducer.SemiringEdge[float64]{{SourceNode: 0, TargetNode: 1, Weight: bad}},
+			}
+			_, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.TropicalMinPlus{}, g, reducer.TropicalMinPlusGuard())
+			require.Error(t, err)
+			_, err = reducer.ReduceSemiringAcrossSubdomains(ctx, semiring.TropicalMinPlus{}, g, reducer.TropicalMinPlusGuard())
+			require.Error(t, err)
+			_, _, err = reducer.ReduceSemiringWithTrace(ctx, semiring.TropicalMinPlus{}, g, reducer.TropicalMinPlusGuard())
+			require.Error(t, err)
+		}
+	})
+
+	t.Run("SumProduct_rejects_negative_and_NaN_boundary_edge", func(t *testing.T) {
+		for _, bad := range []float64{-0.1, math.NaN(), math.Inf(1)} {
+			g := reducer.SemiringGraph[float64]{
+				CapturingStates: graph.CapturingStates{0, 1},
+				Edges:           []reducer.SemiringEdge[float64]{{SourceNode: 0, TargetNode: 1, Weight: bad}},
+			}
+			_, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.SumProduct{}, g, reducer.SumProductGuard())
+			require.Error(t, err)
+		}
+	})
+
+	t.Run("MaxProduct_and_Log_reject_out_of_domain_boundary_edge", func(t *testing.T) {
+		gMax := reducer.SemiringGraph[float64]{
+			CapturingStates: graph.CapturingStates{0, 1},
+			Edges:           []reducer.SemiringEdge[float64]{{SourceNode: 0, TargetNode: 1, Weight: 1.5}},
+		}
+		_, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.MaxProduct{}, gMax, reducer.MaxProductGuard())
+		require.Error(t, err)
+
+		gLog := reducer.SemiringGraph[float64]{
+			CapturingStates: graph.CapturingStates{0, 1},
+			Edges:           []reducer.SemiringEdge[float64]{{SourceNode: 0, TargetNode: 1, Weight: 0.1}},
+		}
+		_, err = reducer.ReduceSemiringToCapturingStates(ctx, semiring.Log{}, gLog, reducer.LogGuard())
+		require.Error(t, err)
+	})
+
+	t.Run("Expectation_and_SecondOrderExpectation_reject_invalid_boundary_edge", func(t *testing.T) {
+		gExp := reducer.SemiringGraph[semiring.ExpectationValue]{
+			CapturingStates: graph.CapturingStates{0, 1},
+			Edges: []reducer.SemiringEdge[semiring.ExpectationValue]{
+				{SourceNode: 0, TargetNode: 1, Weight: semiring.ExpectationValue{Probability: -0.2, WeightedValue: 1.0}},
+			},
+		}
+		_, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.Expectation{}, gExp, reducer.ExpectationGuard())
+		require.Error(t, err)
+
+		gSO := reducer.SemiringGraph[semiring.SecondOrderExpectationValue]{
+			CapturingStates: graph.CapturingStates{0, 1},
+			Edges: []reducer.SemiringEdge[semiring.SecondOrderExpectationValue]{
+				{SourceNode: 0, TargetNode: 1, Weight: semiring.NewSecondOrderEdge(-0.5, 10.0, 10.0)},
+			},
+		}
+		_, err = reducer.ReduceSemiringToCapturingStates(ctx, semiring.SecondOrderExpectation{}, gSO, reducer.SecondOrderExpectationGuard())
+		require.Error(t, err)
+	})
 }

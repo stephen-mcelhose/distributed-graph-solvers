@@ -127,3 +127,35 @@ func TestLexicographic_Plus_MUST_propagate_NaN_commutatively(t *testing.T) {
 	require.True(t, math.IsNaN(ab.First), "Plus(NaN, 5) must preserve NaN, got %+v", ab)
 	require.True(t, math.IsNaN(ba.First), "Plus(5, NaN) must preserve NaN, got %+v", ba)
 }
+
+func TestTropicalAndLogSemirings_MUST_propagate_NaN_before_infinity_annihilation(t *testing.T) {
+	nan := math.NaN()
+	posInf := math.Inf(1)
+	negInf := math.Inf(-1)
+
+	t.Run("TropicalMinPlus", func(t *testing.T) {
+		rig := semiring.TropicalMinPlus{}
+		require.True(t, math.IsInf(rig.Times(posInf, negInf), 1))
+		require.True(t, math.IsInf(rig.Times(negInf, posInf), 1))
+		require.True(t, math.IsNaN(rig.Times(nan, posInf)))
+		require.True(t, math.IsNaN(rig.Times(posInf, nan)))
+	})
+
+	t.Run("TropicalMaxPlus", func(t *testing.T) {
+		rig := semiring.TropicalMaxPlus{}
+		require.True(t, math.IsInf(rig.Times(negInf, posInf), -1))
+		require.True(t, math.IsInf(rig.Times(posInf, negInf), -1))
+		require.True(t, math.IsNaN(rig.Times(nan, negInf)))
+		require.True(t, math.IsNaN(rig.Times(negInf, nan)))
+	})
+
+	t.Run("Log", func(t *testing.T) {
+		rig := semiring.Log{}
+		require.True(t, math.IsInf(rig.Times(negInf, posInf), -1))
+		require.True(t, math.IsInf(rig.Times(posInf, negInf), -1))
+		require.True(t, math.IsNaN(rig.Times(nan, negInf)))
+		require.True(t, math.IsNaN(rig.Times(negInf, nan)))
+		require.True(t, math.IsNaN(rig.Plus(nan, posInf)))
+		require.True(t, math.IsNaN(rig.Plus(posInf, nan)))
+	})
+}

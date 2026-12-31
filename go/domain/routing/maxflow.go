@@ -94,6 +94,7 @@ func ComputeMaxFlow(
 	var rounds []AugmentingRound
 	totalFlow := 0.0
 	maxRounds := len(allNodes)*len(allNodes) + 16
+	saturated := false
 
 	for round := 1; round <= maxRounds; round++ {
 		if err := ctx.Err(); err != nil {
@@ -122,11 +123,13 @@ func ComputeMaxFlow(
 		}
 		widest := res.Values[0][1]
 		if !(widest > 1e-12) || math.IsInf(widest, 1) {
+			saturated = true
 			break
 		}
 
 		path, flow := findWidestAugmentingPath(allNodes, resCap, source, sink)
 		if !(flow > 1e-12) || len(path) < 2 {
+			saturated = true
 			break
 		}
 
@@ -142,6 +145,9 @@ func ComputeMaxFlow(
 			PushedFlow:    flow,
 			ResidualLinks: snapshotLinks(),
 		})
+	}
+	if !saturated {
+		return MaxFlowResult{}, fmt.Errorf("max-flow did not saturate cut within %d rounds", maxRounds)
 	}
 
 	return MaxFlowResult{

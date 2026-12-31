@@ -2,6 +2,7 @@ package streaming
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 
@@ -111,7 +112,8 @@ func (c *BoundaryCoordinator[T]) Snapshot() reducer.SemiringReductionResult[T] {
 func (c *BoundaryCoordinator[T]) recomputeLiveBoundaryLocked() {
 	m := len(c.capturingStates)
 	next := cloneMatrix(c.baseBoundary)
-	for _, contrib := range c.lastContribBySub {
+	for _, subID := range slices.Sorted(maps.Keys(c.lastContribBySub)) {
+		contrib := c.lastContribBySub[subID]
 		for i := range m {
 			for j := range m {
 				next[i][j] = c.rig.Plus(next[i][j], contrib[i][j])

@@ -45,6 +45,9 @@ func ReduceSemiringWithTrace[T comparable](
 	zero := rig.Zero()
 	isZero := func(v T) bool { return v == zero }
 	guard = normalizeSemiringGuard(guard)
+	if err := validateSemiringEdges(g.Edges, guard.CheckEdge); err != nil {
+		return SemiringReductionResult[T]{}, nil, err
+	}
 
 	partition, err := partitionSemiringGraph(g, zero)
 	if err != nil {

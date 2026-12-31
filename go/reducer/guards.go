@@ -1,6 +1,7 @@
 package reducer
 
 import (
+	"errors"
 	"fmt"
 	"math"
 
@@ -27,60 +28,62 @@ func (e *CycleHazardError) Error() string {
 	)
 }
 
-// TropicalMinPlusGuard returns a SemiringGuard that rejects negative self-loops,
-// negative 2-cycles, and NaN weights on internal elimination pivots (D).
-// Note: pivot guards do not inspect boundary edges (A, B, C).
+// TropicalMinPlusGuard returns a SemiringGuard that rejects NaN/-Inf edge weights
+// at entry and negative self-loops, negative 2-cycles, and NaN weights on internal pivots (D).
 func TropicalMinPlusGuard() SemiringGuard[float64] {
 	return SemiringGuard[float64]{
+		CheckEdge:   checkTropicalMinPlusEdge,
 		CheckPair:   checkTropicalMinPlusPivotPair,
 		CheckScalar: checkTropicalMinPlusScalarPivot,
 	}
 }
 
-// TropicalMaxPlusGuard returns a SemiringGuard that rejects positive self-loops,
-// positive 2-cycles, and NaN weights during TropicalMaxPlus elimination.
+// TropicalMaxPlusGuard returns a SemiringGuard that rejects NaN/+Inf edge weights
+// at entry and positive self-loops, positive 2-cycles, and NaN weights on internal pivots.
 func TropicalMaxPlusGuard() SemiringGuard[float64] {
 	return SemiringGuard[float64]{
+		CheckEdge:   checkTropicalMaxPlusEdge,
 		CheckPair:   checkTropicalMaxPlusPivotPair,
 		CheckScalar: checkTropicalMaxPlusScalarPivot,
 	}
 }
 
 // MaxProductGuard returns a SemiringGuard that rejects weights outside [0, 1],
-// amplifying 2-cycles (> 1.0), and NaN weights during MaxProduct elimination.
+// amplifying 2-cycles (> 1.0), and NaN weights across all edges and internal pivots.
 func MaxProductGuard() SemiringGuard[float64] {
 	return SemiringGuard[float64]{
+		CheckEdge:   checkMaxProductEdge,
 		CheckPair:   checkMaxProductPivotPair,
 		CheckScalar: checkMaxProductScalarPivot,
 	}
 }
 
-// SumProductGuard returns a SemiringGuard that enforces strict convergence
-// (spectral radius < 1) and rejects negative or NaN weights during SumProduct elimination.
+// SumProductGuard returns a SemiringGuard that rejects negative, infinite, or NaN
+// edge weights at entry and enforces strict convergence (spectral radius < 1) on internal pivots.
 func SumProductGuard() SemiringGuard[float64] {
 	return SemiringGuard[float64]{
+		CheckEdge:   checkSumProductEdge,
 		CheckPair:   checkSumProductPivotPair,
 		CheckScalar: checkSumProductScalarPivot,
 	}
 }
 
 // LogGuard returns a SemiringGuard that enforces valid non-positive log-probabilities
-// (<= 0.0) and strict convergence (log-loop < 0.0) on internal elimination pivots (D).
-// Note: pivot guards do not inspect boundary edges (A, B, C).
+// (<= 0.0) on all edges and strict convergence (log-loop < 0.0) on internal pivots (D).
 func LogGuard() SemiringGuard[float64] {
 	return SemiringGuard[float64]{
+		CheckEdge:   checkLogEdge,
 		CheckPair:   checkLogPivotPair,
 		CheckScalar: checkLogScalarPivot,
 	}
 }
 
-// ExpectationGuard returns a SemiringGuard that enforces strict convergence
-// (0 <= Probability < 1, spectral radius rho(D_P) < 1) and finite WeightedValue
-// accumulators on internal elimination pivots (D) during Expectation reduction.
-// Note: SemiringGuard inspects internal pivot blocks D; callers should validate
-// boundary edges (A, B, C) at ingestion if untrusted inputs are possible.
+// ExpectationGuard returns a SemiringGuard that validates non-negative finite
+// probabilities and finite WeightedValue accumulators on all edges, and enforces
+// strict convergence (spectral radius rho(D_P) < 1) on internal elimination pivots (D).
 func ExpectationGuard() SemiringGuard[semiring.ExpectationValue] {
 	return SemiringGuard[semiring.ExpectationValue]{
+		CheckEdge:   checkExpectationEdge,
 		CheckPair:   checkExpectationPivotPair,
 		CheckScalar: checkExpectationScalarPivot,
 	}
@@ -91,28 +94,25 @@ const (
 	linearFieldMaxKappaF = 1e12
 )
 
-// LinearFieldGuard returns a SemiringGuard that rejects non-finite entries and
-// singular/ill-conditioned pivots during LinearField elimination (e.g., SPD Laplacian
+// LinearFieldGuard returns a SemiringGuard that rejects non-finite entries on all
+// edges and singular/ill-conditioned pivots during LinearField elimination (e.g., SPD Laplacian
 // Fundamental Form reduction). 2x2 pivots enforce scale-invariant Frobenius conditioning
 // (κ_F(I - D) <= 1e12, T-01) and relative pivot magnitude on 1 - p11; 1x1 scalar pivots
 // enforce |1 - p00| >= 1e-12.
 func LinearFieldGuard() SemiringGuard[float64] {
 	return SemiringGuard[float64]{
+		CheckEdge:   checkLinearFieldEdge,
 		CheckPair:   checkLinearFieldPivotPair,
 		CheckScalar: checkLinearFieldScalarPivot,
 	}
 }
 
 func attachPivotNodes(err error, p0ID, p1ID graph.NodeID, isPair bool) error {
-	var haz *CycleHazardError
-	if err != nil {
-		if h, ok := err.(*CycleHazardError); ok && len(h.PivotNodes) == 0 {
-			haz = h
-			if isPair {
-				haz.PivotNodes = []graph.NodeID{p0ID, p1ID}
-			} else {
-				haz.PivotNodes = []graph.NodeID{p0ID}
-			}
+	if haz, ok := errors.AsType[*CycleHazardError](err); ok && len(haz.PivotNodes) == 0 {
+		if isPair {
+			haz.PivotNodes = []graph.NodeID{p0ID, p1ID}
+		} else {
+			haz.PivotNodes = []graph.NodeID{p0ID}
 		}
 	}
 	return err
@@ -126,6 +126,19 @@ func DualGuard[T comparable](
 	checkDerivative func(d T) error,
 ) SemiringGuard[semiring.DualValue[T]] {
 	return SemiringGuard[semiring.DualValue[T]]{
+		CheckEdge: func(src, dst graph.NodeID, w semiring.DualValue[T]) error {
+			if primaryGuard.CheckEdge != nil {
+				if err := primaryGuard.CheckEdge(src, dst, w.Primary); err != nil {
+					return err
+				}
+			}
+			if checkDerivative != nil {
+				if err := checkDerivative(w.Derivative); err != nil {
+					return attachPivotNodes(err, src, dst, src != dst)
+				}
+			}
+			return nil
+		},
 		CheckPair: func(p0ID, p1ID graph.NodeID, p00, p01, p10, p11 semiring.DualValue[T]) error {
 			if primaryGuard.CheckPair != nil {
 				if err := primaryGuard.CheckPair(p0ID, p1ID, p00.Primary, p01.Primary, p10.Primary, p11.Primary); err != nil {
@@ -171,6 +184,21 @@ func VectorDual4Guard[T comparable](
 	checkDerivative func(d T) error,
 ) SemiringGuard[semiring.VectorDual4Value[T]] {
 	return SemiringGuard[semiring.VectorDual4Value[T]]{
+		CheckEdge: func(src, dst graph.NodeID, w semiring.VectorDual4Value[T]) error {
+			if primaryGuard.CheckEdge != nil {
+				if err := primaryGuard.CheckEdge(src, dst, w.Primary); err != nil {
+					return err
+				}
+			}
+			if checkDerivative != nil {
+				for i := range 4 {
+					if err := checkDerivative(w.Derivatives[i]); err != nil {
+						return attachPivotNodes(err, src, dst, src != dst)
+					}
+				}
+			}
+			return nil
+		},
 		CheckPair: func(p0ID, p1ID graph.NodeID, p00, p01, p10, p11 semiring.VectorDual4Value[T]) error {
 			if primaryGuard.CheckPair != nil {
 				if err := primaryGuard.CheckPair(p0ID, p1ID, p00.Primary, p01.Primary, p10.Primary, p11.Primary); err != nil {
@@ -257,6 +285,7 @@ func DualTropicalMinPlusGuard() SemiringGuard[semiring.DualValue[float64]] {
 // enforcing 0 <= Probability < 1 (rho(D_P) < 1) and finite moment accumulators.
 func SecondOrderExpectationGuard() SemiringGuard[semiring.SecondOrderExpectationValue] {
 	return SemiringGuard[semiring.SecondOrderExpectationValue]{
+		CheckEdge:   checkSecondOrderExpectationEdge,
 		CheckPair:   checkSecondOrderExpectationPivotPair,
 		CheckScalar: checkSecondOrderExpectationScalarPivot,
 	}
@@ -612,4 +641,70 @@ func checkSecondOrderExpectationScalarPivot(p0ID graph.NodeID, p00 semiring.Seco
 		return err
 	}
 	return checkSecondOrderMomentsFinite(p0ID, p0ID, false, p00)
+}
+
+func edgeNodes(src, dst graph.NodeID) []graph.NodeID {
+	if src == dst {
+		return []graph.NodeID{src}
+	}
+	return []graph.NodeID{src, dst}
+}
+
+func checkTropicalMinPlusEdge(src, dst graph.NodeID, w float64) error {
+	if !(w > math.Inf(-1)) {
+		return &NegativeCycleError{PivotNodes: edgeNodes(src, dst), CycleWeight: w}
+	}
+	return nil
+}
+
+func checkTropicalMaxPlusEdge(src, dst graph.NodeID, w float64) error {
+	if !(w < math.Inf(1)) {
+		return &CycleHazardError{Domain: "tropical_max_plus", PivotNodes: edgeNodes(src, dst), CycleWeight: w}
+	}
+	return nil
+}
+
+func checkMaxProductEdge(src, dst graph.NodeID, w float64) error {
+	if !(0.0 <= w && w <= 1.0) {
+		return &CycleHazardError{Domain: "max_product", PivotNodes: edgeNodes(src, dst), CycleWeight: w}
+	}
+	return nil
+}
+
+func checkSumProductEdge(src, dst graph.NodeID, w float64) error {
+	if !(0.0 <= w && w < math.Inf(1)) {
+		return &CycleHazardError{Domain: "sum_product", PivotNodes: edgeNodes(src, dst), CycleWeight: w}
+	}
+	return nil
+}
+
+func checkLogEdge(src, dst graph.NodeID, w float64) error {
+	if !(w <= 0.0) {
+		return &CycleHazardError{Domain: "log", PivotNodes: edgeNodes(src, dst), CycleWeight: w}
+	}
+	return nil
+}
+
+func checkExpectationEdge(src, dst graph.NodeID, w semiring.ExpectationValue) error {
+	if !(0.0 <= w.Probability && w.Probability < math.Inf(1)) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: edgeNodes(src, dst), CycleWeight: w.Probability}
+	}
+	if !(w.WeightedValue-w.WeightedValue == 0.0) {
+		return &CycleHazardError{Domain: "expectation", PivotNodes: edgeNodes(src, dst), CycleWeight: w.WeightedValue}
+	}
+	return nil
+}
+
+func checkLinearFieldEdge(src, dst graph.NodeID, w float64) error {
+	if !(w-w == 0.0) {
+		return &CycleHazardError{Domain: "linear_field", PivotNodes: edgeNodes(src, dst), CycleWeight: w}
+	}
+	return nil
+}
+
+func checkSecondOrderExpectationEdge(src, dst graph.NodeID, w semiring.SecondOrderExpectationValue) error {
+	if p := w.Probability(); !(0.0 <= p && p < math.Inf(1)) {
+		return &CycleHazardError{Domain: "second_order_expectation", PivotNodes: edgeNodes(src, dst), CycleWeight: p}
+	}
+	return checkSecondOrderMomentsFinite(src, dst, src != dst, w)
 }

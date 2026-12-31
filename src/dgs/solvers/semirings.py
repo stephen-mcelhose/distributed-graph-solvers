@@ -184,6 +184,14 @@ class Bottleneck:
                 raise ValueError(f"bottleneck negative capacity at {idx}: {val}")
 
 
+def _mul_zero_annihilates(a: float, b: float) -> float:
+    if math.isnan(a) or math.isnan(b):
+        return math.nan
+    if a == 0.0 or b == 0.0:
+        return 0.0
+    return a * b
+
+
 @dataclass(frozen=True, slots=True)
 class SumProduct:
     zero: float = 0.0
@@ -193,7 +201,7 @@ class SumProduct:
         return a + b
 
     def times(self, a: float, b: float) -> float:
-        return a * b
+        return _mul_zero_annihilates(a, b)
 
     def star(self, a: float) -> float:
         if math.isnan(a):
@@ -233,7 +241,7 @@ class MaxProduct:
         return _nan_max(a, b)
 
     def times(self, a: float, b: float) -> float:
-        return a * b
+        return _mul_zero_annihilates(a, b)
 
     def star(self, a: float) -> float:
         if math.isnan(a):

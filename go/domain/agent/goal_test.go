@@ -59,8 +59,7 @@ func TestAnalyzeGoalFitness_MUSTReportUnreachablePairs(t *testing.T) {
 
 func TestAnalyzeGoalFitness_MUSTRejectPositiveRewardHackingLoop(t *testing.T) {
 	_, err := agent.AnalyzeGoalFitness(context.Background(), researchPlan(2, true))
-	var hazard *reducer.CycleHazardError
-	if !errors.As(err, &hazard) {
+	if _, ok := errors.AsType[*reducer.CycleHazardError](err); !ok {
 		t.Fatalf("expected *reducer.CycleHazardError for positive self-grading loop, got %v", err)
 	}
 }
