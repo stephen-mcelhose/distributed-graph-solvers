@@ -33,6 +33,7 @@ Every critique, boundary, and capability claim in this repository is formulated 
 | `C-17` | `go/streaming/` | Single-subdomain streaming update ($N_k=60, K=8, M=12$) is $\ge 5\times$ faster than full batch | `VERIFIED (go)` |
 | `C-18` | `go/streaming/` | 10,000 sequential updates + `+1e6` spike stay drift-free via periodic re-sum (`T-12`) | `VERIFIED (go)` |
 | `C-19` | `go/streaming/` | Out-of-order, skipped, and duplicate `SubdomainDelta`s never corrupt coordinator state | `VERIFIED (go)` |
+| `C-20` | `go/semiring/dual.go`, `second_order_expectation.go` | Single-pass `Dual[T]`, `VectorDual4[T]`, and `SecondOrderExpectation` match analytical moments, 4-pass `Expectation`, and Kron $\partial L_{\text{red}}/\partial g_e$ | `VERIFIED (go)` |
 
 ---
 
@@ -166,3 +167,12 @@ Every critique, boundary, and capability claim in this repository is formulated 
 - **Claim:** Delivering `SubdomainDelta[T]` messages out of order, with skipped sequences, duplicated, or interleaved across subdomains never corrupts `BoundaryCoordinator[T]` state; stale/duplicate sequences (`Sequence <= lastSeq`) are dropped idempotently and skipped sequences fall back to exact re-sum.
 - **Falsified If:** Any stale/duplicate delta returns `applied == true`, or out-of-order/interleaved delivery differs from clean in-order delivery by `>= 1e-12`.
 - **How to Reproduce:** `cd go && go test -v -race -run TestStreaming_MUST_handle_out_of_order_and_duplicate_deltas ./streaming` (`rapid`).
+
+### `C-20` — Single-Pass Multi-Measurement & Forward-Mode Autodiff Equivalence (`go/semiring/dual.go`, `second_order_expectation.go`)
+- **Status:** `VERIFIED (go)`
+- **Claim:** Lifting any base `Semiring[T]` via `Dual[T]` / `VectorDual4[T]` and running a single `ReduceSemiringToCapturingStates` or `ReduceSemiringAcrossSubdomains` pass produces:
+  1. Exact parity between `Dual(SumProduct)` and `Expectation` (`< 1e-9`) and between `VectorDual4(SumProduct)` and 4 independent `Expectation` reductions (`< 1e-9`).
+  2. Exact cyclic geometric variance $p / (1 - p)^2$ and agent retry-loop variance via `SecondOrderExpectation` (`Dual(Dual(SumProduct))`) within `1e-6`.
+  3. Exact Kron sensitivity $\partial \mathbf{L}_{\text{red}} / \partial g_e$ via `Dual(LinearField)` over Fundamental Form $M(\varepsilon) = (I - L) + \varepsilon(-\dot{L})$ within `1e-10`.
+- **Falsified If:** Any `rapid` property check exceeds its tolerance, `Star` turns `0 * +Inf` into `NaN`, or scatter-gather differs from monolithic reduction.
+- **How to Reproduce:** `cd go && go test -v -race -run 'TestDual|TestVectorDual4|TestSecondOrder' ./semiring ./reducer`.

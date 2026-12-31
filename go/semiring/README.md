@@ -1,6 +1,6 @@
 # `go/semiring` — Star-Semiring Catalog & Algebraic Metadata
 
-Single source of truth for the algebraic properties, value domains, convergence hazards, and operational routing of all 15 star-semirings implementing [`Semiring[T]`](semiring.go). Building a custom domain wrapper? Start with **[Bring Your Own Graph: Thin Wrapper Generator](../../docs/bring-your-own-graph.md)**.
+Single source of truth for the algebraic properties, value domains, convergence hazards, and operational routing of all 18 star-semirings implementing [`Semiring[T]`](semiring.go). Building a custom domain wrapper? Start with **[Bring Your Own Graph: Thin Wrapper Generator](../../docs/bring-your-own-graph.md)**.
 
 ---
 
@@ -11,7 +11,7 @@ Single source of truth for the algebraic properties, value domains, convergence 
 | [`TropicalMinPlus`](tropical.go) | `float64` | $\mathbb{R} \cup \{+\infty\}$ | $\min(a,b)$ | $a + b$ | $+\infty$ | `0.0` | `0.0` if $a \ge 0$, else $-\infty$ | Yes | Yes | No | Negative cycles ($a < 0$) → `reducer.TropicalMinPlusGuard()` | Shortest path ([`routing`](../domain/routing)) |
 | [`TropicalMaxPlus`](tropical.go) | `float64` | $\mathbb{R} \cup \{-\infty\}$ | $\max(a,b)$ | $a + b$ | $-\infty$ | `0.0` | `0.0` if $a \le 0$, else $+\infty$ | Yes | Yes | No | Positive cycles ($a > 0$) → `reducer.TropicalMaxPlusGuard()` | Critical path / scheduling |
 | [`Bottleneck`](bottleneck.go) | `float64` | $\mathbb{R}^+ \cup \{+\infty\}$ | $\max(a,b)$ | $\min(a,b)$ | `0.0` | $+\infty$ | $+\infty$ | Yes | Yes | No | None (weights must be $\ge 0$) | Widest-path capacity ([`routing`](../domain/routing)) |
-| [`LinearField`](field.go) | `float64` | $\mathbb{R}$ | $a + b$ | $a \times b$ | `0.0` | `1.0` | $\frac{1}{1-a}$ ($+\infty$ near $1$) | No | Yes | Yes | Singularity / ill-conditioning → `StateReducer` ($\kappa_F$) | Electrical Kron / Laplacian ([`kron`](../domain/kron)) |
+| [`LinearField`](field.go) | `float64` | $\mathbb{R}$ | $a + b$ | $a \times b$ | `0.0` | `1.0` | $\frac{1}{1-a}$ ($+\infty$ near $1$) | No | Yes | Yes | Singularity / ill-conditioning → `reducer.LinearFieldGuard()` or `StateReducer` ($\kappa_F$) | Electrical Kron / Laplacian ([`kron`](../domain/kron)) |
 | [`MaxProduct`](maxproduct.go) | `float64` | $[0, 1]$ | $\max(a,b)$ | $a \times b$ | `0.0` | `1.0` | `1.0` if $a \le 1$, else $+\infty$ | Yes | Yes | No | Weights $\notin [0,1]$ or 2-cycle $> 1$ → `reducer.MaxProductGuard()` | Viterbi MAP decoding ([`viterbi`](../domain/viterbi)) |
 | [`SumProduct`](sumproduct.go) | `float64` | $\mathbb{R}_{\ge 0}$ ($\rho(D) < 1$) | $a + b$ | $a \times b$ | `0.0` | `1.0` | $\frac{1}{1-a}$ ($+\infty$ if $a \ge 1$) | No | Yes | No | Spectral radius $\rho(D) \ge 1$ → `reducer.SumProductGuard()` | Graphical-model marginals ([`factor`](../domain/factor)) |
 | [`Expectation`](expectation.go) | `ExpectationValue` (`Probability`, `WeightedValue`) | $\mathbb{R}_{\ge 0} \times \mathbb{R}$ ($\rho(D_P) < 1$) | $(p_1+p_2, v_1+v_2)$ | $(p_1p_2, p_1v_2+p_2v_1)$ | `(0, 0)` | `(1, 0)` | $(\frac{1}{1-p}, \frac{v}{(1-p)^2})$ | No | Yes | No *(on `Probability`)*; Yes *(on `WeightedValue`)* | Spectral radius $\rho(D_P) \ge 1$ or non-finite `WeightedValue` → `reducer.ExpectationGuard()` | Single-pass probability + expected latency/cost/dwell time |
@@ -23,6 +23,21 @@ Single source of truth for the algebraic properties, value domains, convergence 
 | [`Provenance`](provenance.go) | `string` | Symbolic polynomials *(acyclic $\mathbb{N}[X]$ semiring; `Star("1")="1"` is `StarSemiring`-sound only under idempotent/absorptive provenance, `C-15`)* | `(a + b)` | `(a · b)` | `"0"` | `"1"` | `(a)*` (`"1"` for `"0"` / `"1"`) | No *(syntactic)*; Yes required for `Star("1")="1"` | No *(syntactic)*; Yes modulo $\mathbb{N}[X]$ | No | Cyclic non-idempotent $\mathbb{N}[X]$ breaks $1^* = 1 \oplus 1 \otimes 1^*$ (use DAGs or idempotent `PosBool[X]`, `C-15`) | Relational query lineage |
 | [`Product[A, B]`](product.go) | `Tuple[A, B]` | $A \times B$ | Component-wise | Component-wise | `(0_A, 0_B)` | `(1_A, 1_B)` | `(a^*, b^*)` | Inherits | Inherits | Inherits | Inherits component hazards | Independent multi-attribute tracing |
 | [`Lexicographic[A, B]`](lexicographic.go) | `Tuple[A, B]` | $A \times B$ (`A comparable`) | Atomic winner on `A`, tie-break via `B` | Component-wise (`Zero_A` annihilates) | `(0_A, 0_B)` | `(1_A, 1_B)` | Tie-breaks `A.One()` loops via `B.Star` | Inherits | Inherits | No | `A` **must** be selective & cancellative (`TropicalMinPlus` / `TropicalMaxPlus`, **not** `Bottleneck`) | Coupled cost + hop tie-breaking ([`routing`](../domain/routing)) |
+| [`Dual[T]`](dual.go) | `DualValue[T]` (`Primary`, `Derivative`) | $K[\varepsilon]/(\varepsilon^2)$ (`T comparable`) | $(k_1 \oplus k_2, d_1 \oplus d_2)$ | $(k_1 \otimes k_2, k_1 d_2 \oplus d_1 k_2)$ | `(0_K, 0_K)` | `(1_K, 0_K)` | $(k^*, k^* d k^*)$ | Inherits | Inherits | Inherits | Inherits primary guard + base-specific derivative domain (`DualSumProductGuard`, `DualLinearFieldGuard`, `DualLogGuard`, `DualTropicalMinPlusGuard`) | Forward-mode autodiff, exact Kron $\partial L_{\text{red}}/\partial g_e$, waypoint/1-upgrade paths |
+| [`VectorDual4[T]`](dual.go) | `VectorDual4Value[T]` (`Primary`, `Derivatives [4]T`) | $K[\varepsilon_0..\varepsilon_3]/(\varepsilon_i\varepsilon_j=0)$ | Component-wise | Leibniz per channel | `(0_K, [0_K..])` | `(1_K, [0_K..])` | Shared `k*`, $k^* d_i k^*$ per channel | Inherits | Inherits | Inherits | `reducer.VectorDual4SumProductGuard()` / `VectorDual4Guard(...)` | 4 simultaneous coupled measurements sharing 1 `Star` pass |
+| [`SecondOrderExpectation`](second_order_expectation.go) | `SecondOrderExpectationValue` | $\mathbb{R}_{\ge 0} \times \mathbb{R}^3$ (`Dual(Dual(SumProduct))`) | Component-wise | Nested Leibniz (`Dual(Dual(SumProduct))`) | `(0, 0, 0, 0)` | `(1, 0, 0, 0)` | Nested `Dual.Star` | No | Yes | No *(on `Probability`)*; Yes *(on moments)* | $\rho(D_P) \ge 1$ or non-finite moments → `reducer.SecondOrderExpectationGuard()`; cubic $u^3$ conditioning near $\rho \to 1$ | Single-pass mean, variance, covariance, and varentropy across cyclic retry loops |
+
+---
+
+## 1.1 Choosing a Multi-Measurement Combinator (`Product` vs. `Lexicographic` vs. `Dual`)
+
+| What you want on one graph in 1 pass | Combinator / Rig |
+| :--- | :--- |
+| **2+ independent objectives** (e.g., shortest latency + reachability + bottleneck) | [`Product[A, B]`](product.go) |
+| **Winning-path carry-along / tie-breaking** (min latency + hops *on that winning path*) | [`Lexicographic[A, B]`](lexicographic.go) |
+| **Base rig + 1 coupled derivative, expectation, or waypoint** (any `Semiring[T]`) | [`Dual[T]`](dual.go) |
+| **Base rig + 4 coupled measurements sharing 1 `Star`** (e.g., prob + latency + hops + cost + surprisal) | [`VectorDual4[T]`](dual.go) |
+| **Exact variance, covariance, or varentropy** across cyclic graphs | [`SecondOrderExpectation`](second_order_expectation.go) |
 
 ---
 

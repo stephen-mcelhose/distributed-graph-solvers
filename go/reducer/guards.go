@@ -2,6 +2,7 @@ package reducer
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
@@ -81,6 +82,182 @@ func ExpectationGuard() SemiringGuard[semiring.ExpectationValue] {
 	return SemiringGuard[semiring.ExpectationValue]{
 		CheckPair:   checkExpectationPivotPair,
 		CheckScalar: checkExpectationScalarPivot,
+	}
+}
+
+const (
+	linearFieldPivotEps  = 1e-12
+	linearFieldMaxKappaF = 1e12
+)
+
+// LinearFieldGuard returns a SemiringGuard that rejects non-finite entries and
+// singular/ill-conditioned pivots during LinearField elimination (e.g., SPD Laplacian
+// Fundamental Form reduction). 2x2 pivots enforce scale-invariant Frobenius conditioning
+// (κ_F(I - D) <= 1e12, T-01) and relative pivot magnitude on 1 - p11; 1x1 scalar pivots
+// enforce |1 - p00| >= 1e-12.
+func LinearFieldGuard() SemiringGuard[float64] {
+	return SemiringGuard[float64]{
+		CheckPair:   checkLinearFieldPivotPair,
+		CheckScalar: checkLinearFieldScalarPivot,
+	}
+}
+
+func attachPivotNodes(err error, p0ID, p1ID graph.NodeID, isPair bool) error {
+	var haz *CycleHazardError
+	if err != nil {
+		if h, ok := err.(*CycleHazardError); ok && len(h.PivotNodes) == 0 {
+			haz = h
+			if isPair {
+				haz.PivotNodes = []graph.NodeID{p0ID, p1ID}
+			} else {
+				haz.PivotNodes = []graph.NodeID{p0ID}
+			}
+		}
+	}
+	return err
+}
+
+// DualGuard lifts any base primaryGuard and derivative-domain validator into a
+// zero-allocation (happy path) SemiringGuard for DualValue[T]. checkDerivative may
+// be nil when the derivative channel has no domain restrictions (e.g., Dual[bool]).
+func DualGuard[T comparable](
+	primaryGuard SemiringGuard[T],
+	checkDerivative func(d T) error,
+) SemiringGuard[semiring.DualValue[T]] {
+	return SemiringGuard[semiring.DualValue[T]]{
+		CheckPair: func(p0ID, p1ID graph.NodeID, p00, p01, p10, p11 semiring.DualValue[T]) error {
+			if primaryGuard.CheckPair != nil {
+				if err := primaryGuard.CheckPair(p0ID, p1ID, p00.Primary, p01.Primary, p10.Primary, p11.Primary); err != nil {
+					return err
+				}
+			}
+			if checkDerivative != nil {
+				if err := checkDerivative(p00.Derivative); err != nil {
+					return attachPivotNodes(err, p0ID, p1ID, false)
+				}
+				if err := checkDerivative(p11.Derivative); err != nil {
+					return attachPivotNodes(err, p1ID, p0ID, false)
+				}
+				if err := checkDerivative(p01.Derivative); err != nil {
+					return attachPivotNodes(err, p0ID, p1ID, true)
+				}
+				if err := checkDerivative(p10.Derivative); err != nil {
+					return attachPivotNodes(err, p0ID, p1ID, true)
+				}
+			}
+			return nil
+		},
+		CheckScalar: func(p0ID graph.NodeID, p00 semiring.DualValue[T]) error {
+			if primaryGuard.CheckScalar != nil {
+				if err := primaryGuard.CheckScalar(p0ID, p00.Primary); err != nil {
+					return err
+				}
+			}
+			if checkDerivative != nil {
+				if err := checkDerivative(p00.Derivative); err != nil {
+					return attachPivotNodes(err, p0ID, p0ID, false)
+				}
+			}
+			return nil
+		},
+	}
+}
+
+// VectorDual4Guard lifts any base primaryGuard and derivative-domain validator into
+// a zero-allocation (happy path) SemiringGuard for VectorDual4Value[T].
+func VectorDual4Guard[T comparable](
+	primaryGuard SemiringGuard[T],
+	checkDerivative func(d T) error,
+) SemiringGuard[semiring.VectorDual4Value[T]] {
+	return SemiringGuard[semiring.VectorDual4Value[T]]{
+		CheckPair: func(p0ID, p1ID graph.NodeID, p00, p01, p10, p11 semiring.VectorDual4Value[T]) error {
+			if primaryGuard.CheckPair != nil {
+				if err := primaryGuard.CheckPair(p0ID, p1ID, p00.Primary, p01.Primary, p10.Primary, p11.Primary); err != nil {
+					return err
+				}
+			}
+			if checkDerivative != nil {
+				for i := range 4 {
+					if err := checkDerivative(p00.Derivatives[i]); err != nil {
+						return attachPivotNodes(err, p0ID, p1ID, false)
+					}
+					if err := checkDerivative(p11.Derivatives[i]); err != nil {
+						return attachPivotNodes(err, p1ID, p0ID, false)
+					}
+					if err := checkDerivative(p01.Derivatives[i]); err != nil {
+						return attachPivotNodes(err, p0ID, p1ID, true)
+					}
+					if err := checkDerivative(p10.Derivatives[i]); err != nil {
+						return attachPivotNodes(err, p0ID, p1ID, true)
+					}
+				}
+			}
+			return nil
+		},
+		CheckScalar: func(p0ID graph.NodeID, p00 semiring.VectorDual4Value[T]) error {
+			if primaryGuard.CheckScalar != nil {
+				if err := primaryGuard.CheckScalar(p0ID, p00.Primary); err != nil {
+					return err
+				}
+			}
+			if checkDerivative != nil {
+				for i := range 4 {
+					if err := checkDerivative(p00.Derivatives[i]); err != nil {
+						return attachPivotNodes(err, p0ID, p0ID, false)
+					}
+				}
+			}
+			return nil
+		},
+	}
+}
+
+// DualSumProductGuard returns a SemiringGuard for Dual[float64]{Base: SumProduct{}}
+// enforcing 0 <= Primary < 1 (rho(D_P) < 1) and finite signed Derivative values.
+func DualSumProductGuard() SemiringGuard[semiring.DualValue[float64]] {
+	return DualGuard(SumProductGuard(), checkFiniteDerivative("dual_sum_product"))
+}
+
+// VectorDual4SumProductGuard returns a SemiringGuard for VectorDual4[float64]{Base: SumProduct{}}
+// enforcing 0 <= Primary < 1 (rho(D_P) < 1) and finite signed Derivative values across all 4 channels.
+func VectorDual4SumProductGuard() SemiringGuard[semiring.VectorDual4Value[float64]] {
+	return VectorDual4Guard(SumProductGuard(), checkFiniteDerivative("vector_dual4_sum_product"))
+}
+
+// DualLinearFieldGuard returns a SemiringGuard for Dual[float64]{Base: LinearField{}}
+// enforcing non-singular LinearField pivots and finite signed Derivative values.
+func DualLinearFieldGuard() SemiringGuard[semiring.DualValue[float64]] {
+	return DualGuard(LinearFieldGuard(), checkFiniteDerivative("dual_linear_field"))
+}
+
+// DualLogGuard returns a SemiringGuard for Dual[float64]{Base: Log{}} enforcing
+// convergent negative log-loops on Primary and Derivative in R U {-Inf} (rejects +Inf and NaN).
+func DualLogGuard() SemiringGuard[semiring.DualValue[float64]] {
+	return DualGuard(LogGuard(), func(d float64) error {
+		if !(d < math.Inf(1)) {
+			return &CycleHazardError{Domain: "dual_log", CycleWeight: d}
+		}
+		return nil
+	})
+}
+
+// DualTropicalMinPlusGuard returns a SemiringGuard for Dual[float64]{Base: TropicalMinPlus{}}
+// enforcing non-negative cycles on Primary and Derivative in R U {+Inf} (rejects -Inf and NaN).
+func DualTropicalMinPlusGuard() SemiringGuard[semiring.DualValue[float64]] {
+	return DualGuard(TropicalMinPlusGuard(), func(d float64) error {
+		if !(d > math.Inf(-1)) {
+			return &CycleHazardError{Domain: "dual_tropical_min_plus", CycleWeight: d}
+		}
+		return nil
+	})
+}
+
+// SecondOrderExpectationGuard returns a SemiringGuard for SecondOrderExpectation
+// enforcing 0 <= Probability < 1 (rho(D_P) < 1) and finite moment accumulators.
+func SecondOrderExpectationGuard() SemiringGuard[semiring.SecondOrderExpectationValue] {
+	return SemiringGuard[semiring.SecondOrderExpectationValue]{
+		CheckPair:   checkSecondOrderExpectationPivotPair,
+		CheckScalar: checkSecondOrderExpectationScalarPivot,
 	}
 }
 
@@ -202,22 +379,34 @@ func checkSumProductPivotPair(
 	p0ID, p1ID graph.NodeID,
 	p00, p01, p10, p11 float64,
 ) error {
+	return checkSumProductPivotPairWithDomain("sum_product", p0ID, p1ID, p00, p01, p10, p11)
+}
+
+func checkSumProductPivotPairWithDomain(
+	domain string,
+	p0ID, p1ID graph.NodeID,
+	p00, p01, p10, p11 float64,
+) error {
 	if !(0.0 <= p00 && p00 < 1.0) {
-		return &CycleHazardError{Domain: "sum_product", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
+		return &CycleHazardError{Domain: domain, PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
 	}
 	if !(0.0 <= p11 && p11 < 1.0) {
-		return &CycleHazardError{Domain: "sum_product", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
+		return &CycleHazardError{Domain: domain, PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
 	}
 	loop00 := p00 + p01*(1.0/(1.0-p11))*p10
 	if !(0.0 <= p01 && 0.0 <= p10 && loop00 < 1.0) {
-		return &CycleHazardError{Domain: "sum_product", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: loop00}
+		return &CycleHazardError{Domain: domain, PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: loop00}
 	}
 	return nil
 }
 
 func checkSumProductScalarPivot(p0ID graph.NodeID, p00 float64) error {
+	return checkSumProductScalarPivotWithDomain("sum_product", p0ID, p00)
+}
+
+func checkSumProductScalarPivotWithDomain(domain string, p0ID graph.NodeID, p00 float64) error {
 	if !(0.0 <= p00 && p00 < 1.0) {
-		return &CycleHazardError{Domain: "sum_product", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
+		return &CycleHazardError{Domain: domain, PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
 	}
 	return nil
 }
@@ -329,4 +518,96 @@ func checkDualDivisibilityPivotPair(
 		}
 	}
 	return nil
+}
+
+func checkFiniteDerivative(domain string) func(d float64) error {
+	return func(d float64) error {
+		if !(d-d == 0.0) {
+			return &CycleHazardError{Domain: domain, CycleWeight: d}
+		}
+		return nil
+	}
+}
+
+func checkLinearFieldPivotPair(
+	p0ID, p1ID graph.NodeID,
+	p00, p01, p10, p11 float64,
+) error {
+	if !(p00-p00 == 0.0) {
+		return &CycleHazardError{Domain: "linear_field", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
+	}
+	if !(p11-p11 == 0.0) {
+		return &CycleHazardError{Domain: "linear_field", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
+	}
+	if !(p01-p01 == 0.0) {
+		return &CycleHazardError{Domain: "linear_field", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01}
+	}
+	if !(p10-p10 == 0.0) {
+		return &CycleHazardError{Domain: "linear_field", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10}
+	}
+	// Fundamental Form block F = I_2 - D; Star2x2 eliminates p11 first (requiring |f11| > 0)
+	// and never calls Star(p00), so nonsingular indefinite blocks with f00 == 0 are valid.
+	f00, f01 := 1.0-p00, -p01
+	f10, f11 := -p10, 1.0-p11
+	frobSq := f00*f00 + f01*f01 + f10*f10 + f11*f11
+	absDet := math.Abs(f00*f11 - f01*f10)
+	// Scale-invariant Frobenius condition number (T-01): kappa_F = ||F||_F^2 / |det(F)|.
+	if !(frobSq > 0.0) || !(math.Abs(f11) >= linearFieldPivotEps*math.Sqrt(frobSq)) {
+		return &CycleHazardError{Domain: "linear_field", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
+	}
+	kappaF := frobSq / absDet
+	if !(kappaF <= linearFieldMaxKappaF) {
+		return &CycleHazardError{Domain: "linear_field", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: kappaF}
+	}
+	return nil
+}
+
+func checkLinearFieldScalarPivot(p0ID graph.NodeID, p00 float64) error {
+	if !(p00-p00 == 0.0) || !(math.Abs(1.0-p00) >= linearFieldPivotEps) {
+		return &CycleHazardError{Domain: "linear_field", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
+	}
+	return nil
+}
+
+func checkSecondOrderMomentsFinite(p0ID, p1ID graph.NodeID, isPair bool, v semiring.SecondOrderExpectationValue) error {
+	if r := v.WeightedFirst(); !(r-r == 0.0) {
+		return attachPivotNodes(&CycleHazardError{Domain: "second_order_expectation", CycleWeight: r}, p0ID, p1ID, isPair)
+	}
+	if s := v.WeightedSecond(); !(s-s == 0.0) {
+		return attachPivotNodes(&CycleHazardError{Domain: "second_order_expectation", CycleWeight: s}, p0ID, p1ID, isPair)
+	}
+	if cross := v.WeightedCross(); !(cross-cross == 0.0) {
+		return attachPivotNodes(&CycleHazardError{Domain: "second_order_expectation", CycleWeight: cross}, p0ID, p1ID, isPair)
+	}
+	return nil
+}
+
+func checkSecondOrderExpectationPivotPair(
+	p0ID, p1ID graph.NodeID,
+	p00, p01, p10, p11 semiring.SecondOrderExpectationValue,
+) error {
+	if err := checkSumProductPivotPairWithDomain(
+		"second_order_expectation",
+		p0ID, p1ID,
+		p00.Probability(), p01.Probability(), p10.Probability(), p11.Probability(),
+	); err != nil {
+		return err
+	}
+	if err := checkSecondOrderMomentsFinite(p0ID, p1ID, false, p00); err != nil {
+		return err
+	}
+	if err := checkSecondOrderMomentsFinite(p1ID, p0ID, false, p11); err != nil {
+		return err
+	}
+	if err := checkSecondOrderMomentsFinite(p0ID, p1ID, true, p01); err != nil {
+		return err
+	}
+	return checkSecondOrderMomentsFinite(p0ID, p1ID, true, p10)
+}
+
+func checkSecondOrderExpectationScalarPivot(p0ID graph.NodeID, p00 semiring.SecondOrderExpectationValue) error {
+	if err := checkSumProductScalarPivotWithDomain("second_order_expectation", p0ID, p00.Probability()); err != nil {
+		return err
+	}
+	return checkSecondOrderMomentsFinite(p0ID, p0ID, false, p00)
 }

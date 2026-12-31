@@ -11,6 +11,8 @@ Certifies:
   - `go/semiring/product.go` (`Product[A, B]`)
   - `go/semiring/lexicographic.go` (`Lexicographic[TropicalMinPlus, TropicalMinPlus]` positive
     instance + actual left-distributivity failure proof for `Lexicographic[Bottleneck, B]`)
+  - `go/semiring/dual.go` & `go/semiring/second_order_expectation.go` (`Dual[T]` generic
+    split-extension star-semiring and Conway star-semiring combinators, `T-13`)
 -/
 import Mathlib.Data.Nat.GCD.Basic
 import Mathlib.Data.Nat.Factorization.Basic
@@ -735,5 +737,286 @@ def dualDivisibilityConway : ConwayStarSemiring ℕ where
   star_unfolds_right := fun a _ => by simp
   star_sum := fun _ _ => by simp
   star_product := fun _ _ => by simp
+
+-- ============================================================================
+-- 9. Generic Dual-Number (Split-Extension) Combinator (`go/semiring/dual.go`, `T-13`)
+-- ============================================================================
+
+universe u
+
+/--
+Classical math: **Dual-Number / Split-Extension Star-Semiring** `K[ε]/(ε²)`
+(Eisner 2002; Li & Eisner 2009; Baydin et al. 2018 forward-mode autodiff).
+Certifies `go/semiring/dual.go` (`DualValue[T]`, `Dual[T]`) and, via
+`dualStarSemiring (dualStarSemiring exactRationalField)` restricted to `0 ≤ p < 1`
+(matching signed moments in `ℝ≥0 × ℝ³`), `go/semiring/second_order_expectation.go`.
+-/
+@[ext]
+structure Dual (α : Type u) where
+  primary : α
+  derivative : α
+
+/--
+Lifts **any** `StarSemiring α` (commutative or non-commutative, partial or total) to
+the dual-number star-semiring `K[ε]/(ε²)` with `(k, d)* = (k*, k* ⊗ d ⊗ k*)`.
+-/
+def dualStarSemiring {α : Type u} (s : StarSemiring α) : StarSemiring (Dual α) where
+  zero := ⟨s.zero, s.zero⟩
+  one := ⟨s.one, s.zero⟩
+  plus := fun a b => ⟨s.plus a.primary b.primary, s.plus a.derivative b.derivative⟩
+  times := fun a b =>
+    ⟨s.times a.primary b.primary,
+     s.plus (s.times a.primary b.derivative) (s.times a.derivative b.primary)⟩
+  star := fun a =>
+    ⟨s.star a.primary,
+     s.times (s.times (s.star a.primary) a.derivative) (s.star a.primary)⟩
+  isConvergent := fun a => s.isConvergent a.primary
+  plus_assoc := fun a b c => by
+    ext <;> exact s.plus_assoc _ _ _
+  plus_comm := fun a b => by
+    ext <;> exact s.plus_comm _ _
+  zero_plus := fun a => by
+    ext <;> exact s.zero_plus _
+  plus_zero := fun a => by
+    ext <;> exact s.plus_zero _
+  times_assoc := fun a b c => by
+    ext
+    · exact s.times_assoc _ _ _
+    · dsimp only
+      rw [s.times_distributes_left, s.times_distributes_right,
+          s.times_assoc, s.times_assoc, s.times_assoc, s.plus_assoc]
+  one_times := fun a => by
+    ext
+    · exact s.one_times _
+    · dsimp only
+      rw [s.one_times, s.zero_times, s.plus_zero]
+  times_one := fun a => by
+    ext
+    · exact s.times_one _
+    · dsimp only
+      rw [s.times_zero, s.times_one, s.zero_plus]
+  zero_times := fun a => by
+    ext
+    · exact s.zero_times _
+    · dsimp only
+      rw [s.zero_times, s.zero_times, s.zero_plus]
+  times_zero := fun a => by
+    ext
+    · exact s.times_zero _
+    · dsimp only
+      rw [s.times_zero, s.times_zero, s.zero_plus]
+  times_distributes_left := fun a b c => by
+    ext
+    · exact s.times_distributes_left _ _ _
+    · dsimp only
+      rw [s.times_distributes_left, s.times_distributes_left]
+      rw [s.plus_assoc, ← s.plus_assoc (s.times a.primary c.derivative),
+          s.plus_comm (s.times a.primary c.derivative) (s.times a.derivative b.primary),
+          s.plus_assoc, ← s.plus_assoc]
+  times_distributes_right := fun a b c => by
+    ext
+    · exact s.times_distributes_right _ _ _
+    · dsimp only
+      rw [s.times_distributes_right, s.times_distributes_right]
+      rw [s.plus_assoc, ← s.plus_assoc (s.times b.primary c.derivative),
+          s.plus_comm (s.times b.primary c.derivative) (s.times a.derivative c.primary),
+          s.plus_assoc, ← s.plus_assoc]
+  star_unfolds_left := fun a ha => by
+    ext
+    · exact s.star_unfolds_left a.primary ha
+    · dsimp only
+      have hk := s.star_unfolds_left a.primary ha
+      calc
+        s.times (s.times (s.star a.primary) a.derivative) (s.star a.primary)
+          = s.times (s.times (s.plus s.one (s.times a.primary (s.star a.primary))) a.derivative)
+              (s.star a.primary) :=
+              congrArg (fun x => s.times (s.times x a.derivative) (s.star a.primary)) hk
+        _ = s.times (s.plus (s.times s.one a.derivative)
+              (s.times (s.times a.primary (s.star a.primary)) a.derivative))
+              (s.star a.primary) := by rw [s.times_distributes_right]
+        _ = s.plus (s.times (s.times s.one a.derivative) (s.star a.primary))
+              (s.times (s.times (s.times a.primary (s.star a.primary)) a.derivative)
+                (s.star a.primary)) := by rw [s.times_distributes_right]
+        _ = s.plus (s.times a.derivative (s.star a.primary))
+              (s.times a.primary
+                (s.times (s.times (s.star a.primary) a.derivative) (s.star a.primary))) := by
+              rw [s.one_times, s.times_assoc, s.times_assoc,
+                  ← s.times_assoc (s.star a.primary) a.derivative (s.star a.primary)]
+        _ = s.plus s.zero
+              (s.plus (s.times a.primary
+                (s.times (s.times (s.star a.primary) a.derivative) (s.star a.primary)))
+                (s.times a.derivative (s.star a.primary))) := by
+              rw [s.zero_plus, s.plus_comm]
+  star_unfolds_right := fun a ha => by
+    ext
+    · exact s.star_unfolds_right a.primary ha
+    · dsimp only
+      have hk := s.star_unfolds_right a.primary ha
+      calc
+        s.times (s.times (s.star a.primary) a.derivative) (s.star a.primary)
+          = s.times (s.times (s.star a.primary) a.derivative)
+              (s.plus s.one (s.times (s.star a.primary) a.primary)) :=
+              congrArg (fun x => s.times (s.times (s.star a.primary) a.derivative) x) hk
+        _ = s.plus (s.times (s.times (s.star a.primary) a.derivative) s.one)
+              (s.times (s.times (s.star a.primary) a.derivative)
+                (s.times (s.star a.primary) a.primary)) := by rw [s.times_distributes_left]
+        _ = s.plus (s.times (s.star a.primary) a.derivative)
+              (s.times (s.times (s.times (s.star a.primary) a.derivative) (s.star a.primary))
+                a.primary) := by rw [s.times_one, ← s.times_assoc]
+        _ = s.plus s.zero
+              (s.plus (s.times (s.star a.primary) a.derivative)
+                (s.times (s.times (s.times (s.star a.primary) a.derivative) (s.star a.primary))
+                  a.primary)) := by rw [s.zero_plus]
+
+private theorem conway_unfold_left {α : Type u} (c : ConwayStarSemiring α) (a : α) :
+    c.star a = c.plus c.one (c.times a (c.star a)) := by
+  have h := c.star_product a c.one
+  rw [c.times_one, c.one_times, c.times_one] at h
+  exact h
+
+private theorem conway_unfold_right {α : Type u} (c : ConwayStarSemiring α) (a : α) :
+    c.star a = c.plus c.one (c.times (c.star a) a) := by
+  have h := c.star_product c.one a
+  rw [c.one_times, c.times_one, c.one_times] at h
+  exact h
+
+private theorem conway_slide {α : Type u} (c : ConwayStarSemiring α) (a b : α) :
+    c.times (c.star (c.times a b)) a = c.times a (c.star (c.times b a)) := by
+  calc
+    c.times (c.star (c.times a b)) a
+      = c.times (c.plus c.one (c.times a (c.times (c.star (c.times b a)) b))) a := by
+          rw [c.star_product]
+    _ = c.plus (c.times c.one a)
+          (c.times (c.times a (c.times (c.star (c.times b a)) b)) a) := by
+          rw [c.times_distributes_right]
+    _ = c.plus (c.times a c.one)
+          (c.times a (c.times (c.star (c.times b a)) (c.times b a))) := by
+          rw [c.one_times, c.times_one, c.times_assoc, c.times_assoc]
+    _ = c.times a (c.plus c.one (c.times (c.star (c.times b a)) (c.times b a))) := by
+          rw [← c.times_distributes_left]
+    _ = c.times a (c.star (c.times b a)) := by
+          rw [← conway_unfold_right c (c.times b a)]
+
+/--
+Lifts **any** `ConwayStarSemiring α` (including non-commutative Conway rigs) to a
+`ConwayStarSemiring (Dual α)`, certifying elimination-order invariance via
+`eliminate_one_node_is_order_invariant`.
+-/
+def dualConway {α : Type u} (c : ConwayStarSemiring α) : ConwayStarSemiring (Dual α) where
+  toStarSemiring := dualStarSemiring c.toStarSemiring
+  star_sum := fun a b => by
+    ext
+    · exact c.star_sum a.primary b.primary
+    · dsimp only [dualStarSemiring]
+      set u := c.star a.primary
+      set v := c.star (c.times b.primary u)
+      have huv : c.star (c.plus a.primary b.primary) = c.times u v := c.star_sum a.primary b.primary
+      have hv_right : c.plus c.one (c.times v (c.times b.primary u)) = v :=
+        (conway_unfold_right c (c.times b.primary u)).symm
+      rw [huv]
+      -- Simplify RHS derivative to `(u ⊗ v) ⊗ (d1 ⊕ d2) ⊗ (u ⊗ v)`
+      calc
+        c.times (c.times (c.times u v) (c.plus a.derivative b.derivative)) (c.times u v)
+          = c.plus (c.times (c.times (c.times u v) a.derivative) (c.times u v))
+              (c.times (c.times (c.times u v) b.derivative) (c.times u v)) := by
+              rw [c.times_distributes_left, c.times_distributes_right]
+        _ = c.plus (c.times (c.times (c.times u (c.plus c.one (c.times v (c.times b.primary u))))
+                a.derivative) (c.times u v))
+              (c.times (c.times (c.times u v) b.derivative) (c.times u v)) := by
+              rw [hv_right]
+        _ = c.plus (c.plus
+                (c.times (c.times (c.times u a.derivative) u) v)
+                (c.times (c.times (c.times (c.times (c.times u v) (c.times b.primary u))
+                  a.derivative) u) v))
+              (c.times (c.times (c.times u v) b.derivative) (c.times u v)) := by
+              rw [c.times_distributes_left, c.times_one, c.times_distributes_right,
+                  c.times_distributes_right]
+              simp only [c.times_assoc]
+        _ = c.plus
+              (c.times u (c.times (c.times v
+                (c.plus (c.times b.primary (c.times (c.times u a.derivative) u))
+                  (c.times b.derivative u))) v))
+              (c.times (c.times (c.times u a.derivative) u) v) := by
+              simp only [c.times_distributes_left, c.times_distributes_right, c.times_assoc]
+              rw [c.plus_assoc, c.plus_comm]
+  star_product := fun a b => by
+    ext
+    · exact c.star_product a.primary b.primary
+    · dsimp only [dualStarSemiring]
+      set k1 := a.primary
+      set d1 := a.derivative
+      set k2 := b.primary
+      set d2 := b.derivative
+      set w := c.star (c.times k2 k1)
+      have hprod : c.star (c.times k1 k2) = c.plus c.one (c.times k1 (c.times w k2)) :=
+        c.star_product k1 k2
+      have hslide1 : c.times (c.star (c.times k1 k2)) k1 = c.times k1 w :=
+        conway_slide c k1 k2
+      have hslide2 : c.times w k2 = c.times k2 (c.star (c.times k1 k2)) :=
+        conway_slide c k2 k1
+      rw [c.zero_plus]
+      calc
+        c.times (c.times (c.star (c.times k1 k2)) (c.plus (c.times k1 d2) (c.times d1 k2)))
+            (c.star (c.times k1 k2))
+          = c.plus
+              (c.times (c.times (c.star (c.times k1 k2)) (c.times k1 d2)) (c.star (c.times k1 k2)))
+              (c.times (c.times (c.star (c.times k1 k2)) (c.times d1 k2)) (c.star (c.times k1 k2))) := by
+              rw [c.times_distributes_left, c.times_distributes_right]
+        _ = c.plus
+              (c.times (c.times k1 w) (c.times d2 (c.plus c.one (c.times k1 (c.times w k2)))))
+              (c.times (c.plus c.one (c.times k1 (c.times w k2))) (c.times d1 (c.times w k2))) := by
+              rw [← c.times_assoc (c.star (c.times k1 k2)) k1 d2, hslide1,
+                  c.times_assoc (c.times k1 w) d2 (c.star (c.times k1 k2)),
+                  c.times_assoc (c.star (c.times k1 k2)) (c.times d1 k2) (c.star (c.times k1 k2)),
+                  c.times_assoc d1 k2 (c.star (c.times k1 k2)), ← hslide2, hprod]
+        _ = c.plus
+              (c.plus (c.times (c.times k1 w) d2)
+                (c.times (c.times k1 w) (c.times d2 (c.times k1 (c.times w k2)))))
+              (c.plus (c.times d1 (c.times w k2))
+                (c.times (c.times k1 (c.times w k2)) (c.times d1 (c.times w k2)))) := by
+              rw [c.times_distributes_left, c.times_one, c.times_distributes_left,
+                  c.times_distributes_right, c.one_times]
+        _ = c.plus
+              (c.times (c.times k1 w) d2)
+              (c.times
+                (c.plus
+                  (c.times k1 (c.times (c.times w (c.plus (c.times k2 d1) (c.times d2 k1))) w))
+                  (c.times d1 w))
+                k2) := by
+              simp only [c.times_distributes_left, c.times_distributes_right, c.times_assoc]
+              rw [c.plus_assoc,
+                  c.plus_comm (c.times d1 (c.times w k2))
+                    (c.times k1 (c.times w (c.times k2 (c.times d1 (c.times w k2))))),
+                  ← c.plus_assoc (c.times k1 (c.times w (c.times d2 (c.times k1 (c.times w k2))))),
+                  c.plus_comm (c.times k1 (c.times w (c.times d2 (c.times k1 (c.times w k2)))))]
+        _ = c.plus
+              (c.times k1
+                (c.plus (c.times w d2)
+                  (c.times (c.times (c.times w (c.plus (c.times k2 d1) (c.times d2 k1))) w) k2)))
+              (c.times d1 (c.times w k2)) := by
+              simp only [c.times_distributes_left, c.times_distributes_right, c.times_assoc, c.plus_assoc]
+
+/-- Certifies `T-13`: `Dual[T]` satisfies left Kleene-star unfolding over any `StarSemiring`. -/
+theorem dual_star_unfolds_left {α : Type u} (s : StarSemiring α) (a : Dual α)
+    (ha : s.isConvergent a.primary) :
+    (dualStarSemiring s).star a =
+      (dualStarSemiring s).plus (dualStarSemiring s).one
+        ((dualStarSemiring s).times a ((dualStarSemiring s).star a)) :=
+  (dualStarSemiring s).star_unfolds_left a ha
+
+/-- Certifies `T-13`: `Dual[T]` satisfies Conway's sum-star law over any `ConwayStarSemiring`. -/
+theorem dual_star_sum {α : Type u} (c : ConwayStarSemiring α) (a b : Dual α) :
+    (dualConway c).star ((dualConway c).plus a b) =
+      (dualConway c).times ((dualConway c).star a)
+        ((dualConway c).star ((dualConway c).times b ((dualConway c).star a))) :=
+  (dualConway c).star_sum a b
+
+/-- Certifies `T-13`: `Dual[T]` satisfies Conway's product-star law over any `ConwayStarSemiring`. -/
+theorem dual_star_product {α : Type u} (c : ConwayStarSemiring α) (a b : Dual α) :
+    (dualConway c).star ((dualConway c).times a b) =
+      (dualConway c).plus (dualConway c).one
+        ((dualConway c).times a
+          ((dualConway c).times ((dualConway c).star ((dualConway c).times b a)) b)) :=
+  (dualConway c).star_product a b
 
 end DGS
