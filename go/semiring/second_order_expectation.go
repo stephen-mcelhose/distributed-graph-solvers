@@ -11,8 +11,18 @@ type SecondOrderExpectationValue struct {
 
 // NewSecondOrderEdge constructs a second-order expectation edge weight from a
 // transition probability and two per-edge measurements (firstVal, secondVal).
-// Short-circuits probability == 0.0 to the exact zero value so 0 * ±Inf never produces NaN.
+// Propagates NaN inputs before short-circuiting probability == 0.0 to zero so
+// 0 * ±Inf annihilates cleanly while NaN is never silently swallowed.
 func NewSecondOrderEdge(probability, firstVal, secondVal float64) SecondOrderExpectationValue {
+	if math.IsNaN(probability) || math.IsNaN(firstVal) || math.IsNaN(secondVal) {
+		nan := math.NaN()
+		return SecondOrderExpectationValue{
+			raw: DualValue[DualValue[float64]]{
+				Primary:    DualValue[float64]{Primary: nan, Derivative: nan},
+				Derivative: DualValue[float64]{Primary: nan, Derivative: nan},
+			},
+		}
+	}
 	if probability == 0.0 {
 		return SecondOrderExpectationValue{}
 	}

@@ -48,11 +48,7 @@ type SLADwellSummary struct {
 
 // At looks up the reduced [SLADwellStats] from source boundary state to target boundary state.
 func (s SLADwellSummary) At(from, to graph.NodeID) (SLADwellStats, bool) {
-	r, c := findBoundaryPair(s.BoundaryStates, from, to)
-	if r < 0 || c < 0 || r >= len(s.Stats) || c >= len(s.Stats[r]) {
-		return SLADwellStats{}, false
-	}
-	return s.Stats[r][c], true
+	return reducer.Result[SLADwellStats]{CapturingStates: s.BoundaryStates, Values: s.Stats}.At(from, to)
 }
 
 // LineageSummary holds the reduced M×M symbolic provenance expressions aligned
@@ -66,11 +62,7 @@ type LineageSummary struct {
 // Lineage looks up the symbolic dependency lineage expression from source to target
 // ("0" when no path connects them).
 func (s LineageSummary) Lineage(from, to graph.NodeID) (string, bool) {
-	r, c := findBoundaryPair(s.BoundaryStates, from, to)
-	if r < 0 || c < 0 || r >= len(s.Expressions) || c >= len(s.Expressions[r]) {
-		return "", false
-	}
-	return s.Expressions[r][c], true
+	return reducer.Result[string]{CapturingStates: s.BoundaryStates, Values: s.Expressions}.At(from, to)
 }
 
 // AnalyzeSLADwellTime folds all internal pipeline stages and retry loops onto
@@ -96,20 +88,11 @@ func AnalyzeSLADwellTime(ctx context.Context, p Pipeline) (SLADwellSummary, erro
 		}
 	}
 
-	sg := reducer.SemiringGraph[semiring.ExpectationValue]{
+	res, err := NewSLADwellSolver().Reduce(ctx, SLADwellGraph{
 		CapturingStates: p.BoundaryStates,
 		Edges:           edges,
 		Subdomains:      p.Subdomains,
-	}
-	var (
-		res reducer.SemiringReductionResult[semiring.ExpectationValue]
-		err error
-	)
-	if len(p.Subdomains) > 0 {
-		res, err = reducer.ReduceSemiringAcrossSubdomains(ctx, semiring.Expectation{}, sg, reducer.ExpectationGuard())
-	} else {
-		res, err = reducer.ReduceSemiringToCapturingStates(ctx, semiring.Expectation{}, sg, reducer.ExpectationGuard())
-	}
+	})
 	if err != nil {
 		return SLADwellSummary{}, err
 	}
@@ -162,20 +145,12 @@ func TraceDependencyLineage(ctx context.Context, p Pipeline) (LineageSummary, er
 		})
 	}
 
-	sg := reducer.SemiringGraph[string]{
+	var solver LineageSolver
+	res, err := solver.Reduce(ctx, LineageGraph{
 		CapturingStates: p.BoundaryStates,
 		Edges:           edges,
 		Subdomains:      p.Subdomains,
-	}
-	var (
-		res reducer.SemiringReductionResult[string]
-		err error
-	)
-	if len(p.Subdomains) > 0 {
-		res, err = reducer.ReduceSemiringAcrossSubdomains(ctx, semiring.Provenance{}, sg, reducer.SemiringGuard[string]{})
-	} else {
-		res, err = reducer.ReduceSemiringToCapturingStates(ctx, semiring.Provenance{}, sg, reducer.SemiringGuard[string]{})
-	}
+	})
 	if err != nil {
 		return LineageSummary{}, err
 	}
@@ -185,17 +160,4 @@ func TraceDependencyLineage(ctx context.Context, p Pipeline) (LineageSummary, er
 		Expressions:       res.Values,
 		EliminationPasses: res.EliminationPasses,
 	}, nil
-}
-
-func findBoundaryPair(states graph.CapturingStates, from, to graph.NodeID) (int, int) {
-	r, c := -1, -1
-	for i, id := range states {
-		if id == from {
-			r = i
-		}
-		if id == to {
-			c = i
-		}
-	}
-	return r, c
 }

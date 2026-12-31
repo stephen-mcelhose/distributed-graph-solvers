@@ -41,6 +41,22 @@ Single source of truth for the algebraic properties, value domains, convergence 
 
 ---
 
+## 1.2 Named Domain Solver Aliases (`reducer.Solver[T, R]`)
+
+Core state elimination is exposed as [`reducer.Solver[T, R]`](../reducer/solver.go) (`Reduce`, `ToEdges`, `AsGraph`, `Merge`, `Compose`) over [`reducer.Graph[T]`](../reducer/solver.go) and [`reducer.Result[T]`](../reducer/solver.go) (with `.At(src, dst)` lookup). Each domain package exports ready-to-use `type <Domain>Solver = reducer.Solver[...]` aliases and `New<Domain>Solver()` constructors that bind the rig and its convergence guard:
+
+| Domain Package | Named Solver Aliases (use `New*Solver()` unless marked zero-value safe) |
+| :--- | :--- |
+| [`go/domain/routing`](../domain/routing/solvers.go) | `ShortestPathSolver`, `LowestCostSolver`, `MinHopSolver`, `WorstCaseDelaySolver`, `WidestPathSolver` *(zero-value safe)*, `MaxLinkSLASolver` *(zero-value safe)*, `CostHopSolver`, `LatencyCostSolver`, `RouteReachabilitySolver` *(zero-value safe)*, `MostReliableRouteSolver`, `ExpectedRouteLatencySolver` |
+| [`go/domain/pipeline`](../domain/pipeline/solvers.go) | `SLADwellSolver`, `PipelineCostSolver`, `RetryAmplificationSolver`, `SLAVarianceSolver`, `MultiMetricPipelineSolver`, `LineageSolver` *(zero-value safe)*, `PipelineThroughputSolver` *(zero-value safe)*, `BlastRadiusSolver` *(zero-value safe)*, `BestCaseLatencySolver`, `CriticalPathSolver`, `CompletionProbabilitySolver` |
+| [`go/domain/agent`](../domain/agent/solvers.go) | `RetryLoopSolver`, `MultiMetricSolver`, `GoalFitnessSolver`, `ExpectedTokenBurnSolver`, `ExpectedToolCallsSolver`, `MostLikelyTrajectorySolver`, `ResolutionProbabilitySolver`, `MinTokenPathSolver` |
+| [`go/domain/viterbi`](../domain/viterbi/solvers.go) | `MAPTrellisSolver`, `LogMAPTrellisSolver`, `NegLogMAPTrellisSolver`, `LogForwardMarginalSolver`, `ExpectedStateDwellTrellisSolver` |
+| [`go/domain/factor`](../domain/factor/solvers.go) | `MarginalizeSolver`, `LogPartitionSolver`, `MaxMarginalsSolver`, `FactorEntropySolver`, `MomentMatchingSolver` |
+| [`go/domain/netkat`](../domain/netkat/solvers.go) | `ReachabilitySolver` *(zero-value safe)*, `PathRegexSolver` *(zero-value safe)*, `ACLRuleLineageSolver` *(zero-value safe)*, `PolicyBandwidthSolver` *(zero-value safe)*, `MinHopPolicySolver` |
+| [`go/domain/kron`](../domain/kron/solvers.go) | `KronCircuitSolver`, `SpringStiffnessSolver`, `DiffusionConductanceSolver`, `LineSensitivitySolver`, `MultiLineSensitivitySolver` *(all expect Fundamental Form $M = I - Y$)* |
+
+---
+
 ## 2. Practitioner Use-Case Guide
 
 Pick the story below that matches what you are trying to **measure** or **evolve/optimize**. Every story names the concrete Go types or composable pipeline (`Y | Z`), the preconditions you must enforce up front, and a short theory bridge linking the unfamiliar algebraic name to a familiar engineering concept.

@@ -7,7 +7,6 @@ import (
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
 )
 
 // Potential represents a non-negative pairwise factor potential φ(From, To) >= 0.
@@ -34,19 +33,7 @@ type MarginalTable struct {
 
 // At looks up the marginalized potential between src and dst separator states.
 func (t MarginalTable) At(src, dst graph.NodeID) (float64, bool) {
-	r, c := -1, -1
-	for i, id := range t.SeparatorStates {
-		if id == src {
-			r = i
-		}
-		if id == dst {
-			c = i
-		}
-	}
-	if r < 0 || c < 0 || r >= len(t.Values) || c >= len(t.Values[r]) {
-		return 0, false
-	}
-	return t.Values[r][c], true
+	return reducer.Result[float64]{CapturingStates: t.SeparatorStates, Values: t.Values}.At(src, dst)
 }
 
 // MarginalizeInterior eliminates all interior state assignments in fg using
@@ -61,8 +48,7 @@ func MarginalizeInterior(ctx context.Context, fg FactorGraph) (MarginalTable, er
 	if err := validatePotentials(fg.Potentials); err != nil {
 		return MarginalTable{}, err
 	}
-	sg := buildFactorSemiringGraph(fg)
-	res, err := reduceFactorGraph(ctx, sg)
+	res, err := NewMarginalizeSolver().Reduce(ctx, buildFactorSemiringGraph(fg))
 	if err != nil {
 		return MarginalTable{}, err
 	}
@@ -91,20 +77,9 @@ func buildFactorSemiringGraph(fg FactorGraph) reducer.SemiringGraph[float64] {
 			Weight:     p.Value,
 		}
 	}
-	return reducer.SemiringGraph[float64]{
+	return PotentialGraph{
 		CapturingStates: fg.SeparatorStates,
 		Edges:           edges,
 		Subdomains:      fg.Zones,
 	}
-}
-
-func reduceFactorGraph(
-	ctx context.Context,
-	sg reducer.SemiringGraph[float64],
-) (reducer.SemiringReductionResult[float64], error) {
-	guard := reducer.SumProductGuard()
-	if len(sg.Subdomains) > 0 {
-		return reducer.ReduceSemiringAcrossSubdomains(ctx, semiring.SumProduct{}, sg, guard)
-	}
-	return reducer.ReduceSemiringToCapturingStates(ctx, semiring.SumProduct{}, sg, guard)
 }

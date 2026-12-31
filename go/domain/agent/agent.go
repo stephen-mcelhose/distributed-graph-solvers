@@ -48,11 +48,7 @@ type RetryLoopSummary struct {
 
 // At looks up the reduced OutcomeStats from source boundary state to target boundary state.
 func (s RetryLoopSummary) At(from, to graph.NodeID) (OutcomeStats, bool) {
-	r, c := findBoundaryPair(s.BoundaryStates, from, to)
-	if r < 0 || c < 0 || r >= len(s.Stats) || c >= len(s.Stats[r]) {
-		return OutcomeStats{}, false
-	}
-	return s.Stats[r][c], true
+	return reducer.Result[OutcomeStats]{CapturingStates: s.BoundaryStates, Values: s.Stats}.At(from, to)
 }
 
 // MultiMetricStats holds absorbing probability plus four simultaneous conditional
@@ -75,11 +71,7 @@ type MultiMetricSummary struct {
 
 // At looks up the reduced MultiMetricStats from source boundary state to target boundary state.
 func (s MultiMetricSummary) At(from, to graph.NodeID) (MultiMetricStats, bool) {
-	r, c := findBoundaryPair(s.BoundaryStates, from, to)
-	if r < 0 || c < 0 || r >= len(s.Stats) || c >= len(s.Stats[r]) {
-		return MultiMetricStats{}, false
-	}
-	return s.Stats[r][c], true
+	return reducer.Result[MultiMetricStats]{CapturingStates: s.BoundaryStates, Values: s.Stats}.At(from, to)
 }
 
 // AnalyzeRetryLoop folds all internal agent steps and retry loops onto
@@ -94,21 +86,11 @@ func AnalyzeRetryLoop(ctx context.Context, workflow Workflow) (RetryLoopSummary,
 			Weight:     semiring.NewSecondOrderEdge(tr.Probability, tr.LatencyMS, tr.LatencyMS),
 		}
 	}
-	sg := reducer.SemiringGraph[semiring.SecondOrderExpectationValue]{
+	res, err := NewRetryLoopSolver().Reduce(ctx, RetryLoopGraph{
 		CapturingStates: workflow.BoundaryStates,
 		Edges:           edges,
 		Subdomains:      workflow.Subdomains,
-	}
-
-	var (
-		res reducer.SemiringReductionResult[semiring.SecondOrderExpectationValue]
-		err error
-	)
-	if len(workflow.Subdomains) > 0 {
-		res, err = reducer.ReduceSemiringAcrossSubdomains(ctx, semiring.SecondOrderExpectation{}, sg, reducer.SecondOrderExpectationGuard())
-	} else {
-		res, err = reducer.ReduceSemiringToCapturingStates(ctx, semiring.SecondOrderExpectation{}, sg, reducer.SecondOrderExpectationGuard())
-	}
+	})
 	if err != nil {
 		return RetryLoopSummary{}, err
 	}
@@ -152,22 +134,11 @@ func AnalyzeMultiMetric(ctx context.Context, workflow Workflow) (MultiMetricSumm
 			Weight:     semiring.VectorDual4Value[float64]{Primary: p, Derivatives: derivs},
 		}
 	}
-	sg := reducer.SemiringGraph[semiring.VectorDual4Value[float64]]{
+	res, err := NewMultiMetricSolver().Reduce(ctx, MultiMetricGraph{
 		CapturingStates: workflow.BoundaryStates,
 		Edges:           edges,
 		Subdomains:      workflow.Subdomains,
-	}
-	rig := semiring.VectorDual4[float64]{Base: semiring.SumProduct{}}
-
-	var (
-		res reducer.SemiringReductionResult[semiring.VectorDual4Value[float64]]
-		err error
-	)
-	if len(workflow.Subdomains) > 0 {
-		res, err = reducer.ReduceSemiringAcrossSubdomains(ctx, rig, sg, reducer.VectorDual4SumProductGuard())
-	} else {
-		res, err = reducer.ReduceSemiringToCapturingStates(ctx, rig, sg, reducer.VectorDual4SumProductGuard())
-	}
+	})
 	if err != nil {
 		return MultiMetricSummary{}, err
 	}
@@ -196,17 +167,4 @@ func AnalyzeMultiMetric(ctx context.Context, workflow Workflow) (MultiMetricSumm
 		Stats:             stats,
 		EliminationPasses: res.EliminationPasses,
 	}, nil
-}
-
-func findBoundaryPair(states graph.CapturingStates, from, to graph.NodeID) (int, int) {
-	r, c := -1, -1
-	for i, id := range states {
-		if id == from {
-			r = i
-		}
-		if id == to {
-			c = i
-		}
-	}
-	return r, c
 }

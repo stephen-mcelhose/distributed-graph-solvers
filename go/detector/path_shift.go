@@ -9,9 +9,10 @@ import (
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/adapter"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/adapter/otel"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/routing"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/measurement"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
 )
 
 // PathShiftConfig configures a PathShiftDetector.
@@ -33,7 +34,7 @@ type PathShiftConfig struct {
 // unreachable) relative to the established baseline window.
 type PathShiftDetector struct {
 	cfg      PathShiftConfig
-	baseline *routing.RouteTable
+	baseline *reducer.Result[float64]
 }
 
 // NewPathShiftDetector validates cfg and constructs a PathShiftDetector.
@@ -82,7 +83,7 @@ func (d *PathShiftDetector) Evaluate(
 	if err != nil {
 		return nil, err
 	}
-	if d.baseline == nil || !slices.Equal(d.baseline.BoundaryRouters, table.BoundaryRouters) {
+	if d.baseline == nil || !slices.Equal(d.baseline.CapturingStates, table.CapturingStates) {
 		d.baseline = &table
 		return nil, nil
 	}
@@ -92,41 +93,37 @@ func (d *PathShiftDetector) Evaluate(
 func (d *PathShiftDetector) reduceWindow(
 	ctx context.Context,
 	batch adapter.NormalizedBatch,
-) (routing.RouteTable, error) {
+) (reducer.Result[float64], error) {
 	sg, err := measurement.BuildSemiringTransitionGraph(batch.Window, batch.Transitions, d.cfg.Aggregation)
 	if err != nil {
-		return routing.RouteTable{}, err
+		return reducer.Result[float64]{}, err
 	}
 	if d.cfg.IncludeSojourn && len(batch.NodeMetrics) > 0 {
 		sojourn, err := measurement.MeanNodeMetric(batch.NodeMetrics, otel.MetricSojournMS)
 		if err != nil {
-			return routing.RouteTable{}, err
+			return reducer.Result[float64]{}, err
 		}
 		sg, err = measurement.FoldTargetSojourn(sg, sojourn)
 		if err != nil {
-			return routing.RouteTable{}, err
+			return reducer.Result[float64]{}, err
 		}
 	}
 
-	links := make([]routing.Link, len(sg.Edges))
-	for i, e := range sg.Edges {
-		links[i] = routing.Link{Source: e.SourceNode, Target: e.TargetNode, Weight: e.Weight}
+	solver := reducer.Solver[float64, semiring.TropicalMinPlus]{
+		Rig:   semiring.TropicalMinPlus{},
+		Guard: reducer.TropicalMinPlusGuard(),
 	}
-	return routing.ReduceShortestPaths(ctx, routing.Topology{
-		BoundaryRouters: sg.CapturingStates,
-		Links:           links,
-		Zones:           sg.Subdomains,
-	})
+	return solver.Reduce(ctx, sg)
 }
 
 func (d *PathShiftDetector) compareAgainstBaseline(
 	batch adapter.NormalizedBatch,
-	current routing.RouteTable,
+	current reducer.Result[float64],
 	completeness float64,
 ) []CalibrationProposal {
 	var proposals []CalibrationProposal
-	for _, src := range current.BoundaryRouters {
-		for _, dst := range current.BoundaryRouters {
+	for _, src := range current.CapturingStates {
+		for _, dst := range current.CapturingStates {
 			if src == dst {
 				continue
 			}
@@ -140,7 +137,7 @@ func (d *PathShiftDetector) compareAgainstBaseline(
 
 func (d *PathShiftDetector) evaluatePair(
 	batch adapter.NormalizedBatch,
-	current routing.RouteTable,
+	current reducer.Result[float64],
 	src, dst graph.NodeID,
 	completeness float64,
 ) (CalibrationProposal, bool) {

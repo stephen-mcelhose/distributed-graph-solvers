@@ -33,19 +33,7 @@ type ReducedCircuit struct {
 
 // At looks up entry (from, to) of the Kron-reduced Laplacian Y_red.
 func (c ReducedCircuit) At(from, to graph.NodeID) (float64, bool) {
-	r, col := -1, -1
-	for i, id := range c.BoundaryBuses {
-		if id == from {
-			r = i
-		}
-		if id == to {
-			col = i
-		}
-	}
-	if r < 0 || col < 0 || r >= len(c.AdmittanceMatrix) || col >= len(c.AdmittanceMatrix[r]) {
-		return 0, false
-	}
-	return c.AdmittanceMatrix[r][col], true
+	return reducer.Result[float64]{CapturingStates: c.BoundaryBuses, Values: c.AdmittanceMatrix}.At(from, to)
 }
 
 // EffectiveAdmittance returns the equivalent direct line admittance -Y_red[from, to]

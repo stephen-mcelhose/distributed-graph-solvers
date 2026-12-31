@@ -9,6 +9,25 @@ import (
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
 )
 
+// Canonical semiring domain identifiers reported in CycleHazardError and IntegerOverflowError.
+const (
+	guardDomainTropicalMaxPlus        = "tropical_max_plus"
+	guardDomainMaxProduct             = "max_product"
+	guardDomainSumProduct             = "sum_product"
+	guardDomainLog                    = "log"
+	guardDomainExpectation            = "expectation"
+	guardDomainLinearField            = "linear_field"
+	guardDomainSecondOrderExpectation = "second_order_expectation"
+	guardDomainDivisibility           = "divisibility"
+	guardDomainDualDivisibility       = "dual_divisibility"
+	guardDomainDualSumProduct         = "dual_sum_product"
+	guardDomainVectorDual4SumProduct  = "vector_dual4_sum_product"
+	guardDomainDualLinearField        = "dual_linear_field"
+	guardDomainVectorDual4LinearField = "vector_dual4_linear_field"
+	guardDomainDualLog                = "dual_log"
+	guardDomainDualTropicalMinPlus    = "dual_tropical_min_plus"
+)
+
 // CycleHazardError is returned when elimination encounters a cycle or weight
 // that causes a semiring's Kleene star closure to diverge (e.g., positive cycles
 // in TropicalMaxPlus or probabilities > 1.0 in MaxProduct).
@@ -244,19 +263,59 @@ func VectorDual4Guard[T comparable](
 // DualSumProductGuard returns a SemiringGuard for Dual[float64]{Base: SumProduct{}}
 // enforcing 0 <= Primary < 1 (rho(D_P) < 1) and finite signed Derivative values.
 func DualSumProductGuard() SemiringGuard[semiring.DualValue[float64]] {
-	return DualGuard(SumProductGuard(), checkFiniteDerivative("dual_sum_product"))
+	return DualGuard(SumProductGuard(), checkFiniteDerivative(guardDomainDualSumProduct))
 }
 
 // VectorDual4SumProductGuard returns a SemiringGuard for VectorDual4[float64]{Base: SumProduct{}}
 // enforcing 0 <= Primary < 1 (rho(D_P) < 1) and finite signed Derivative values across all 4 channels.
 func VectorDual4SumProductGuard() SemiringGuard[semiring.VectorDual4Value[float64]] {
-	return VectorDual4Guard(SumProductGuard(), checkFiniteDerivative("vector_dual4_sum_product"))
+	return VectorDual4Guard(SumProductGuard(), checkFiniteDerivative(guardDomainVectorDual4SumProduct))
 }
 
 // DualLinearFieldGuard returns a SemiringGuard for Dual[float64]{Base: LinearField{}}
 // enforcing non-singular LinearField pivots and finite signed Derivative values.
 func DualLinearFieldGuard() SemiringGuard[semiring.DualValue[float64]] {
-	return DualGuard(LinearFieldGuard(), checkFiniteDerivative("dual_linear_field"))
+	return DualGuard(LinearFieldGuard(), checkFiniteDerivative(guardDomainDualLinearField))
+}
+
+// VectorDual4LinearFieldGuard returns a SemiringGuard for VectorDual4[float64]{Base: LinearField{}}
+// enforcing non-singular LinearField pivots and finite signed Derivative values across all 4 channels.
+func VectorDual4LinearFieldGuard() SemiringGuard[semiring.VectorDual4Value[float64]] {
+	return VectorDual4Guard(LinearFieldGuard(), checkFiniteDerivative(guardDomainVectorDual4LinearField))
+}
+
+// LexicographicGuard lifts a primary SemiringGuard[A] and an optional secondary
+// edge validator onto semiring.Tuple[A, B]. Primary guards enforce cycle convergence
+// on Tuple.First; secondaryEdgeCheck validates Tuple.Second on input edges.
+func LexicographicGuard[A, B any](
+	primaryGuard SemiringGuard[A],
+	secondaryEdgeCheck func(src, dst graph.NodeID, w B) error,
+) SemiringGuard[semiring.Tuple[A, B]] {
+	return SemiringGuard[semiring.Tuple[A, B]]{
+		CheckEdge: func(src, dst graph.NodeID, w semiring.Tuple[A, B]) error {
+			if primaryGuard.CheckEdge != nil {
+				if err := primaryGuard.CheckEdge(src, dst, w.First); err != nil {
+					return err
+				}
+			}
+			if secondaryEdgeCheck != nil {
+				return secondaryEdgeCheck(src, dst, w.Second)
+			}
+			return nil
+		},
+		CheckPair: func(p0, p1 graph.NodeID, d00, d01, d10, d11 semiring.Tuple[A, B]) error {
+			if primaryGuard.CheckPair != nil {
+				return primaryGuard.CheckPair(p0, p1, d00.First, d01.First, d10.First, d11.First)
+			}
+			return nil
+		},
+		CheckScalar: func(p0 graph.NodeID, d00 semiring.Tuple[A, B]) error {
+			if primaryGuard.CheckScalar != nil {
+				return primaryGuard.CheckScalar(p0, d00.First)
+			}
+			return nil
+		},
+	}
 }
 
 // DualLogGuard returns a SemiringGuard for Dual[float64]{Base: Log{}} enforcing
@@ -264,7 +323,7 @@ func DualLinearFieldGuard() SemiringGuard[semiring.DualValue[float64]] {
 func DualLogGuard() SemiringGuard[semiring.DualValue[float64]] {
 	return DualGuard(LogGuard(), func(d float64) error {
 		if !(d < math.Inf(1)) {
-			return &CycleHazardError{Domain: "dual_log", CycleWeight: d}
+			return &CycleHazardError{Domain: guardDomainDualLog, CycleWeight: d}
 		}
 		return nil
 	})
@@ -275,7 +334,7 @@ func DualLogGuard() SemiringGuard[semiring.DualValue[float64]] {
 func DualTropicalMinPlusGuard() SemiringGuard[semiring.DualValue[float64]] {
 	return DualGuard(TropicalMinPlusGuard(), func(d float64) error {
 		if !(d > math.Inf(-1)) {
-			return &CycleHazardError{Domain: "dual_tropical_min_plus", CycleWeight: d}
+			return &CycleHazardError{Domain: guardDomainDualTropicalMinPlus, CycleWeight: d}
 		}
 		return nil
 	})
@@ -362,20 +421,20 @@ func checkTropicalMaxPlusPivotPair(
 	p00, p01, p10, p11 float64,
 ) error {
 	if !(p00 <= 0.0) {
-		return &CycleHazardError{Domain: "tropical_max_plus", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
+		return &CycleHazardError{Domain: guardDomainTropicalMaxPlus, PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
 	}
 	if !(p11 <= 0.0) {
-		return &CycleHazardError{Domain: "tropical_max_plus", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
+		return &CycleHazardError{Domain: guardDomainTropicalMaxPlus, PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
 	}
 	if cycleWeight := p01 + p10; !(cycleWeight <= 0.0) {
-		return &CycleHazardError{Domain: "tropical_max_plus", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: cycleWeight}
+		return &CycleHazardError{Domain: guardDomainTropicalMaxPlus, PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: cycleWeight}
 	}
 	return nil
 }
 
 func checkTropicalMaxPlusScalarPivot(p0ID graph.NodeID, p00 float64) error {
 	if !(p00 <= 0.0) {
-		return &CycleHazardError{Domain: "tropical_max_plus", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
+		return &CycleHazardError{Domain: guardDomainTropicalMaxPlus, PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
 	}
 	return nil
 }
@@ -385,23 +444,23 @@ func checkMaxProductPivotPair(
 	p00, p01, p10, p11 float64,
 ) error {
 	if !(0.0 <= p00 && p00 <= 1.0) {
-		return &CycleHazardError{Domain: "max_product", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
+		return &CycleHazardError{Domain: guardDomainMaxProduct, PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
 	}
 	if !(0.0 <= p11 && p11 <= 1.0) {
-		return &CycleHazardError{Domain: "max_product", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
+		return &CycleHazardError{Domain: guardDomainMaxProduct, PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
 	}
 	if !(0.0 <= p01 && p01 <= 1.0) {
-		return &CycleHazardError{Domain: "max_product", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01}
+		return &CycleHazardError{Domain: guardDomainMaxProduct, PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01}
 	}
 	if !(0.0 <= p10 && p10 <= 1.0) {
-		return &CycleHazardError{Domain: "max_product", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10}
+		return &CycleHazardError{Domain: guardDomainMaxProduct, PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10}
 	}
 	return nil
 }
 
 func checkMaxProductScalarPivot(p0ID graph.NodeID, p00 float64) error {
 	if !(0.0 <= p00 && p00 <= 1.0) {
-		return &CycleHazardError{Domain: "max_product", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
+		return &CycleHazardError{Domain: guardDomainMaxProduct, PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
 	}
 	return nil
 }
@@ -410,7 +469,7 @@ func checkSumProductPivotPair(
 	p0ID, p1ID graph.NodeID,
 	p00, p01, p10, p11 float64,
 ) error {
-	return checkSumProductPivotPairWithDomain("sum_product", p0ID, p1ID, p00, p01, p10, p11)
+	return checkSumProductPivotPairWithDomain(guardDomainSumProduct, p0ID, p1ID, p00, p01, p10, p11)
 }
 
 func checkSumProductPivotPairWithDomain(
@@ -432,7 +491,7 @@ func checkSumProductPivotPairWithDomain(
 }
 
 func checkSumProductScalarPivot(p0ID graph.NodeID, p00 float64) error {
-	return checkSumProductScalarPivotWithDomain("sum_product", p0ID, p00)
+	return checkSumProductScalarPivotWithDomain(guardDomainSumProduct, p0ID, p00)
 }
 
 func checkSumProductScalarPivotWithDomain(domain string, p0ID graph.NodeID, p00 float64) error {
@@ -447,28 +506,28 @@ func checkLogPivotPair(
 	p00, p01, p10, p11 float64,
 ) error {
 	if !(p00 < 0.0) {
-		return &CycleHazardError{Domain: "log", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
+		return &CycleHazardError{Domain: guardDomainLog, PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
 	}
 	if !(p11 < 0.0) {
-		return &CycleHazardError{Domain: "log", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
+		return &CycleHazardError{Domain: guardDomainLog, PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
 	}
 	if !(p01 <= 0.0) {
-		return &CycleHazardError{Domain: "log", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01}
+		return &CycleHazardError{Domain: guardDomainLog, PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01}
 	}
 	if !(p10 <= 0.0) {
-		return &CycleHazardError{Domain: "log", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10}
+		return &CycleHazardError{Domain: guardDomainLog, PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10}
 	}
 	logRig := semiring.Log{}
 	loop00 := logRig.Plus(p00, logRig.Times(p01, logRig.Times(logRig.Star(p11), p10)))
 	if !(loop00 < 0.0) {
-		return &CycleHazardError{Domain: "log", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: loop00}
+		return &CycleHazardError{Domain: guardDomainLog, PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: loop00}
 	}
 	return nil
 }
 
 func checkLogScalarPivot(p0ID graph.NodeID, p00 float64) error {
 	if !(p00 < 0.0) {
-		return &CycleHazardError{Domain: "log", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
+		return &CycleHazardError{Domain: guardDomainLog, PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
 	}
 	return nil
 }
@@ -480,42 +539,42 @@ func checkExpectationPivotPair(
 	// IEEE-754: x - x == 0.0 is true iff x is finite (rejects NaN and ±Inf).
 	// Check Probability and WeightedValue separately so CycleWeight reports the offending value.
 	if !(0.0 <= p00.Probability && p00.Probability < 1.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.Probability}
+		return &CycleHazardError{Domain: guardDomainExpectation, PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.Probability}
 	}
 	if !(p00.WeightedValue-p00.WeightedValue == 0.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.WeightedValue}
+		return &CycleHazardError{Domain: guardDomainExpectation, PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.WeightedValue}
 	}
 	if !(0.0 <= p11.Probability && p11.Probability < 1.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11.Probability}
+		return &CycleHazardError{Domain: guardDomainExpectation, PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11.Probability}
 	}
 	if !(p11.WeightedValue-p11.WeightedValue == 0.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11.WeightedValue}
+		return &CycleHazardError{Domain: guardDomainExpectation, PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11.WeightedValue}
 	}
 	if !(0.0 <= p01.Probability) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01.Probability}
+		return &CycleHazardError{Domain: guardDomainExpectation, PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01.Probability}
 	}
 	if !(p01.WeightedValue-p01.WeightedValue == 0.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01.WeightedValue}
+		return &CycleHazardError{Domain: guardDomainExpectation, PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01.WeightedValue}
 	}
 	if !(0.0 <= p10.Probability) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10.Probability}
+		return &CycleHazardError{Domain: guardDomainExpectation, PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10.Probability}
 	}
 	if !(p10.WeightedValue-p10.WeightedValue == 0.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10.WeightedValue}
+		return &CycleHazardError{Domain: guardDomainExpectation, PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10.WeightedValue}
 	}
 	loop00Prob := p00.Probability + p01.Probability*(1.0/(1.0-p11.Probability))*p10.Probability
 	if !(loop00Prob < 1.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: loop00Prob}
+		return &CycleHazardError{Domain: guardDomainExpectation, PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: loop00Prob}
 	}
 	return nil
 }
 
 func checkExpectationScalarPivot(p0ID graph.NodeID, p00 semiring.ExpectationValue) error {
 	if !(0.0 <= p00.Probability && p00.Probability < 1.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.Probability}
+		return &CycleHazardError{Domain: guardDomainExpectation, PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.Probability}
 	}
 	if !(p00.WeightedValue-p00.WeightedValue == 0.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.WeightedValue}
+		return &CycleHazardError{Domain: guardDomainExpectation, PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00.WeightedValue}
 	}
 	return nil
 }
@@ -526,7 +585,7 @@ func checkDivisibilityPivotPair(
 ) error {
 	if semiring.WillLCMOverflow(p01, p10) {
 		return &IntegerOverflowError{
-			Domain:     "divisibility",
+			Domain:     guardDomainDivisibility,
 			PivotNodes: []graph.NodeID{p0ID, p1ID},
 			Left:       p01,
 			Right:      p10,
@@ -542,7 +601,7 @@ func checkDualDivisibilityPivotPair(
 	loop := (semiring.DualDivisibility{}).Times(p01, p10)
 	if semiring.WillLCMOverflow(p00, loop) {
 		return &IntegerOverflowError{
-			Domain:     "dual_divisibility",
+			Domain:     guardDomainDualDivisibility,
 			PivotNodes: []graph.NodeID{p0ID, p1ID},
 			Left:       p00,
 			Right:      loop,
@@ -565,16 +624,16 @@ func checkLinearFieldPivotPair(
 	p00, p01, p10, p11 float64,
 ) error {
 	if !(p00-p00 == 0.0) {
-		return &CycleHazardError{Domain: "linear_field", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
+		return &CycleHazardError{Domain: guardDomainLinearField, PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
 	}
 	if !(p11-p11 == 0.0) {
-		return &CycleHazardError{Domain: "linear_field", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
+		return &CycleHazardError{Domain: guardDomainLinearField, PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
 	}
 	if !(p01-p01 == 0.0) {
-		return &CycleHazardError{Domain: "linear_field", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01}
+		return &CycleHazardError{Domain: guardDomainLinearField, PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p01}
 	}
 	if !(p10-p10 == 0.0) {
-		return &CycleHazardError{Domain: "linear_field", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10}
+		return &CycleHazardError{Domain: guardDomainLinearField, PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: p10}
 	}
 	// Fundamental Form block F = I_2 - D; Star2x2 eliminates p11 first (requiring |f11| > 0)
 	// and never calls Star(p00), so nonsingular indefinite blocks with f00 == 0 are valid.
@@ -584,31 +643,31 @@ func checkLinearFieldPivotPair(
 	absDet := math.Abs(f00*f11 - f01*f10)
 	// Scale-invariant Frobenius condition number (T-01): kappa_F = ||F||_F^2 / |det(F)|.
 	if !(frobSq > 0.0) || !(math.Abs(f11) >= linearFieldPivotEps*math.Sqrt(frobSq)) {
-		return &CycleHazardError{Domain: "linear_field", PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
+		return &CycleHazardError{Domain: guardDomainLinearField, PivotNodes: []graph.NodeID{p1ID}, CycleWeight: p11}
 	}
 	kappaF := frobSq / absDet
 	if !(kappaF <= linearFieldMaxKappaF) {
-		return &CycleHazardError{Domain: "linear_field", PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: kappaF}
+		return &CycleHazardError{Domain: guardDomainLinearField, PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: kappaF}
 	}
 	return nil
 }
 
 func checkLinearFieldScalarPivot(p0ID graph.NodeID, p00 float64) error {
 	if !(p00-p00 == 0.0) || !(math.Abs(1.0-p00) >= linearFieldPivotEps) {
-		return &CycleHazardError{Domain: "linear_field", PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
+		return &CycleHazardError{Domain: guardDomainLinearField, PivotNodes: []graph.NodeID{p0ID}, CycleWeight: p00}
 	}
 	return nil
 }
 
 func checkSecondOrderMomentsFinite(p0ID, p1ID graph.NodeID, isPair bool, v semiring.SecondOrderExpectationValue) error {
 	if r := v.WeightedFirst(); !(r-r == 0.0) {
-		return attachPivotNodes(&CycleHazardError{Domain: "second_order_expectation", CycleWeight: r}, p0ID, p1ID, isPair)
+		return attachPivotNodes(&CycleHazardError{Domain: guardDomainSecondOrderExpectation, CycleWeight: r}, p0ID, p1ID, isPair)
 	}
 	if s := v.WeightedSecond(); !(s-s == 0.0) {
-		return attachPivotNodes(&CycleHazardError{Domain: "second_order_expectation", CycleWeight: s}, p0ID, p1ID, isPair)
+		return attachPivotNodes(&CycleHazardError{Domain: guardDomainSecondOrderExpectation, CycleWeight: s}, p0ID, p1ID, isPair)
 	}
 	if cross := v.WeightedCross(); !(cross-cross == 0.0) {
-		return attachPivotNodes(&CycleHazardError{Domain: "second_order_expectation", CycleWeight: cross}, p0ID, p1ID, isPair)
+		return attachPivotNodes(&CycleHazardError{Domain: guardDomainSecondOrderExpectation, CycleWeight: cross}, p0ID, p1ID, isPair)
 	}
 	return nil
 }
@@ -618,7 +677,7 @@ func checkSecondOrderExpectationPivotPair(
 	p00, p01, p10, p11 semiring.SecondOrderExpectationValue,
 ) error {
 	if err := checkSumProductPivotPairWithDomain(
-		"second_order_expectation",
+		guardDomainSecondOrderExpectation,
 		p0ID, p1ID,
 		p00.Probability(), p01.Probability(), p10.Probability(), p11.Probability(),
 	); err != nil {
@@ -637,7 +696,7 @@ func checkSecondOrderExpectationPivotPair(
 }
 
 func checkSecondOrderExpectationScalarPivot(p0ID graph.NodeID, p00 semiring.SecondOrderExpectationValue) error {
-	if err := checkSumProductScalarPivotWithDomain("second_order_expectation", p0ID, p00.Probability()); err != nil {
+	if err := checkSumProductScalarPivotWithDomain(guardDomainSecondOrderExpectation, p0ID, p00.Probability()); err != nil {
 		return err
 	}
 	return checkSecondOrderMomentsFinite(p0ID, p0ID, false, p00)
@@ -659,52 +718,52 @@ func checkTropicalMinPlusEdge(src, dst graph.NodeID, w float64) error {
 
 func checkTropicalMaxPlusEdge(src, dst graph.NodeID, w float64) error {
 	if !(w < math.Inf(1)) {
-		return &CycleHazardError{Domain: "tropical_max_plus", PivotNodes: edgeNodes(src, dst), CycleWeight: w}
+		return &CycleHazardError{Domain: guardDomainTropicalMaxPlus, PivotNodes: edgeNodes(src, dst), CycleWeight: w}
 	}
 	return nil
 }
 
 func checkMaxProductEdge(src, dst graph.NodeID, w float64) error {
 	if !(0.0 <= w && w <= 1.0) {
-		return &CycleHazardError{Domain: "max_product", PivotNodes: edgeNodes(src, dst), CycleWeight: w}
+		return &CycleHazardError{Domain: guardDomainMaxProduct, PivotNodes: edgeNodes(src, dst), CycleWeight: w}
 	}
 	return nil
 }
 
 func checkSumProductEdge(src, dst graph.NodeID, w float64) error {
 	if !(0.0 <= w && w < math.Inf(1)) {
-		return &CycleHazardError{Domain: "sum_product", PivotNodes: edgeNodes(src, dst), CycleWeight: w}
+		return &CycleHazardError{Domain: guardDomainSumProduct, PivotNodes: edgeNodes(src, dst), CycleWeight: w}
 	}
 	return nil
 }
 
 func checkLogEdge(src, dst graph.NodeID, w float64) error {
 	if !(w <= 0.0) {
-		return &CycleHazardError{Domain: "log", PivotNodes: edgeNodes(src, dst), CycleWeight: w}
+		return &CycleHazardError{Domain: guardDomainLog, PivotNodes: edgeNodes(src, dst), CycleWeight: w}
 	}
 	return nil
 }
 
 func checkExpectationEdge(src, dst graph.NodeID, w semiring.ExpectationValue) error {
 	if !(0.0 <= w.Probability && w.Probability < math.Inf(1)) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: edgeNodes(src, dst), CycleWeight: w.Probability}
+		return &CycleHazardError{Domain: guardDomainExpectation, PivotNodes: edgeNodes(src, dst), CycleWeight: w.Probability}
 	}
 	if !(w.WeightedValue-w.WeightedValue == 0.0) {
-		return &CycleHazardError{Domain: "expectation", PivotNodes: edgeNodes(src, dst), CycleWeight: w.WeightedValue}
+		return &CycleHazardError{Domain: guardDomainExpectation, PivotNodes: edgeNodes(src, dst), CycleWeight: w.WeightedValue}
 	}
 	return nil
 }
 
 func checkLinearFieldEdge(src, dst graph.NodeID, w float64) error {
 	if !(w-w == 0.0) {
-		return &CycleHazardError{Domain: "linear_field", PivotNodes: edgeNodes(src, dst), CycleWeight: w}
+		return &CycleHazardError{Domain: guardDomainLinearField, PivotNodes: edgeNodes(src, dst), CycleWeight: w}
 	}
 	return nil
 }
 
 func checkSecondOrderExpectationEdge(src, dst graph.NodeID, w semiring.SecondOrderExpectationValue) error {
 	if p := w.Probability(); !(0.0 <= p && p < math.Inf(1)) {
-		return &CycleHazardError{Domain: "second_order_expectation", PivotNodes: edgeNodes(src, dst), CycleWeight: p}
+		return &CycleHazardError{Domain: guardDomainSecondOrderExpectation, PivotNodes: edgeNodes(src, dst), CycleWeight: p}
 	}
 	return checkSecondOrderMomentsFinite(src, dst, src != dst, w)
 }
