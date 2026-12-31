@@ -25,6 +25,8 @@ type (
 	Reliability = float64
 	// LinkActive is the boolean link availability flag.
 	LinkActive = bool
+	// RouteTrace is the encoded router hop sequence along a network route (ShortLex token stream).
+	RouteTrace = string
 )
 
 // ShortestPathGraph is the directed network topology weighted by link Latency.
@@ -135,16 +137,16 @@ func NewExpectedRouteLatencySolver() ExpectedRouteLatencySolver {
 	return ExpectedRouteLatencySolver{Rig: semiring.Expectation{}, Guard: reducer.ExpectationGuard()}
 }
 
-// ShortestPathWitnessSolver is the lexicographic solver returning minimum Latency and its exact router hop sequence.
-type ShortestPathWitnessSolver = reducer.Solver[semiring.Tuple[Latency, string], semiring.Lexicographic[Latency, string]]
+// ShortestRouteTraceSolver is the lexicographic solver returning minimum Latency and its exact RouteTrace.
+type ShortestRouteTraceSolver = reducer.Solver[semiring.Tuple[Latency, RouteTrace], semiring.Lexicographic[Latency, RouteTrace]]
 
-// NewShortestPathWitnessSolver constructs a guarded (TropicalMinPlus, ShortLex) solver for shortest-path hop witnesses.
-func NewShortestPathWitnessSolver() ShortestPathWitnessSolver {
-	return ShortestPathWitnessSolver{
-		Rig: semiring.Lexicographic[Latency, string]{
+// NewShortestRouteTraceSolver constructs a guarded (TropicalMinPlus, ShortLex) solver for shortest-route hop traces.
+func NewShortestRouteTraceSolver() ShortestRouteTraceSolver {
+	return ShortestRouteTraceSolver{
+		Rig: semiring.Lexicographic[Latency, RouteTrace]{
 			SemiringA: semiring.TropicalMinPlus{},
 			SemiringB: semiring.ShortLex{},
 		},
-		Guard: reducer.LexicographicGuard[Latency, string](reducer.TropicalMinPlusGuard(), nil),
+		Guard: reducer.LexicographicGuard[Latency, RouteTrace](reducer.TropicalMinPlusGuard(), nil),
 	}
 }

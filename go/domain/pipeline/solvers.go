@@ -17,6 +17,8 @@ type (
 	LineageTag = string
 	// FaultReachable is the boolean upstream-to-boundary fault propagation flag.
 	FaultReachable = bool
+	// StageTrace is the encoded stage sequence along an execution path (ShortLex token stream).
+	StageTrace = string
 )
 
 // SLADwellGraph is the service-stage graph carrying transition probability and per-step metric.
@@ -103,30 +105,30 @@ func NewCompletionProbabilitySolver() CompletionProbabilitySolver {
 	return CompletionProbabilitySolver{Rig: semiring.SumProduct{}, Guard: reducer.SumProductGuard()}
 }
 
-// CriticalPathWitnessSolver is the lexicographic solver returning the longest Latency chain and its exact stage sequence.
-type CriticalPathWitnessSolver = reducer.Solver[semiring.Tuple[Latency, string], semiring.Lexicographic[Latency, string]]
+// CriticalPathTraceSolver is the lexicographic solver returning the longest Latency chain and its exact StageTrace.
+type CriticalPathTraceSolver = reducer.Solver[semiring.Tuple[Latency, StageTrace], semiring.Lexicographic[Latency, StageTrace]]
 
-// BestCasePathWitnessSolver is the lexicographic solver returning the fastest Latency chain and its exact stage sequence.
-type BestCasePathWitnessSolver = reducer.Solver[semiring.Tuple[Latency, string], semiring.Lexicographic[Latency, string]]
+// BestCaseTraceSolver is the lexicographic solver returning the fastest Latency chain and its exact StageTrace.
+type BestCaseTraceSolver = reducer.Solver[semiring.Tuple[Latency, StageTrace], semiring.Lexicographic[Latency, StageTrace]]
 
-// NewCriticalPathWitnessSolver constructs a guarded (TropicalMaxPlus, ShortLex) solver for critical-path stage witnesses.
-func NewCriticalPathWitnessSolver() CriticalPathWitnessSolver {
-	return CriticalPathWitnessSolver{
-		Rig: semiring.Lexicographic[Latency, string]{
+// NewCriticalPathTraceSolver constructs a guarded (TropicalMaxPlus, ShortLex) solver for critical-path stage traces.
+func NewCriticalPathTraceSolver() CriticalPathTraceSolver {
+	return CriticalPathTraceSolver{
+		Rig: semiring.Lexicographic[Latency, StageTrace]{
 			SemiringA: semiring.TropicalMaxPlus{},
 			SemiringB: semiring.ShortLex{},
 		},
-		Guard: reducer.LexicographicGuard[Latency, string](reducer.TropicalMaxPlusGuard(), nil),
+		Guard: reducer.LexicographicGuard[Latency, StageTrace](reducer.TropicalMaxPlusGuard(), nil),
 	}
 }
 
-// NewBestCasePathWitnessSolver constructs a guarded (TropicalMinPlus, ShortLex) solver for fastest-path stage witnesses.
-func NewBestCasePathWitnessSolver() BestCasePathWitnessSolver {
-	return BestCasePathWitnessSolver{
-		Rig: semiring.Lexicographic[Latency, string]{
+// NewBestCaseTraceSolver constructs a guarded (TropicalMinPlus, ShortLex) solver for fastest-path stage traces.
+func NewBestCaseTraceSolver() BestCaseTraceSolver {
+	return BestCaseTraceSolver{
+		Rig: semiring.Lexicographic[Latency, StageTrace]{
 			SemiringA: semiring.TropicalMinPlus{},
 			SemiringB: semiring.ShortLex{},
 		},
-		Guard: reducer.LexicographicGuard[Latency, string](reducer.TropicalMinPlusGuard(), nil),
+		Guard: reducer.LexicographicGuard[Latency, StageTrace](reducer.TropicalMinPlusGuard(), nil),
 	}
 }

@@ -48,12 +48,12 @@ func TestDomainSolvers_MUST_reduce_all_viterbi_aliases(t *testing.T) {
 	dv, _ := dwell.At(1, 3)
 	require.InDelta(t, 5.0, dv.ConditionalMean(), 1e-12)
 
-	mapPathRes, err := viterbi.NewNegLogMAPPathSolver().Reduce(ctx, reducer.Graph[semiring.Tuple[viterbi.Surprisal, string]]{
+	mapPathRes, err := viterbi.NewNegLogMAPPathSolver().Reduce(ctx, reducer.Graph[semiring.Tuple[viterbi.Surprisal, viterbi.StateSequence]]{
 		CapturingStates: caps,
-		Edges: []reducer.SemiringEdge[semiring.Tuple[viterbi.Surprisal, string]]{
-			{SourceNode: 1, TargetNode: 2, Weight: semiring.Tuple[viterbi.Surprisal, string]{First: -math.Log(0.8), Second: semiring.EncodeShortLexToken(2)}},
-			{SourceNode: 2, TargetNode: 3, Weight: semiring.Tuple[viterbi.Surprisal, string]{First: -math.Log(0.5), Second: semiring.EncodeShortLexToken(3)}},
-			{SourceNode: 1, TargetNode: 3, Weight: semiring.Tuple[viterbi.Surprisal, string]{First: -math.Log(0.1), Second: semiring.EncodeShortLexToken(3)}},
+		Edges: []reducer.SemiringEdge[semiring.Tuple[viterbi.Surprisal, viterbi.StateSequence]]{
+			{SourceNode: 1, TargetNode: 2, Weight: semiring.Tuple[viterbi.Surprisal, viterbi.StateSequence]{First: -math.Log(0.8), Second: semiring.EncodeShortLexToken(2)}},
+			{SourceNode: 2, TargetNode: 3, Weight: semiring.Tuple[viterbi.Surprisal, viterbi.StateSequence]{First: -math.Log(0.5), Second: semiring.EncodeShortLexToken(3)}},
+			{SourceNode: 1, TargetNode: 3, Weight: semiring.Tuple[viterbi.Surprisal, viterbi.StateSequence]{First: -math.Log(0.1), Second: semiring.EncodeShortLexToken(3)}},
 		},
 	})
 	require.NoError(t, err)

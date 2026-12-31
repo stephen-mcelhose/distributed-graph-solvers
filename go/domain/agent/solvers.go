@@ -19,6 +19,8 @@ type (
 	Probability = float64
 	// TokenCost is the token consumption of a workflow step.
 	TokenCost = float64
+	// TrajectoryTrace is the encoded step sequence along an agent trajectory (ShortLex token stream).
+	TrajectoryTrace = string
 )
 
 // RetryLoopGraph is the cyclic agent workflow graph carrying latency moments across retry loops.
@@ -107,16 +109,16 @@ func NewMinTokenPathSolver() MinTokenPathSolver {
 	return MinTokenPathSolver{Rig: semiring.TropicalMinPlus{}, Guard: reducer.TropicalMinPlusGuard()}
 }
 
-// MinTokenTrajectorySolver is the lexicographic solver returning lowest TokenCost and the exact winning step sequence.
-type MinTokenTrajectorySolver = reducer.Solver[semiring.Tuple[TokenCost, string], semiring.Lexicographic[TokenCost, string]]
+// MinTokenTrajectorySolver is the lexicographic solver returning lowest TokenCost and the exact winning TrajectoryTrace.
+type MinTokenTrajectorySolver = reducer.Solver[semiring.Tuple[TokenCost, TrajectoryTrace], semiring.Lexicographic[TokenCost, TrajectoryTrace]]
 
-// NewMinTokenTrajectorySolver constructs a guarded (TropicalMinPlus, ShortLex) solver for minimum-token trajectory witnesses.
+// NewMinTokenTrajectorySolver constructs a guarded (TropicalMinPlus, ShortLex) solver for minimum-token trajectory traces.
 func NewMinTokenTrajectorySolver() MinTokenTrajectorySolver {
 	return MinTokenTrajectorySolver{
-		Rig: semiring.Lexicographic[TokenCost, string]{
+		Rig: semiring.Lexicographic[TokenCost, TrajectoryTrace]{
 			SemiringA: semiring.TropicalMinPlus{},
 			SemiringB: semiring.ShortLex{},
 		},
-		Guard: reducer.LexicographicGuard[TokenCost, string](reducer.TropicalMinPlusGuard(), nil),
+		Guard: reducer.LexicographicGuard[TokenCost, TrajectoryTrace](reducer.TropicalMinPlusGuard(), nil),
 	}
 }

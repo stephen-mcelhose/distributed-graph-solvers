@@ -64,18 +64,18 @@ func TestDomainSolvers_MUST_reduce_all_agent_aliases(t *testing.T) {
 	tk, _ := tokRes.At(1, 3)
 	require.InDelta(t, 200.0, tk, 1e-12)
 
-	mtwRes, err := agent.NewMinTokenTrajectorySolver().Reduce(ctx, reducer.Graph[semiring.Tuple[agent.TokenCost, string]]{
+	mttRes, err := agent.NewMinTokenTrajectorySolver().Reduce(ctx, reducer.Graph[semiring.Tuple[agent.TokenCost, agent.TrajectoryTrace]]{
 		CapturingStates: caps,
-		Edges: []reducer.SemiringEdge[semiring.Tuple[agent.TokenCost, string]]{
-			{SourceNode: 1, TargetNode: 2, Weight: semiring.Tuple[agent.TokenCost, string]{First: 40, Second: semiring.EncodeShortLexToken(2)}},
-			{SourceNode: 2, TargetNode: 3, Weight: semiring.Tuple[agent.TokenCost, string]{First: 50, Second: semiring.EncodeShortLexToken(3)}},
-			{SourceNode: 1, TargetNode: 3, Weight: semiring.Tuple[agent.TokenCost, string]{First: 150, Second: semiring.EncodeShortLexToken(3)}},
+		Edges: []reducer.SemiringEdge[semiring.Tuple[agent.TokenCost, agent.TrajectoryTrace]]{
+			{SourceNode: 1, TargetNode: 2, Weight: semiring.Tuple[agent.TokenCost, agent.TrajectoryTrace]{First: 40, Second: semiring.EncodeShortLexToken(2)}},
+			{SourceNode: 2, TargetNode: 3, Weight: semiring.Tuple[agent.TokenCost, agent.TrajectoryTrace]{First: 50, Second: semiring.EncodeShortLexToken(3)}},
+			{SourceNode: 1, TargetNode: 3, Weight: semiring.Tuple[agent.TokenCost, agent.TrajectoryTrace]{First: 150, Second: semiring.EncodeShortLexToken(3)}},
 		},
 	})
 	require.NoError(t, err)
-	mtw, _ := mtwRes.At(1, 3)
-	require.InDelta(t, 90.0, mtw.First, 1e-12)
-	steps, err := semiring.DecodeShortLexTokens(mtw.Second)
+	mtt, _ := mttRes.At(1, 3)
+	require.InDelta(t, 90.0, mtt.First, 1e-12)
+	steps, err := semiring.DecodeShortLexTokens(mtt.Second)
 	require.NoError(t, err)
 	require.Equal(t, []int64{2, 3}, steps)
 }
