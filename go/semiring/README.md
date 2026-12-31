@@ -1,6 +1,6 @@
 # `go/semiring` — Star-Semiring Catalog & Algebraic Metadata
 
-Single source of truth for the algebraic properties, value domains, convergence hazards, and operational routing of all 12 star-semirings implementing [`Semiring[T]`](semiring.go).
+Single source of truth for the algebraic properties, value domains, convergence hazards, and operational routing of all 13 star-semirings implementing [`Semiring[T]`](semiring.go).
 
 ---
 
@@ -14,6 +14,7 @@ Single source of truth for the algebraic properties, value domains, convergence 
 | [`LinearField`](field.go) | `float64` | $\mathbb{R}$ | $a + b$ | $a \times b$ | `0.0` | `1.0` | $\frac{1}{1-a}$ ($+\infty$ near $1$) | No | Yes | Yes | Singularity / ill-conditioning → `StateReducer` ($\kappa_F$) | Electrical Kron / Laplacian ([`kron`](../domain/kron)) |
 | [`MaxProduct`](maxproduct.go) | `float64` | $[0, 1]$ | $\max(a,b)$ | $a \times b$ | `0.0` | `1.0` | `1.0` if $a \le 1$, else $+\infty$ | Yes | Yes | No | Weights $\notin [0,1]$ or 2-cycle $> 1$ → `reducer.MaxProductGuard()` | Viterbi MAP decoding ([`viterbi`](../domain/viterbi)) |
 | [`SumProduct`](sumproduct.go) | `float64` | $\mathbb{R}_{\ge 0}$ ($\rho(D) < 1$) | $a + b$ | $a \times b$ | `0.0` | `1.0` | $\frac{1}{1-a}$ ($+\infty$ if $a \ge 1$) | No | Yes | No | Spectral radius $\rho(D) \ge 1$ → `reducer.SumProductGuard()` | Graphical-model marginals ([`factor`](../domain/factor)) |
+| [`Expectation`](expectation.go) | `ExpectationValue` (`Probability`, `WeightedValue`) | $\mathbb{R}_{\ge 0} \times \mathbb{R}$ ($\rho(D_P) < 1$) | $(p_1+p_2, v_1+v_2)$ | $(p_1p_2, p_1v_2+p_2v_1)$ | `(0, 0)` | `(1, 0)` | $(\frac{1}{1-p}, \frac{v}{(1-p)^2})$ | No | Yes | No *(on `Probability`)*; Yes *(on `WeightedValue`)* | Spectral radius $\rho(D_P) \ge 1$ or non-finite `WeightedValue` → `reducer.ExpectationGuard()` | Single-pass probability + expected latency/cost/dwell time |
 | [`Log`](log.go) | `float64` | $\mathbb{R}_{\le 0} \cup \{-\infty\}$ | $\operatorname{logaddexp}(a,b)$ | $a + b$ | $-\infty$ | `0.0` | $-\ln(-\operatorname{expm1}(a))$ ($+\infty$ if $a \ge 0$) | No | Yes | No | Non-negative log-loop ($a \ge 0$) → `reducer.LogGuard()` | Log-space forward marginals ([`viterbi`](../domain/viterbi)) |
 | [`Boolean`](boolean.go) | `bool` | $\{\text{false}, \text{true}\}$ | $a \lor b$ | $a \land b$ | `false` | `true` | `true` | Yes | Yes | No | None (always convergent) | Reachability / isolation ([`netkat`](../domain/netkat)) |
 | [`Regexp`](regexp.go) | `string` | Formal languages over $\Sigma^*$ *(semiring modulo language equivalence, `C-15`)* | `(a\|b)` | `ab` | `"∅"` | `""` ($\varepsilon$) | `(a)*` (`""` for `"∅"` / `""`) | Yes | **No** | No | None (do not use `"∅"` as a literal label) | Path regex synthesis ([`netkat`](../domain/netkat)) |
@@ -64,7 +65,12 @@ Pick the story below that matches what you are trying to **measure** or **evolve
    > [!NOTE]
    > **Theory bridge:** *Kron reduction* of a *graph Laplacian* is just **generalized Y-$\Delta$ (star-mesh) circuit simplification** — replacing hidden interior resistors with equivalent direct wires between your external terminals ([Dörfler & Bullo 2013](https://arxiv.org/abs/1102.2950); [Wikipedia: Laplacian matrix](https://en.wikipedia.org/wiki/Laplacian_matrix)).
 
-8. **As a Data / Platform Engineer**, in order to measure **which exact upstream records or rules contributed to a boundary outcome**, consider [`Provenance`](provenance.go) — instead of collapsing weights to a single number, it carries a symbolic derivation expression showing every parallel alternative (`+`) and sequential dependency (`·`). Precondition: do not use the literal strings `"0"` or `"1"` as user labels.
+8. **As an AI Agent / Platform Engineer**, in order to measure **both end-to-end completion probability and conditional expected latency, cost, or dwell time across a cyclic retry loop in a single pass**, consider [`Expectation`](expectation.go) + [`ExpectationGuard`](../reducer/guards.go) — initialize each edge with `NewExpectationEdge(probability, stepValue)` so one scatter-gather pass returns both exact absorbing `Probability` and `ConditionalMean() = WeightedValue / Probability` across all infinite retry counts (collapsing two-pass `SumProduct` + `ExpectedInteriorSojourn` into one reduction). Precondition: internal retry loops must eventually exit — cycle probabilities strictly $< 1$ (spectral radius $\rho(D_P) < 1$) and finite step values.
+
+   > [!NOTE]
+   > **Theory bridge:** The *Expectation semiring* (first-order dual numbers) is like **carrying a probability and a running expected-cost/dwell-time ledger (sojourn time) side by side using the product rule** $(p_1 p_2,\; p_1 v_2 + p_2 v_1)$, so matrix elimination simultaneously computes total probability and expected path value ([Li & Eisner, EMNLP 2009](https://aclanthology.org/D09-1005/)).
+
+9. **As a Data / Platform Engineer**, in order to measure **which exact upstream records or rules contributed to a boundary outcome**, consider [`Provenance`](provenance.go) — instead of collapsing weights to a single number, it carries a symbolic derivation expression showing every parallel alternative (`+`) and sequential dependency (`·`). Precondition: do not use the literal strings `"0"` or `"1"` as user labels.
 
    > [!NOTE]
    > **Theory bridge:** *Provenance semirings* are like **algebraic data lineage** — treating query joins as multiplication (`·`) and unions as addition (`+`) so the final cell records *how* an answer was derived, not just its numeric value ([Green et al., PODS 2007](https://web.cs.ucdavis.edu/~green/papers/pods07.pdf)).
