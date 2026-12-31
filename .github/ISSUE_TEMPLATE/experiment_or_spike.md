@@ -2,8 +2,10 @@
 name: Experiment or Spike
 about: Propose a falsifiable experiment or architecture spike (never assume unproven claims at face value)
 title: "SPIKE: "
-labels: []
+labels: ["spike"]
 ---
+
+<!-- Assign Milestone to one of the 5 Epics: Formal Verification & Core Algebra | New Semirings & Domain Frontends | Knowledge Graphs & Agent Evolvers | Distributed Scale, Streaming & Telemetry | Developer Experience, Docs & learn/ (and add `quick-win` label if small/bounded). -->
 
 ## Operational Question & Motivation
 <!-- What hypothesis or architectural trade-off are we testing? Lead with plain operational language and assume zero prior chat context. -->

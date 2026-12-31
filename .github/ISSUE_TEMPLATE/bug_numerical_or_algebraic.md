@@ -2,8 +2,10 @@
 name: Numerical / Algebraic Bug Fix
 about: Report an IEEE-754 edge case, guard hole, semiring axiom violation, or test/audit defect with a concrete counterexample
 title: "fix(<pkg>): "
-labels: []
+labels: ["bug"]
 ---
+
+<!-- Assign Milestone to one of the 5 Epics: Formal Verification & Core Algebra | New Semirings & Domain Frontends | Knowledge Graphs & Agent Evolvers | Distributed Scale, Streaming & Telemetry | Developer Experience, Docs & learn/ (and add `quick-win` label if small/bounded). -->
 
 ## Severity & Scope
 - **Severity:** `P0 (blocking math/correctness bug)` | `P1 (guard/precondition/concurrency gap)` | `P2 (polish)`

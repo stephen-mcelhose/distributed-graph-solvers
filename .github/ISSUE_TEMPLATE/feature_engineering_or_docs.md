@@ -2,8 +2,10 @@
 name: Engineering / Docs / Learn Feature
 about: Propose a feature, refactor, interactive learn/ demo, adapter, or documentation improvement (no new semiring math)
 title: "feat(<pkg>): "
-labels: []
+labels: ["enhancement"]
 ---
+
+<!-- Assign Milestone to one of the 5 Epics: Formal Verification & Core Algebra | New Semirings & Domain Frontends | Knowledge Graphs & Agent Evolvers | Distributed Scale, Streaming & Telemetry | Developer Experience, Docs & learn/ (and add `quick-win` label if small/bounded). -->
 
 ## Plain-English Operational Goal & Use Cases
 <!-- Lead with concrete engineering value and assume zero prior chat context. -->

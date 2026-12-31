@@ -2,8 +2,10 @@
 name: Math / Solver Feature
 about: Propose a new semiring, combinator, guard, solver, or domain frontend with full algebraic and testing rigor
 title: "feat(<pkg>): "
-labels: []
+labels: ["enhancement", "math-core"]
 ---
+
+<!-- Assign Milestone to one of the 5 Epics: Formal Verification & Core Algebra | New Semirings & Domain Frontends | Knowledge Graphs & Agent Evolvers | Distributed Scale, Streaming & Telemetry | Developer Experience, Docs & learn/ (and add `quick-win` label if small/bounded). -->
 
 ## Plain-English Operational Goal & Use Cases
 <!-- Lead with concrete engineering value (DevOps, distributed systems, agentic workflows, etc.) before formal math. Assume the reader has zero prior chat context. -->
