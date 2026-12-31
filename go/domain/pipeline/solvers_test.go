@@ -85,4 +85,34 @@ func TestDomainSolvers_MUST_reduce_all_pipeline_aliases(t *testing.T) {
 	require.NoError(t, err)
 	p, _ := probRes.At(1, 3)
 	require.InDelta(t, 0.25, p, 1e-12)
+
+	cpwRes, err := pipeline.NewCriticalPathWitnessSolver().Reduce(ctx, reducer.Graph[semiring.Tuple[pipeline.Latency, string]]{
+		CapturingStates: caps,
+		Edges: []reducer.SemiringEdge[semiring.Tuple[pipeline.Latency, string]]{
+			{SourceNode: 1, TargetNode: 2, Weight: semiring.Tuple[pipeline.Latency, string]{First: 10, Second: semiring.EncodeShortLexToken(2)}},
+			{SourceNode: 2, TargetNode: 3, Weight: semiring.Tuple[pipeline.Latency, string]{First: 15, Second: semiring.EncodeShortLexToken(3)}},
+			{SourceNode: 1, TargetNode: 3, Weight: semiring.Tuple[pipeline.Latency, string]{First: 12, Second: semiring.EncodeShortLexToken(3)}},
+		},
+	})
+	require.NoError(t, err)
+	cpw, _ := cpwRes.At(1, 3)
+	require.InDelta(t, 25.0, cpw.First, 1e-12)
+	cpPath, err := semiring.DecodeShortLexTokens(cpw.Second)
+	require.NoError(t, err)
+	require.Equal(t, []int64{2, 3}, cpPath)
+
+	bcwRes, err := pipeline.NewBestCasePathWitnessSolver().Reduce(ctx, reducer.Graph[semiring.Tuple[pipeline.Latency, string]]{
+		CapturingStates: caps,
+		Edges: []reducer.SemiringEdge[semiring.Tuple[pipeline.Latency, string]]{
+			{SourceNode: 1, TargetNode: 2, Weight: semiring.Tuple[pipeline.Latency, string]{First: 10, Second: semiring.EncodeShortLexToken(2)}},
+			{SourceNode: 2, TargetNode: 3, Weight: semiring.Tuple[pipeline.Latency, string]{First: 15, Second: semiring.EncodeShortLexToken(3)}},
+			{SourceNode: 1, TargetNode: 3, Weight: semiring.Tuple[pipeline.Latency, string]{First: 12, Second: semiring.EncodeShortLexToken(3)}},
+		},
+	})
+	require.NoError(t, err)
+	bcw, _ := bcwRes.At(1, 3)
+	require.InDelta(t, 12.0, bcw.First, 1e-12)
+	bcPath, err := semiring.DecodeShortLexTokens(bcw.Second)
+	require.NoError(t, err)
+	require.Equal(t, []int64{3}, bcPath)
 }

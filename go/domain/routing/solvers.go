@@ -134,3 +134,17 @@ type ExpectedRouteLatencySolver = reducer.Solver[semiring.ExpectationValue, semi
 func NewExpectedRouteLatencySolver() ExpectedRouteLatencySolver {
 	return ExpectedRouteLatencySolver{Rig: semiring.Expectation{}, Guard: reducer.ExpectationGuard()}
 }
+
+// ShortestPathWitnessSolver is the lexicographic solver returning minimum Latency and its exact router hop sequence.
+type ShortestPathWitnessSolver = reducer.Solver[semiring.Tuple[Latency, string], semiring.Lexicographic[Latency, string]]
+
+// NewShortestPathWitnessSolver constructs a guarded (TropicalMinPlus, ShortLex) solver for shortest-path hop witnesses.
+func NewShortestPathWitnessSolver() ShortestPathWitnessSolver {
+	return ShortestPathWitnessSolver{
+		Rig: semiring.Lexicographic[Latency, string]{
+			SemiringA: semiring.TropicalMinPlus{},
+			SemiringB: semiring.ShortLex{},
+		},
+		Guard: reducer.LexicographicGuard[Latency, string](reducer.TropicalMinPlusGuard(), nil),
+	}
+}

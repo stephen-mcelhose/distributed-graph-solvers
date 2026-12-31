@@ -321,7 +321,8 @@
             <option value="fastest">⏱️ Fastest Route (best-case min latency)</option>
             <option value="expected">🎯 Expected Latency + Retries (avg &amp; spread)</option>
             <option value="widest">🌊 Widest Pipe (single stream, max bottleneck)</option>
-            <option value="maxflow">🌊+ Splittable Max-Flow (composed from Bottleneck)</option>
+            <option value="maxflow">🌊+ Splittable Max-Flow (Pure Semiring: Bottleneck + ShortLex)</option>
+            <option value="maxflow_dijkstra">🌊⚡ Splittable Max-Flow (Dijkstra Baseline — O(V²)/round)</option>
             <option value="reachable">🔌 Reachability / Continuity (yes/no)</option>
             <option value="probability">🎲 Total Path Weight + Retries</option>
           </select>
@@ -812,15 +813,36 @@
           { from: 1, to: 4, weight: 20 }, { from: 4, to: 6, weight: 18 },
           { from: 6, to: 2, weight: cap62 }, { from: 3, to: 6, weight: 15 },
         ],
-        aha: "Composability in action: capacitated Max-Flow cannot be solved by a single scalar semiring (shared wire caps break distributivity). Instead, we compose our Bottleneck (max, min) reducer with a residual-capacity loop — finding the widest remaining path each round until the cut saturates.",
-        rigType: "Composed: Bottleneck + Residual-Capacity Loop",
-        rigApi: "routing.ComputeMaxFlow(ctx, topology, src, sink)",
-        rigUrl: "@REPO@/go/domain/routing/maxflow.go",
+        aha: "Distributivity = stateless local pruning. Shared wire caps break distributivity, and single-pass Lexicographic[Bottleneck, ShortLex] also breaks it (a downstream choke can tie two upstream widths). Moving residual state to the outer loop and freezing the threshold (c ≥ w*) between Pass 1 (Bottleneck) and Pass 2 (ShortLex) makes Max-Flow 100% pure semirings — zero Dijkstra. ShortLex is single-witness provenance: it prunes exponential Provenance/Regexp lineage down to one O(V) winning path.",
+        rigType: "Pure Semiring: 2-Pass Bottleneck + ShortLex (Zero Dijkstra)",
+        rigApi: "maxflow.ComputeMaxFlowSemiring(ctx, topology, src, sink)",
+        rigUrl: "@REPO@/learn/internal/maxflow/maxflow.go",
         rigRows: [
-          ["Why compose?", "(+, min) violates distributivity on shared wire Step 6 → Door 2"],
-          ["Inner Fold", "Bottleneck (max, min) finds widest remaining path each round"],
-          ["Transform", "Subtract pushed flow from forward edges, add to reverse edges"],
-          ["Stop", "Halts when residual Bottleneck(Door 1 → Door 2) reaches 0"]
+          ["Why 2 passes?", "Shared caps & Lex[Bottleneck, ShortLex] break distributivity; thresholding (c ≥ w*) restores it"],
+          ["Pass 1", "Bottleneck (max, min) computes exact widest remaining capacity w*"],
+          ["Pass 2", "ShortLex (min_shortlex, concat) extracts the fewest-hop witness path on edges ≥ w*"],
+          ["vs. Provenance", "Provenance/Regexp keep ALL paths (exponential); ShortLex keeps 1 winning witness (O(V))"],
+          ["vs. Dijkstra", "Semiring is O(V³)/round (all-pairs); switch to Dijkstra Baseline for O(V²)/round in production"]
+        ]
+      },
+      maxflow_dijkstra: {
+        unit: "Gbps",
+        loopLabel: "Shared exit wire Step 6 → Door 2 capacity (Gbps)",
+        min: 10, max: 40, step: 2, def: 22,
+        edges: (cap62) => [
+          { from: 1, to: 3, weight: 25 },
+          { from: 3, to: 5, weight: 10 }, { from: 5, to: 2, weight: 30 },
+          { from: 1, to: 4, weight: 20 }, { from: 4, to: 6, weight: 18 },
+          { from: 6, to: 2, weight: cap62 }, { from: 3, to: 6, weight: 15 },
+        ],
+        aha: "Honest engineering trade-off: identical TotalFlow to the 2-pass Bottleneck + ShortLex semiring solver, but O(V²) per round instead of O(V³) because each augmenting round only needs a single s→t path rather than all-pairs boundary closure.",
+        rigType: "Classical Residual-Graph Baseline (Widest-Path Dijkstra)",
+        rigApi: "maxflow.ComputeMaxFlowDijkstra(ctx, topology, src, sink)",
+        rigUrl: "@REPO@/learn/internal/maxflow/maxflow.go",
+        rigRows: [
+          ["Algorithm", "Greedy widest-path Dijkstra on residual capacities (no ceremonial semiring call)"],
+          ["Complexity", "O(V²) / O(E log V) per round — strictly faster than O(V³) all-pairs semiring closure"],
+          ["Parity", "Produces identical TotalFlow to ComputeMaxFlowSemiring (verified via rapid property tests)"]
         ]
       },
       reachable: {
@@ -939,7 +961,7 @@
       if (meter === "widest") {
         return `Bottleneck capacity of each single Door 1 → Door 2 path:\n• 1→3→5→2: min(25, 10, 30) = 10 Gbps\n• 1→3→6→2: min(25, 15, 22) = 15 Gbps\n• 1→4→6→2: min(20, 18, 22) = 18 Gbps\nWidest single stream = max(10, 15, 18) = 18 Gbps. Node 3's loop (${loop} Gbps) never widens a bottleneck.`;
       }
-      if (meter === "maxflow") {
+      if (meter === "maxflow" || meter === "maxflow_dijkstra") {
         const cap62 = loop;
         const into6 = Math.min(cap62, 18 + 15);
         const total = 10 + into6;
@@ -1089,10 +1111,11 @@
 
       document.getElementById("stepPill").textContent = `Step ${currentStep} / ${evoSteps.length - 1}`;
       let narr;
-      if (meter === "maxflow") {
+      if (meter === "maxflow" || meter === "maxflow_dijkstra") {
+        const engine = meter === "maxflow" ? "2-pass Bottleneck + ShortLex semiring" : "Dijkstra baseline";
         narr = currentStep === 0
-          ? `Initial capacities (${evoSteps.length - 1} Bottleneck augmentation rounds). Click Next Fold ▶ to push flow along the widest remaining path.`
-          : `Round ${step.pass}: pushed widest augmenting path ${step.pivotNodes.join(" → ")} and updated residual capacities (${step.edges.length} residual edges left).`;
+          ? `Initial capacities (${evoSteps.length - 1} ${engine} rounds). Click Next Fold ▶ to push flow along the widest remaining path.`
+          : `Round ${step.pass} (${engine}): pushed widest augmenting path ${step.pivotNodes.join(" → ")} and updated residual capacities (${step.edges.length} residual edges left).`;
       } else {
         narr = currentStep === 0
           ? `Initial subsystem graph (${step.activeNodes.length} active nodes). Highlighted blue nodes ${JSON.stringify(nextStep ? nextStep.pivotNodes : [])} fold next.`

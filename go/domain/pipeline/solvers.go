@@ -102,3 +102,31 @@ func NewCriticalPathSolver() CriticalPathSolver {
 func NewCompletionProbabilitySolver() CompletionProbabilitySolver {
 	return CompletionProbabilitySolver{Rig: semiring.SumProduct{}, Guard: reducer.SumProductGuard()}
 }
+
+// CriticalPathWitnessSolver is the lexicographic solver returning the longest Latency chain and its exact stage sequence.
+type CriticalPathWitnessSolver = reducer.Solver[semiring.Tuple[Latency, string], semiring.Lexicographic[Latency, string]]
+
+// BestCasePathWitnessSolver is the lexicographic solver returning the fastest Latency chain and its exact stage sequence.
+type BestCasePathWitnessSolver = reducer.Solver[semiring.Tuple[Latency, string], semiring.Lexicographic[Latency, string]]
+
+// NewCriticalPathWitnessSolver constructs a guarded (TropicalMaxPlus, ShortLex) solver for critical-path stage witnesses.
+func NewCriticalPathWitnessSolver() CriticalPathWitnessSolver {
+	return CriticalPathWitnessSolver{
+		Rig: semiring.Lexicographic[Latency, string]{
+			SemiringA: semiring.TropicalMaxPlus{},
+			SemiringB: semiring.ShortLex{},
+		},
+		Guard: reducer.LexicographicGuard[Latency, string](reducer.TropicalMaxPlusGuard(), nil),
+	}
+}
+
+// NewBestCasePathWitnessSolver constructs a guarded (TropicalMinPlus, ShortLex) solver for fastest-path stage witnesses.
+func NewBestCasePathWitnessSolver() BestCasePathWitnessSolver {
+	return BestCasePathWitnessSolver{
+		Rig: semiring.Lexicographic[Latency, string]{
+			SemiringA: semiring.TropicalMinPlus{},
+			SemiringB: semiring.ShortLex{},
+		},
+		Guard: reducer.LexicographicGuard[Latency, string](reducer.TropicalMinPlusGuard(), nil),
+	}
+}

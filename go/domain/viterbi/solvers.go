@@ -63,3 +63,17 @@ type ExpectedStateDwellTrellisSolver = reducer.Solver[semiring.ExpectationValue,
 func NewExpectedStateDwellTrellisSolver() ExpectedStateDwellTrellisSolver {
 	return ExpectedStateDwellTrellisSolver{Rig: semiring.Expectation{}, Guard: reducer.ExpectationGuard()}
 }
+
+// NegLogMAPPathSolver is the lexicographic solver returning minimum Surprisal (-log p) and the exact MAP hidden-state sequence.
+type NegLogMAPPathSolver = reducer.Solver[semiring.Tuple[Surprisal, string], semiring.Lexicographic[Surprisal, string]]
+
+// NewNegLogMAPPathSolver constructs a guarded (TropicalMinPlus, ShortLex) solver for exact Viterbi MAP path decoding.
+func NewNegLogMAPPathSolver() NegLogMAPPathSolver {
+	return NegLogMAPPathSolver{
+		Rig: semiring.Lexicographic[Surprisal, string]{
+			SemiringA: semiring.TropicalMinPlus{},
+			SemiringB: semiring.ShortLex{},
+		},
+		Guard: reducer.LexicographicGuard[Surprisal, string](reducer.TropicalMinPlusGuard(), nil),
+	}
+}

@@ -106,3 +106,17 @@ func NewResolutionProbabilitySolver() ResolutionProbabilitySolver {
 func NewMinTokenPathSolver() MinTokenPathSolver {
 	return MinTokenPathSolver{Rig: semiring.TropicalMinPlus{}, Guard: reducer.TropicalMinPlusGuard()}
 }
+
+// MinTokenTrajectorySolver is the lexicographic solver returning lowest TokenCost and the exact winning step sequence.
+type MinTokenTrajectorySolver = reducer.Solver[semiring.Tuple[TokenCost, string], semiring.Lexicographic[TokenCost, string]]
+
+// NewMinTokenTrajectorySolver constructs a guarded (TropicalMinPlus, ShortLex) solver for minimum-token trajectory witnesses.
+func NewMinTokenTrajectorySolver() MinTokenTrajectorySolver {
+	return MinTokenTrajectorySolver{
+		Rig: semiring.Lexicographic[TokenCost, string]{
+			SemiringA: semiring.TropicalMinPlus{},
+			SemiringB: semiring.ShortLex{},
+		},
+		Guard: reducer.LexicographicGuard[TokenCost, string](reducer.TropicalMinPlusGuard(), nil),
+	}
+}
