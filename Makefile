@@ -1,13 +1,15 @@
 .DEFAULT_GOAL := help
+SHELL := /bin/bash
 
 UV ?= uv
 DB_PATH ?= data/dgs.db
 SPEC_DIR ?= docs/specs
+BLAS_ENV := OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 
 .PHONY: help sync test test-unit test-claims lint fmt fmt-check prose-check integration-check check \
-	specs specs-graph specs-semiring specs-reducer specs-measurement sql-doc \
-	go-fmt go-fmt-check go-fix go-vet go-lint go-test go-doc go-check go-bench \
-	migrate db-reset seed bench clean
+	specs specs-graph specs-semiring specs-reducer specs-measurement sql-doc py-doc \
+	go-fmt go-fmt-check go-fix go-vet go-lint go-test go-doc go-check go-bench go-bench-reducer \
+	migrate db-reset seed bench bench-paper benchstat clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -92,8 +94,41 @@ go-doc: ## Render Go package documentation for public packages
 
 go-check: go-fmt-check go-vet go-test ## Run Go format check, vet, and race-checked tests
 
-go-bench: ## Run Go StateReducer benchmarks against seeded DB_PATH
+go-bench: ## Run fast daily Go StateReducer benchmarks against seeded DB_PATH
+	@test -f "$(DB_PATH)" || { echo "Missing $(DB_PATH); run 'make seed' first."; exit 1; }
 	cd go && DGS_DB_PATH="$(abspath $(DB_PATH))" go test -run='^$$' -bench=BenchmarkReduce -benchmem ./internal/sqliteadapter
+
+go-bench-reducer: ## Run fast daily Go semiring scatter-gather and hierarchical benchmarks (split -cpu)
+	cd go && go test -run='^$$' -bench='Benchmark(ReduceSemiring|Hierarchical1000Node)' -benchmem -cpu=1 ./reducer
+	cd go && go test -run='^$$' -bench='Benchmark(ReduceSemiring|Hierarchical1000Node)' -benchmem -cpu=4 ./reducer
+
+bench-paper: db-reset seed ## Run full publication-grade benchmark sweep (30 Py samples >=200ms + Go -count=10 split -cpu=1/4/8)
+	@set -o pipefail; \
+	mkdir -p data/bench; \
+	sha=$$(git rev-parse --short HEAD 2>/dev/null || echo unknown); \
+	dirty=$$(test -n "$$(git status --porcelain 2>/dev/null)" && echo true || echo false); \
+	$(BLAS_ENV) $(UV) run python benchmarks/run_bench.py $(DB_PATH) --no-record --repeats 30 --warmup 3 --min-sample-ms 200 --output data/bench/python_sqlite.json; \
+	{ echo "# sha=$$sha dirty=$$dirty gomaxprocs=default cmd=go test -run='^\$$' -bench=BenchmarkReduce -benchmem -count=10 ./internal/sqliteadapter"; \
+	  (cd go && DGS_DB_PATH="$(abspath $(DB_PATH))" go test -run='^$$' -bench=BenchmarkReduce -benchmem -count=10 ./internal/sqliteadapter); \
+	} | tee data/bench/go_sqlite.txt; \
+	for cpu in 1 4 8; do \
+	  { echo "# sha=$$sha dirty=$$dirty gomaxprocs=$$cpu cmd=go test -run='^\$$' -bench='Benchmark(ReduceSemiring|Hierarchical1000Node)' -benchmem -count=10 -cpu=$$cpu ./reducer"; \
+	    (cd go && go test -run='^$$' -bench='Benchmark(ReduceSemiring|Hierarchical1000Node)' -benchmem -count=10 -cpu=$$cpu ./reducer); \
+	  } | tee "data/bench/go_reducer_cpu$$cpu.txt"; \
+	done
+
+benchstat: ## Summarize Go benchmark files with benchstat (or offline exact Mann-Whitney U fallback)
+	@if command -v benchstat >/dev/null 2>&1; then \
+	  benchstat data/bench/go_sqlite.txt; \
+	  benchstat data/bench/go_reducer_cpu1.txt data/bench/go_reducer_cpu4.txt; \
+	  benchstat data/bench/go_reducer_cpu1.txt data/bench/go_reducer_cpu8.txt; \
+	else \
+	  $(UV) run python scripts/benchstat_summary.py data/bench/go_sqlite.txt data/bench/go_reducer_cpu1.txt data/bench/go_reducer_cpu4.txt data/bench/go_reducer_cpu8.txt; \
+	  echo ""; \
+	  $(UV) run python scripts/benchstat_summary.py --compare data/bench/go_reducer_cpu1.txt data/bench/go_reducer_cpu4.txt; \
+	  echo ""; \
+	  $(UV) run python scripts/benchstat_summary.py --compare data/bench/go_reducer_cpu1.txt data/bench/go_reducer_cpu8.txt; \
+	fi
 
 migrate: ## Apply SQL migrations to DB_PATH (default: data/dgs.db)
 	@mkdir -p $(dir $(DB_PATH))
@@ -106,8 +141,8 @@ db-reset: ## Delete DB_PATH and re-apply all migrations
 seed: migrate ## Seed repeatable benchmark datasets into DB_PATH
 	$(UV) run python benchmarks/seed_db.py $(DB_PATH)
 
-bench: ## Run benchmarks against DB_PATH
-	$(UV) run python benchmarks/run_bench.py $(DB_PATH)
+bench: ## Run fast daily Python/SQLite benchmarks against DB_PATH
+	$(BLAS_ENV) $(UV) run python benchmarks/run_bench.py $(DB_PATH) --repeats 5 --warmup 2 --min-sample-ms 20
 
 clean: ## Remove caches and local SQLite databases
 	rm -rf .pytest_cache .ruff_cache data

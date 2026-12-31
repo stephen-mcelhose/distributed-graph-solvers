@@ -104,9 +104,8 @@ class SqliteSemiringReducer:
         if binding is None:
             raise ValueError(f"unsupported SQL semiring operator_kind: {operator_kind}")
 
-        self._validate_dataset_header(dataset_id, operator_kind)
-
         start = time.perf_counter()
+        self._validate_dataset_header(dataset_id, operator_kind)
         all_nodes = self._discover_nodes(dataset_id, capturing_states)
         capturing_set = set(capturing_states)
         eliminable = [n for n in all_nodes if n not in capturing_set]
@@ -135,17 +134,18 @@ class SqliteSemiringReducer:
                 curr_table = next_table
 
             reduced = self._read_boundary_matrix(curr_table, capturing_states, binding)
-            elapsed_ms = (time.perf_counter() - start) * 1000.0
-            return ReductionResult(
-                dataset_id=dataset_id,
-                capturing_states=capturing_states,
-                reduced_matrix=reduced,
-                elimination_passes=passes,
-                elapsed_ms=elapsed_ms,
-            )
         finally:
             for tbl in created_tables:
                 self._connection.execute(f"DROP TABLE IF EXISTS temp.{tbl}")
+
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        return ReductionResult(
+            dataset_id=dataset_id,
+            capturing_states=capturing_states,
+            reduced_matrix=reduced,
+            elimination_passes=passes,
+            elapsed_ms=elapsed_ms,
+        )
 
     def _validate_dataset_header(
         self,
