@@ -13,6 +13,8 @@ type (
 	LogProbability = float64
 	// Surprisal is a non-negative negative-log-likelihood -log(p) >= 0.
 	Surprisal = float64
+	// StateSequence is the encoded hidden-state sequence along a decoded trellis path (ShortLex token stream).
+	StateSequence = string
 )
 
 // MAPTrellisGraph is the discrete HMM trellis weighted by transition Probability.
@@ -62,4 +64,18 @@ type ExpectedStateDwellTrellisSolver = reducer.Solver[semiring.ExpectationValue,
 // NewExpectedStateDwellTrellisSolver constructs a guarded Expectation solver for expected trellis dwell time.
 func NewExpectedStateDwellTrellisSolver() ExpectedStateDwellTrellisSolver {
 	return ExpectedStateDwellTrellisSolver{Rig: semiring.Expectation{}, Guard: reducer.ExpectationGuard()}
+}
+
+// NegLogMAPPathSolver is the lexicographic solver returning minimum Surprisal (-log p) and the exact MAP StateSequence.
+type NegLogMAPPathSolver = reducer.Solver[semiring.Tuple[Surprisal, StateSequence], semiring.Lexicographic[Surprisal, StateSequence]]
+
+// NewNegLogMAPPathSolver constructs a guarded (TropicalMinPlus, ShortLex) solver for exact Viterbi MAP path decoding.
+func NewNegLogMAPPathSolver() NegLogMAPPathSolver {
+	return NegLogMAPPathSolver{
+		Rig: semiring.Lexicographic[Surprisal, StateSequence]{
+			SemiringA: semiring.TropicalMinPlus{},
+			SemiringB: semiring.ShortLex{},
+		},
+		Guard: reducer.LexicographicGuard[Surprisal, StateSequence](reducer.TropicalMinPlusGuard(), nil),
+	}
 }

@@ -17,6 +17,8 @@ type (
 	LineageTag = string
 	// FaultReachable is the boolean upstream-to-boundary fault propagation flag.
 	FaultReachable = bool
+	// StageTrace is the encoded stage sequence along an execution path (ShortLex token stream).
+	StageTrace = string
 )
 
 // SLADwellGraph is the service-stage graph carrying transition probability and per-step metric.
@@ -101,4 +103,32 @@ func NewCriticalPathSolver() CriticalPathSolver {
 // NewCompletionProbabilitySolver constructs a guarded SumProduct solver for total completion probability.
 func NewCompletionProbabilitySolver() CompletionProbabilitySolver {
 	return CompletionProbabilitySolver{Rig: semiring.SumProduct{}, Guard: reducer.SumProductGuard()}
+}
+
+// CriticalPathTraceSolver is the lexicographic solver returning the longest Latency chain and its exact StageTrace.
+type CriticalPathTraceSolver = reducer.Solver[semiring.Tuple[Latency, StageTrace], semiring.Lexicographic[Latency, StageTrace]]
+
+// BestCaseTraceSolver is the lexicographic solver returning the fastest Latency chain and its exact StageTrace.
+type BestCaseTraceSolver = reducer.Solver[semiring.Tuple[Latency, StageTrace], semiring.Lexicographic[Latency, StageTrace]]
+
+// NewCriticalPathTraceSolver constructs a guarded (TropicalMaxPlus, ShortLex) solver for critical-path stage traces.
+func NewCriticalPathTraceSolver() CriticalPathTraceSolver {
+	return CriticalPathTraceSolver{
+		Rig: semiring.Lexicographic[Latency, StageTrace]{
+			SemiringA: semiring.TropicalMaxPlus{},
+			SemiringB: semiring.ShortLex{},
+		},
+		Guard: reducer.LexicographicGuard[Latency, StageTrace](reducer.TropicalMaxPlusGuard(), nil),
+	}
+}
+
+// NewBestCaseTraceSolver constructs a guarded (TropicalMinPlus, ShortLex) solver for fastest-path stage traces.
+func NewBestCaseTraceSolver() BestCaseTraceSolver {
+	return BestCaseTraceSolver{
+		Rig: semiring.Lexicographic[Latency, StageTrace]{
+			SemiringA: semiring.TropicalMinPlus{},
+			SemiringB: semiring.ShortLex{},
+		},
+		Guard: reducer.LexicographicGuard[Latency, StageTrace](reducer.TropicalMinPlusGuard(), nil),
+	}
 }

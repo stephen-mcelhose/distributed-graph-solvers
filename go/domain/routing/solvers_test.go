@@ -120,4 +120,19 @@ func TestDomainSolvers_MUST_reduce_and_guard_all_routing_aliases(t *testing.T) {
 	require.NoError(t, err)
 	gotExp, _ := expRes.At(1, 3)
 	require.InDelta(t, 15.0, gotExp.ConditionalMean(), 1e-12)
+
+	srtRes, err := routing.NewShortestRouteTraceSolver().Reduce(ctx, reducer.Graph[semiring.Tuple[routing.Latency, routing.RouteTrace]]{
+		CapturingStates: caps,
+		Edges: []reducer.SemiringEdge[semiring.Tuple[routing.Latency, routing.RouteTrace]]{
+			{SourceNode: 1, TargetNode: 2, Weight: semiring.Tuple[routing.Latency, routing.RouteTrace]{First: 2, Second: semiring.EncodeShortLexToken(2)}},
+			{SourceNode: 2, TargetNode: 3, Weight: semiring.Tuple[routing.Latency, routing.RouteTrace]{First: 3, Second: semiring.EncodeShortLexToken(3)}},
+			{SourceNode: 1, TargetNode: 3, Weight: semiring.Tuple[routing.Latency, routing.RouteTrace]{First: 9, Second: semiring.EncodeShortLexToken(3)}},
+		},
+	})
+	require.NoError(t, err)
+	srt, _ := srtRes.At(1, 3)
+	require.InDelta(t, 5.0, srt.First, 1e-12)
+	hops, err := semiring.DecodeShortLexTokens(srt.Second)
+	require.NoError(t, err)
+	require.Equal(t, []int64{2, 3}, hops)
 }

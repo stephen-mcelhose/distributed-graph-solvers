@@ -20,6 +20,7 @@ import (
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
+	"github.com/stephen-mcelhose/distributed-graph-solvers/learn/internal/maxflow"
 )
 
 type foldEdgeInput struct {
@@ -286,16 +287,23 @@ func traceFold(_ js.Value, args []js.Value) any {
 		})
 
 	case "maxflow":
-		return marshalJSON(runComposedMaxFlow(ctx, req))
+		return marshalJSON(runComposedMaxFlow(ctx, req, false))
+	case "maxflow_dijkstra":
+		return marshalJSON(runComposedMaxFlow(ctx, req, true))
 	default:
 		return marshalJSON(foldResponse{OK: false, Error: fmt.Sprintf("unknown meter %q", req.Meter)})
 	}
 }
 
-// runComposedMaxFlow delegates directly to routing.ComputeMaxFlow (composed from Bottleneck).
-func runComposedMaxFlow(ctx context.Context, req foldRequest) foldResponse {
+// runComposedMaxFlow runs either the 2-pass pure-semiring solver (Bottleneck + ShortLex)
+// or the classical O(V^2) widest-path Dijkstra baseline for side-by-side comparison.
+func runComposedMaxFlow(ctx context.Context, req foldRequest, useDijkstra bool) foldResponse {
+	meter := "maxflow"
+	if useDijkstra {
+		meter = "maxflow_dijkstra"
+	}
 	if len(req.CapturingStates) < 2 {
-		return foldResponse{OK: false, Meter: "maxflow", Error: "need at least 2 boundary doors (source, sink)"}
+		return foldResponse{OK: false, Meter: meter, Error: "need at least 2 boundary doors (source, sink)"}
 	}
 	src := graph.NodeID(req.CapturingStates[0])
 	sink := graph.NodeID(req.CapturingStates[1])
@@ -307,12 +315,21 @@ func runComposedMaxFlow(ctx context.Context, req foldRequest) foldResponse {
 			Weight: e.Weight,
 		}
 	}
-	res, err := routing.ComputeMaxFlow(ctx, routing.Topology{
+	topo := routing.Topology{
 		BoundaryRouters: graph.CapturingStates{src, sink},
 		Links:           links,
-	}, src, sink)
+	}
+	var (
+		res maxflow.Result
+		err error
+	)
+	if useDijkstra {
+		res, err = maxflow.ComputeMaxFlowDijkstra(ctx, topo, src, sink)
+	} else {
+		res, err = maxflow.ComputeMaxFlowSemiring(ctx, topo, src, sink)
+	}
 	if err != nil {
-		return foldResponse{OK: false, Meter: "maxflow", Error: err.Error()}
+		return foldResponse{OK: false, Meter: meter, Error: err.Error()}
 	}
 
 	toTraceEdges := func(ls []routing.Link) []traceEdgeOut {
@@ -339,7 +356,7 @@ func runComposedMaxFlow(ctx context.Context, req foldRequest) foldResponse {
 	}
 	return foldResponse{
 		OK:              true,
-		Meter:           "maxflow",
+		Meter:           meter,
 		CapturingStates: req.CapturingStates,
 		Values: [][]string{
 			{"0", formatFloat(res.TotalFlow)},
@@ -405,15 +422,15 @@ type agentRequest struct {
 }
 
 type agentResponse struct {
-	OK               bool    `json:"ok"`
-	Error            string  `json:"error,omitempty"`
-	ResolvedProb     float64 `json:"resolvedProb"`
-	EscalatedProb    float64 `json:"escalatedProb"`
-	MeanLatencyMS    float64 `json:"meanLatencyMS"`
-	StdDevLatencyMS  float64 `json:"stdDevLatencyMS"`
-	MeanHops         float64 `json:"meanHops"`
-	MeanTokenCost    float64 `json:"meanTokenCost"`
-	MeanSurprisal    float64 `json:"meanSurprisal"`
+	OK              bool    `json:"ok"`
+	Error           string  `json:"error,omitempty"`
+	ResolvedProb    float64 `json:"resolvedProb"`
+	EscalatedProb   float64 `json:"escalatedProb"`
+	MeanLatencyMS   float64 `json:"meanLatencyMS"`
+	StdDevLatencyMS float64 `json:"stdDevLatencyMS"`
+	MeanHops        float64 `json:"meanHops"`
+	MeanTokenCost   float64 `json:"meanTokenCost"`
+	MeanSurprisal   float64 `json:"meanSurprisal"`
 }
 
 func analyzeAgent(_ js.Value, args []js.Value) any {
@@ -527,14 +544,14 @@ type devopsRequest struct {
 }
 
 type devopsResponse struct {
-	OK           bool    `json:"ok"`
-	Error        string  `json:"error,omitempty"`
-	ProdLatency  float64 `json:"prodLatency"`
-	ProdHops     float64 `json:"prodHops"`
-	LexLatency   float64 `json:"lexLatency"`
-	LexHops      float64 `json:"lexHops"`
-	FWReachable  bool    `json:"fwReachable"`
-	FWPattern    string  `json:"fwPattern"`
+	OK          bool    `json:"ok"`
+	Error       string  `json:"error,omitempty"`
+	ProdLatency float64 `json:"prodLatency"`
+	ProdHops    float64 `json:"prodHops"`
+	LexLatency  float64 `json:"lexLatency"`
+	LexHops     float64 `json:"lexHops"`
+	FWReachable bool    `json:"fwReachable"`
+	FWPattern   string  `json:"fwPattern"`
 }
 
 func devopsAudit(_ js.Value, args []js.Value) any {
