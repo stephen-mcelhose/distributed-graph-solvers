@@ -7,7 +7,6 @@ import (
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
 )
 
 // Transition represents a directed HMM/trellis transition from From to To
@@ -37,7 +36,7 @@ type LikelihoodTable struct {
 
 // At looks up the reduced transition score from src to dst checkpoint state.
 func (t LikelihoodTable) At(src, dst graph.NodeID) (float64, bool) {
-	return lookupTable(t.CheckpointStates, t.Values, src, dst)
+	return reducer.Result[float64]{CapturingStates: t.CheckpointStates, Values: t.Values}.At(src, dst)
 }
 
 // LogMarginalTable holds the reduced M×M boundary log-probability matrix in
@@ -52,23 +51,7 @@ type LogMarginalTable struct {
 
 // At looks up the reduced log-likelihood score from src to dst checkpoint state.
 func (t LogMarginalTable) At(src, dst graph.NodeID) (float64, bool) {
-	return lookupTable(t.CheckpointStates, t.Values, src, dst)
-}
-
-func lookupTable(states graph.CapturingStates, values [][]float64, src, dst graph.NodeID) (float64, bool) {
-	r, c := -1, -1
-	for i, id := range states {
-		if id == src {
-			r = i
-		}
-		if id == dst {
-			c = i
-		}
-	}
-	if r < 0 || c < 0 || r >= len(values) || c >= len(values[r]) {
-		return 0, false
-	}
-	return values[r][c], true
+	return reducer.Result[float64]{CapturingStates: t.CheckpointStates, Values: t.Values}.At(src, dst)
 }
 
 // StepMAP advances a boundary state probability vector belief (aligned to
@@ -118,8 +101,7 @@ func ReduceMAPLikelihoods(ctx context.Context, trellis Trellis) (LikelihoodTable
 	if err := validateProbabilities(trellis.Transitions); err != nil {
 		return LikelihoodTable{}, err
 	}
-	sg := buildTrellisSemiringGraph(trellis)
-	res, err := reduceTrellis(ctx, semiring.MaxProduct{}, sg, reducer.MaxProductGuard())
+	res, err := NewMAPTrellisSolver().Reduce(ctx, buildTrellisSemiringGraph(trellis))
 	if err != nil {
 		return LikelihoodTable{}, err
 	}
@@ -141,8 +123,7 @@ func ReduceLogMarginals(ctx context.Context, trellis Trellis) (LogMarginalTable,
 	if err := validateLogProbabilities(trellis.Transitions); err != nil {
 		return LogMarginalTable{}, err
 	}
-	sg := buildLogTrellisSemiringGraph(trellis)
-	res, err := reduceTrellis(ctx, semiring.Log{}, sg, reducer.LogGuard())
+	res, err := NewLogForwardMarginalSolver().Reduce(ctx, buildLogTrellisSemiringGraph(trellis))
 	if err != nil {
 		return LogMarginalTable{}, err
 	}
@@ -199,21 +180,9 @@ func buildTrellisSemiringGraph(trellis Trellis) reducer.SemiringGraph[float64] {
 			Weight:     tr.Weight,
 		}
 	}
-	return reducer.SemiringGraph[float64]{
+	return MAPTrellisGraph{
 		CapturingStates: trellis.CheckpointStates,
 		Edges:           edges,
 		Subdomains:      trellis.Zones,
 	}
-}
-
-func reduceTrellis(
-	ctx context.Context,
-	s semiring.Semiring[float64],
-	sg reducer.SemiringGraph[float64],
-	guard reducer.SemiringGuard[float64],
-) (reducer.SemiringReductionResult[float64], error) {
-	if len(sg.Subdomains) > 0 {
-		return reducer.ReduceSemiringAcrossSubdomains(ctx, s, sg, guard)
-	}
-	return reducer.ReduceSemiringToCapturingStates(ctx, s, sg, guard)
 }

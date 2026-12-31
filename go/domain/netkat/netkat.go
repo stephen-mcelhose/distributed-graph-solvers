@@ -41,11 +41,7 @@ type ReachabilityTable struct {
 
 // CanReach reports whether any forwarding path connects ingress to egress.
 func (t ReachabilityTable) CanReach(ingress, egress graph.NodeID) (bool, bool) {
-	r, c := portIndices(t.BoundaryPorts, ingress, egress)
-	if r < 0 || c < 0 || r >= len(t.Reachable) || c >= len(t.Reachable[r]) {
-		return false, false
-	}
-	return t.Reachable[r][c], true
+	return reducer.Result[bool]{CapturingStates: t.BoundaryPorts, Values: t.Reachable}.At(ingress, egress)
 }
 
 // PathExpressionTable holds the M×M synthesized regular-expression matrix on BoundaryPorts.
@@ -58,11 +54,7 @@ type PathExpressionTable struct {
 // PathExpression returns the synthesized regular expression describing all
 // forwarding paths from ingress to egress ("∅" when unreachable).
 func (t PathExpressionTable) PathExpression(ingress, egress graph.NodeID) (string, bool) {
-	r, c := portIndices(t.BoundaryPorts, ingress, egress)
-	if r < 0 || c < 0 || r >= len(t.Expressions) || c >= len(t.Expressions[r]) {
-		return "", false
-	}
-	return t.Expressions[r][c], true
+	return reducer.Result[string]{CapturingStates: t.BoundaryPorts, Values: t.Expressions}.At(ingress, egress)
 }
 
 // VerifyReachability eliminates all interior switch hops in policy using
@@ -71,8 +63,8 @@ func (t PathExpressionTable) PathExpression(ingress, egress graph.NodeID) (strin
 //
 //	S = A ∨ (B ∧ D* ∧ C)
 func VerifyReachability(ctx context.Context, policy PolicyGraph) (ReachabilityTable, error) {
-	sg := buildBooleanPolicyGraph(policy)
-	res, err := reducePolicyGraph(ctx, semiring.Boolean{}, sg)
+	var solver ReachabilitySolver
+	res, err := solver.Reduce(ctx, buildBooleanPolicyGraph(policy))
 	if err != nil {
 		return ReachabilityTable{}, err
 	}
@@ -92,8 +84,8 @@ func SynthesizePathExpressions(ctx context.Context, policy PolicyGraph) (PathExp
 	if err := validateRuleLabels(policy.Rules); err != nil {
 		return PathExpressionTable{}, err
 	}
-	sg := buildRegexpPolicyGraph(policy)
-	res, err := reducePolicyGraph(ctx, semiring.Regexp{}, sg)
+	var solver PathRegexSolver
+	res, err := solver.Reduce(ctx, buildRegexpPolicyGraph(policy))
 	if err != nil {
 		return PathExpressionTable{}, err
 	}
@@ -142,33 +134,9 @@ func buildRegexpPolicyGraph(policy PolicyGraph) reducer.SemiringGraph[string] {
 			Weight:     rule.Label,
 		}
 	}
-	return reducer.SemiringGraph[string]{
+	return PathRegexGraph{
 		CapturingStates: policy.BoundaryPorts,
 		Edges:           edges,
 		Subdomains:      policy.Zones,
 	}
-}
-
-func reducePolicyGraph[T comparable](
-	ctx context.Context,
-	s semiring.Semiring[T],
-	sg reducer.SemiringGraph[T],
-) (reducer.SemiringReductionResult[T], error) {
-	if len(sg.Subdomains) > 0 {
-		return reducer.ReduceSemiringAcrossSubdomains(ctx, s, sg, reducer.SemiringGuard[T]{})
-	}
-	return reducer.ReduceSemiringToCapturingStates(ctx, s, sg, reducer.SemiringGuard[T]{})
-}
-
-func portIndices(ports graph.CapturingStates, src, dst graph.NodeID) (int, int) {
-	r, c := -1, -1
-	for i, id := range ports {
-		if id == src {
-			r = i
-		}
-		if id == dst {
-			c = i
-		}
-	}
-	return r, c
 }

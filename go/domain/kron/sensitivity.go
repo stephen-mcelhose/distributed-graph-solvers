@@ -112,19 +112,11 @@ func ReduceGridWithSensitivity(
 		reducer.SemiringEdge[semiring.DualValue[float64]]{SourceNode: targetTo, TargetNode: targetFrom, Weight: semiring.DualValue[float64]{Derivative: 1.0}},
 	)
 
-	sg := reducer.SemiringGraph[semiring.DualValue[float64]]{
+	res, err := NewLineSensitivitySolver().Reduce(ctx, LineSensitivityGraph{
 		CapturingStates: sysGraph.CapturingStates,
 		Edges:           dualEdges,
 		Subdomains:      sysGraph.Subdomains,
-	}
-	kronAutodiff := semiring.Dual[float64]{Base: semiring.LinearField{}}
-
-	var res reducer.SemiringReductionResult[semiring.DualValue[float64]]
-	if len(grid.Zones) > 0 {
-		res, err = reducer.ReduceSemiringAcrossSubdomains(ctx, kronAutodiff, sg, reducer.DualLinearFieldGuard())
-	} else {
-		res, err = reducer.ReduceSemiringToCapturingStates(ctx, kronAutodiff, sg, reducer.DualLinearFieldGuard())
-	}
+	})
 	if err != nil {
 		return SensitivityResult{}, err
 	}

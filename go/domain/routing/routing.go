@@ -36,19 +36,7 @@ type RouteTable struct {
 
 // At looks up the reduced route metric between src and dst boundary routers.
 func (t RouteTable) At(src, dst graph.NodeID) (float64, bool) {
-	r, c := -1, -1
-	for i, id := range t.BoundaryRouters {
-		if id == src {
-			r = i
-		}
-		if id == dst {
-			c = i
-		}
-	}
-	if r < 0 || c < 0 || r >= len(t.Values) || c >= len(t.Values[r]) {
-		return 0, false
-	}
-	return t.Values[r][c], true
+	return reducer.Result[float64]{CapturingStates: t.BoundaryRouters, Values: t.Values}.At(src, dst)
 }
 
 // CostHopMetric pairs total path cost (primary) with hop count (tie-breaker).
@@ -66,19 +54,7 @@ type CostHopRouteTable struct {
 
 // At looks up the reduced (Cost, Hops) metric between src and dst boundary routers.
 func (t CostHopRouteTable) At(src, dst graph.NodeID) (CostHopMetric, bool) {
-	r, c := -1, -1
-	for i, id := range t.BoundaryRouters {
-		if id == src {
-			r = i
-		}
-		if id == dst {
-			c = i
-		}
-	}
-	if r < 0 || c < 0 || r >= len(t.Values) || c >= len(t.Values[r]) {
-		return CostHopMetric{}, false
-	}
-	return t.Values[r][c], true
+	return reducer.Result[CostHopMetric]{CapturingStates: t.BoundaryRouters, Values: t.Values}.At(src, dst)
 }
 
 // ReduceShortestPaths eliminates all interior transit routers in topology using
@@ -92,8 +68,7 @@ func ReduceShortestPaths(ctx context.Context, topology Topology) (RouteTable, er
 	if err := validateFiniteLinks(topology.Links); err != nil {
 		return RouteTable{}, err
 	}
-	sg := buildFloatSemiringGraph(topology)
-	res, err := reduceWithOptionalZones(ctx, semiring.TropicalMinPlus{}, sg, reducer.TropicalMinPlusGuard())
+	res, err := NewShortestPathSolver().Reduce(ctx, buildFloatSemiringGraph(topology))
 	if err != nil {
 		return RouteTable{}, err
 	}
@@ -115,8 +90,8 @@ func ReduceWidestPaths(ctx context.Context, topology Topology) (RouteTable, erro
 	if err := validateNonNegativeLinks(topology.Links); err != nil {
 		return RouteTable{}, err
 	}
-	sg := buildFloatSemiringGraph(topology)
-	res, err := reduceWithOptionalZones(ctx, semiring.Bottleneck{}, sg, reducer.SemiringGuard[float64]{})
+	var solver WidestPathSolver
+	res, err := solver.Reduce(ctx, buildFloatSemiringGraph(topology))
 	if err != nil {
 		return RouteTable{}, err
 	}
@@ -136,12 +111,7 @@ func ReduceLowestCostFewestHops(ctx context.Context, topology Topology) (CostHop
 	if err := validateNonNegativeLinks(topology.Links); err != nil {
 		return CostHopRouteTable{}, err
 	}
-	s := semiring.Lexicographic[float64, float64]{
-		SemiringA: semiring.TropicalMinPlus{},
-		SemiringB: semiring.TropicalMinPlus{},
-	}
-	sg := buildCostHopSemiringGraph(topology)
-	res, err := reduceWithOptionalZones(ctx, s, sg, reducer.SemiringGuard[semiring.Tuple[float64, float64]]{})
+	res, err := NewCostHopSolver().Reduce(ctx, buildCostHopSemiringGraph(topology))
 	if err != nil {
 		return CostHopRouteTable{}, err
 	}
@@ -196,18 +166,6 @@ func buildCostHopSemiringGraph(topology Topology) reducer.SemiringGraph[semiring
 		Edges:           edges,
 		Subdomains:      topology.Zones,
 	}
-}
-
-func reduceWithOptionalZones[T comparable](
-	ctx context.Context,
-	s semiring.Semiring[T],
-	sg reducer.SemiringGraph[T],
-	guard reducer.SemiringGuard[T],
-) (reducer.SemiringReductionResult[T], error) {
-	if len(sg.Subdomains) > 0 {
-		return reducer.ReduceSemiringAcrossSubdomains(ctx, s, sg, guard)
-	}
-	return reducer.ReduceSemiringToCapturingStates(ctx, s, sg, guard)
 }
 
 func interpretCostHopTable(res reducer.SemiringReductionResult[semiring.Tuple[float64, float64]]) CostHopRouteTable {

@@ -158,4 +158,12 @@ func TestTropicalAndLogSemirings_MUST_propagate_NaN_before_infinity_annihilation
 		require.True(t, math.IsNaN(rig.Plus(nan, posInf)))
 		require.True(t, math.IsNaN(rig.Plus(posInf, nan)))
 	})
+
+	t.Run("NewSecondOrderEdge", func(t *testing.T) {
+		soNaN := semiring.NewSecondOrderEdge(0.0, nan, 1.0)
+		require.True(t, math.IsNaN(soNaN.Probability()))
+		soInf := semiring.NewSecondOrderEdge(0.0, posInf, negInf)
+		require.Equal(t, 0.0, soInf.Probability())
+		require.Equal(t, 0.0, soInf.WeightedCross())
+	})
 }

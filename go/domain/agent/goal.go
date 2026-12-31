@@ -57,11 +57,7 @@ type GoalFitnessSummary struct {
 
 // At looks up the reduced GoalFitness from source boundary state to target boundary state.
 func (s GoalFitnessSummary) At(from, to graph.NodeID) (GoalFitness, bool) {
-	r, c := findBoundaryPair(s.BoundaryStates, from, to)
-	if r < 0 || c < 0 || r >= len(s.Fitness) || c >= len(s.Fitness[r]) {
-		return GoalFitness{}, false
-	}
-	return s.Fitness[r][c], true
+	return reducer.Result[GoalFitness]{CapturingStates: s.BoundaryStates, Values: s.Fitness}.At(from, to)
 }
 
 // AnalyzeGoalFitness folds every internal plan step onto plan.BoundaryStates and
@@ -95,26 +91,11 @@ func AnalyzeGoalFitness(ctx context.Context, plan Plan) (GoalFitnessSummary, err
 			Weight:     semiring.Tuple[float64, float64]{First: step.GoalGain, Second: step.LatencyMS},
 		}
 	}
-	sg := reducer.SemiringGraph[semiring.Tuple[float64, float64]]{
+	res, err := NewGoalFitnessSolver().Reduce(ctx, GoalFitnessGraph{
 		CapturingStates: plan.BoundaryStates,
 		Edges:           edges,
 		Subdomains:      plan.Subdomains,
-	}
-	bestGoalThenFastest := semiring.Lexicographic[float64, float64]{
-		SemiringA: semiring.TropicalMaxPlus{},
-		SemiringB: semiring.TropicalMinPlus{},
-	}
-	guard := rewardHackingGuard()
-
-	var (
-		res reducer.SemiringReductionResult[semiring.Tuple[float64, float64]]
-		err error
-	)
-	if len(plan.Subdomains) > 0 {
-		res, err = reducer.ReduceSemiringAcrossSubdomains(ctx, bestGoalThenFastest, sg, guard)
-	} else {
-		res, err = reducer.ReduceSemiringToCapturingStates(ctx, bestGoalThenFastest, sg, guard)
-	}
+	})
 	if err != nil {
 		return GoalFitnessSummary{}, err
 	}
@@ -135,19 +116,4 @@ func AnalyzeGoalFitness(ctx context.Context, plan Plan) (GoalFitnessSummary, err
 		Fitness:           fitness,
 		EliminationPasses: res.EliminationPasses,
 	}, nil
-}
-
-// rewardHackingGuard lifts [reducer.TropicalMaxPlusGuard] (which rejects positive
-// self-loops and positive 2-cycles) onto the (GoalGain, LatencyMS) tuple by checking
-// only the goal-gain channel: latency is never negative, so it cannot create a cycle hazard.
-func rewardHackingGuard() reducer.SemiringGuard[semiring.Tuple[float64, float64]] {
-	gain := reducer.TropicalMaxPlusGuard()
-	return reducer.SemiringGuard[semiring.Tuple[float64, float64]]{
-		CheckPair: func(p0, p1 graph.NodeID, d00, d01, d10, d11 semiring.Tuple[float64, float64]) error {
-			return gain.CheckPair(p0, p1, d00.First, d01.First, d10.First, d11.First)
-		},
-		CheckScalar: func(p0 graph.NodeID, d00 semiring.Tuple[float64, float64]) error {
-			return gain.CheckScalar(p0, d00.First)
-		},
-	}
 }
