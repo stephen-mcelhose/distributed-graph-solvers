@@ -304,6 +304,7 @@
     <button data-tab="devops">DevOps: Service Mesh &amp; Firewall</button>
     <button data-tab="software">Software: SLA Dwell &amp; Lineage</button>
     <button data-tab="agent">Agentic Retry-Loop &amp; 4-Metric Probe</button>
+    <button data-tab="goal">Agentic Goal Fitness</button>
     <button data-tab="kron">Power Grid Terminal Sensitivity</button>
   </nav>
 
@@ -421,7 +422,7 @@
           </table>
           <div class="rig-api">
             <span>Go API: <code>routing.ReduceShortestPaths(ctx, topo)</code></span>
-            <a href="https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/routing/routing.go" target="_blank" rel="noopener">View source ↗</a>
+            <a href="@REPO@/go/domain/routing/routing.go" target="_blank" rel="noopener">View source ↗</a>
           </div>
         </div>
       </div>
@@ -484,8 +485,8 @@
           </table>
           <div class="rig-api">
             <span>Go API: <code>routing.ReduceLowestCostFewestHops</code> · <code>netkat.SynthesizePathExpressions</code></span>
-            <a href="https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/routing/routing.go" target="_blank" rel="noopener">routing.go ↗</a>
-            <a href="https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/netkat/netkat.go" target="_blank" rel="noopener">netkat.go ↗</a>
+            <a href="@REPO@/go/domain/routing/routing.go" target="_blank" rel="noopener">routing.go ↗</a>
+            <a href="@REPO@/go/domain/netkat/netkat.go" target="_blank" rel="noopener">netkat.go ↗</a>
           </div>
         </div>
       </div>
@@ -543,7 +544,61 @@
           </table>
           <div class="rig-api">
             <span>Go API: <code>pipeline.AnalyzeSLADwellTime</code> · <code>pipeline.TraceDependencyLineage</code></span>
-            <a href="https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/pipeline/pipeline.go" target="_blank" rel="noopener">pipeline.go ↗</a>
+            <a href="@REPO@/go/domain/pipeline/pipeline.go" target="_blank" rel="noopener">pipeline.go ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 7: AGENTIC GOAL FITNESS -->
+    <section id="view-goal" class="view">
+      <div class="card">
+        <h2>Agentic Systems: Pick the Plan That Best Reaches the Goal</h2>
+        <p class="subtitle">
+          Draw a box around your agent's plan, from <strong>Task</strong> to <strong>Goal met</strong>. Each step earns goal progress and costs time. What do you want to measure at the edge: the <strong>fastest</strong> route, or the route that <strong>gets the most done</strong>, and the quickest of those?
+        </p>
+        <svg id="goalSvg" viewBox="0 0 620 265"></svg>
+        <div class="tip-hint">Hover any step to see its goal progress and time. Each label reads <code>+progress · ms</code>.</div>
+        <div class="slider-row">
+          <label for="selfGradeSlider">Self-grading loop on Quick draft: bonus the agent gives itself each pass (slide above 0 to watch the guard stop it):</label>
+          <strong id="selfGradeVal">+0</strong>
+          <input id="selfGradeSlider" type="range" min="-3" max="3" step="1" value="0" />
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Goal Fitness at the Edge</h2>
+        <p class="subtitle">Computed live by <code>agent.AnalyzeGoalFitness</code> in Go WASM.</p>
+        <div id="goalBox" class="meter-box">
+          <div style="font-size:0.8rem;color:var(--muted);">Task → Goal met: best plan</div>
+          <div id="goalBig" class="big-num">—</div>
+          <div id="goalBreakdown" class="breakdown"></div>
+        </div>
+        <div class="metric-grid">
+          <div id="tileGoalBest" class="metric-tile"><div class="k">Best goal progress</div><div id="goalGain" class="v">—</div></div>
+          <div id="tileGoalFast" class="metric-tile"><div class="k">Fastest route (ignores the goal)</div><div id="goalFastest" class="v">—</div></div>
+        </div>
+        <div class="aha">
+          <strong>Aha! Measuring "how well did we do":</strong> Total progress along a route is a <code>TropicalMaxPlus</code> reading (add progress along a route, keep the best route). Ties on progress are settled by speed, using <code>Lexicographic</code> to attach the <code>TropicalMinPlus</code> latency reading. A bonus loop with positive progress would score forever, so the guard stops it: that is reward hacking caught at the boundary.
+        </div>
+        <div class="rig-card">
+          <div class="rig-hdr">
+            <span>Under the Hood: Composed Semiring Blueprint</span>
+            <code>Lexicographic[TropicalMaxPlus, TropicalMinPlus]</code>
+          </div>
+          <table>
+            <thead><tr><th>Method</th><th>How This Meter Works</th></tr></thead>
+            <tbody>
+              <tr><td>Plus (⊕)</td><td>Parallel plans: higher goal progress wins; exact ties go to lower latency</td></tr>
+              <tr><td>Times (⊗)</td><td>Chain steps: add progress and add latency</td></tr>
+              <tr><td>Zero / One</td><td><code>(−Inf, +Inf)</code> no plan / <code>(0, 0)</code> zero-cost passthrough</td></tr>
+              <tr><td>Star (*)</td><td>Zero or negative progress loop: skipped. Positive loop: unbounded, rejected by <code>TropicalMaxPlusGuard</code></td></tr>
+              <tr><td>Richer goals</td><td>Reward minus token cost is just a different edge weight: a transform, not a new solver</td></tr>
+            </tbody>
+          </table>
+          <div class="rig-api">
+            <span>Go API: <code>agent.AnalyzeGoalFitness(ctx, plan)</code></span>
+            <a href="@REPO@/go/domain/agent/goal.go" target="_blank" rel="noopener">goal.go ↗</a>
           </div>
         </div>
       </div>
@@ -595,7 +650,7 @@
           </table>
           <div class="rig-api">
             <span>Go API: <code>agent.AnalyzeRetryLoop</code> · <code>agent.AnalyzeMultiMetric</code></span>
-            <a href="https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/agent/agent.go" target="_blank" rel="noopener">agent.go ↗</a>
+            <a href="@REPO@/go/domain/agent/agent.go" target="_blank" rel="noopener">agent.go ↗</a>
           </div>
         </div>
       </div>
@@ -649,7 +704,7 @@
           </table>
           <div class="rig-api">
             <span>Go API: <code>kron.ReduceGridWithSensitivity(ctx, grid, 1, 3)</code></span>
-            <a href="https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/kron/sensitivity.go" target="_blank" rel="noopener">sensitivity.go ↗</a>
+            <a href="@REPO@/go/domain/kron/sensitivity.go" target="_blank" rel="noopener">sensitivity.go ↗</a>
           </div>
         </div>
       </div>
@@ -659,6 +714,9 @@
   <script src="wasm_exec.js"></script>
   <script>
     let wasmReady = false;
+    const REPO_BLOB = "https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/main";
+    const repoUrl = (s) => s.replace("@REPO@", REPO_BLOB);
+    document.querySelectorAll('a[href^="@REPO@"]').forEach(a => a.setAttribute("href", repoUrl(a.getAttribute("href"))));
     let evoSteps = [];
     let currentStep = 0;
     let hasBackdoor = false;
@@ -687,7 +745,7 @@
         aha: "Your 'fastest route' question maps onto TropicalMinPlus (min, +): sequential hops add, parallel routes take the minimum, and non-negative loops are skipped (assuming the lucky 0-retry path).",
         rigType: "TropicalMinPlus (+ TropicalMinPlusGuard)",
         rigApi: "routing.ReduceShortestPaths(ctx, topology)",
-        rigUrl: "https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/routing/routing.go",
+        rigUrl: "@REPO@/go/domain/routing/routing.go",
         rigRows: [
           ["Plus (⊕)", "Pick faster parallel route: min(a, b)"],
           ["Times (⊗)", "Add sequential hop delays: a + b"],
@@ -715,7 +773,7 @@
         aha: "Same 6-node box, retry-aware meter: mapping onto SecondOrderExpectation folds Node 3's retry loop (1/(1−r)) right into the boundary, returning exact Mean Latency AND Tail Spread (StdDev) in one pass.",
         rigType: "SecondOrderExpectation (+ SecondOrderExpectationGuard)",
         rigApi: "agent.AnalyzeRetryLoop(ctx, workflow)",
-        rigUrl: "https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/agent/agent.go",
+        rigUrl: "@REPO@/go/domain/agent/agent.go",
         rigRows: [
           ["Plus (⊕)", "Add parallel branch weights, means, and 2nd moments"],
           ["Times (⊗)", "Chain sequential steps via nested product rule (Dual²)"],
@@ -736,7 +794,7 @@
         aha: "Your 'widest pipe' question maps onto Bottleneck (max, min): sequential links choke at the narrowest link (min), and parallel routes pick the widest (max) for one indivisible stream.",
         rigType: "Bottleneck (max, min)",
         rigApi: "routing.ReduceWidestPaths(ctx, topology)",
-        rigUrl: "https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/routing/routing.go",
+        rigUrl: "@REPO@/go/domain/routing/routing.go",
         rigRows: [
           ["Plus (⊕)", "Pick wider parallel single route: max(a, b)"],
           ["Times (⊗)", "Choke at narrowest sequential link: min(a, b)"],
@@ -757,7 +815,7 @@
         aha: "Composability in action: capacitated Max-Flow cannot be solved by a single scalar semiring (shared wire caps break distributivity). Instead, we compose our Bottleneck (max, min) reducer with a residual-capacity loop — finding the widest remaining path each round until the cut saturates.",
         rigType: "Composed: Bottleneck + Residual-Capacity Loop",
         rigApi: "routing.ComputeMaxFlow(ctx, topology, src, sink)",
-        rigUrl: "https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/routing/maxflow.go",
+        rigUrl: "@REPO@/go/domain/routing/maxflow.go",
         rigRows: [
           ["Why compose?", "(+, min) violates distributivity on shared wire Step 6 → Door 2"],
           ["Inner Fold", "Bottleneck (max, min) finds widest remaining path each round"],
@@ -778,7 +836,7 @@
         aha: "Your 'can traffic reach Door 2?' question maps onto Boolean (OR, AND) transitive closure — internal loops never break convergence.",
         rigType: "Boolean (OR, AND)",
         rigApi: "netkat.VerifyReachability(ctx, policy)",
-        rigUrl: "https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/domain/netkat/netkat.go",
+        rigUrl: "@REPO@/go/domain/netkat/netkat.go",
         rigRows: [
           ["Plus (⊕)", "Either parallel route works: a OR b"],
           ["Times (⊗)", "Both sequential hops must be up: a AND b"],
@@ -799,7 +857,7 @@
         aha: "Your 'total probability across all retries' question maps onto SumProduct (+, ×) with geometric loop closure 1/(1-p), guarded by SumProductGuard.",
         rigType: "SumProduct (+ SumProductGuard)",
         rigApi: "reducer.ReduceSemiringToCapturingStates(ctx, SumProduct{}, g, guard)",
-        rigUrl: "https://github.com/stephen-mcelhose/distributed-graph-solvers/blob/feat/domain-pipeline-and-maxflow/go/semiring/sum_product.go",
+        rigUrl: "@REPO@/go/semiring/sumproduct.go",
         rigRows: [
           ["Plus (⊕)", "Sum weights of parallel paths: a + b"],
           ["Times (⊗)", "Multiply sequential step weights: a × b"],
@@ -1059,7 +1117,7 @@
       document.getElementById("evoRigRows").innerHTML = p.rigRows
         .map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`)
         .join("");
-      document.getElementById("evoRigApi").innerHTML = `<span>Go API: <code>${p.rigApi}</code></span><a href="${p.rigUrl}" target="_blank" rel="noopener">View source ↗</a>`;
+      document.getElementById("evoRigApi").innerHTML = `<span>Go API: <code>${p.rigApi}</code></span><a href="${repoUrl(p.rigUrl)}" target="_blank" rel="noopener">View source ↗</a>`;
       document.getElementById("retryStoryCallout").style.display = meter === "fastest" ? "flex" : "none";
       document.getElementById("maxFlowCallout").style.display = meter === "widest" ? "flex" : "none";
       if (!resp.ok) {
@@ -1173,6 +1231,78 @@
         document.getElementById("twoBoxNarration").textContent = "Clean separation! Box A and Box B folded in parallel with zero inter-worker communication.";
         bd.textContent = "• Box A (1→3→4→2): 6 + 5 + 4 = 15 ms\n• Box B (1→5→6→2): 9 + 3 + 5 = 17 ms\n• Gather at boundary: min(15, 17) = 15 ms";
       }
+    }
+
+    function runGoal() {
+      if (!wasmReady) return;
+      const grade = parseFloat(document.getElementById("selfGradeSlider").value);
+      document.getElementById("selfGradeVal").textContent = grade > 0 ? `+${grade}` : `${grade}`;
+      const resp = JSON.parse(window.dgsGoalFitness(JSON.stringify({ selfGrade: grade, withSelfGrade: true })));
+      const hacked = !resp.ok && resp.rewardHacking;
+
+      const stepEdge = (x1, y1, x2, y2, lbl, lx, ly, title, body) => `
+        <g class="svg-hit" data-tip-title="${escAttr(title)}" data-tip-body="${escAttr(body)}">
+          <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="14" />
+          <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#64748b" stroke-width="2" marker-end="url(#goArr)" />
+          <rect x="${lx - 34}" y="${ly - 11}" width="68" height="15" rx="4" fill="#0c1116" fill-opacity="0.9" />
+          <text x="${lx}" y="${ly}" text-anchor="middle" fill="#cbd5e1" font-size="10">${lbl}</text>
+        </g>`;
+      const loopColor = hacked ? "#f87171" : (grade < 0 ? "#94a3b8" : "#f5b942");
+      const loopTitle = hacked ? "Reward-hacking loop (blocked)" : "Self-grading loop on Quick draft";
+      const loopBody = `Each pass adds ${grade > 0 ? "+" : ""}${grade} progress and 10 ms.\n` + (hacked
+        ? "A loop that earns more progress every pass has no best score, so the guard stops it before it can inflate the result."
+        : "A loop that earns nothing or loses progress can never beat leaving it, so it is skipped and the result does not change.");
+
+      document.getElementById("goalSvg").innerHTML = `
+        <defs>
+          <marker id="goArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+          </marker>
+        </defs>
+        <rect x="125" y="26" width="385" height="222" rx="16" fill="rgba(56,189,248,0.04)" stroke="#38bdf8" stroke-width="2" stroke-dasharray="7 5" />
+        <text x="135" y="18" fill="#38bdf8" font-size="11" font-weight="600">AGENT PLAN</text>
+        ${stepEdge(118, 135, 168, 135, "+1 · 50ms", 143, 124, "Task → Search", "Progress +1 • 50 ms")}
+        ${stepEdge(210, 125, 290, 70, "+3 · 100ms", 240, 86, "Search → Quick draft", "Progress +3 • 100 ms")}
+        ${stepEdge(212, 135, 288, 135, "+6 · 150ms", 250, 124, "Search → Cached answer", "Progress +6 • 150 ms")}
+        ${stepEdge(210, 146, 290, 200, "+6 · 400ms", 240, 188, "Search → Thorough research", "Progress +6 • 400 ms")}
+        ${stepEdge(332, 72, 400, 125, "+1 · 60ms", 380, 90, "Quick draft → Verify", "Progress +1 • 60 ms")}
+        ${stepEdge(332, 135, 398, 135, "+1 · 60ms", 366, 124, "Cached answer → Verify", "Progress +1 • 60 ms")}
+        ${stepEdge(332, 198, 400, 146, "+1 · 60ms", 380, 184, "Thorough research → Verify", "Progress +1 • 60 ms")}
+        ${stepEdge(440, 135, 500, 135, "+2 · 20ms", 470, 124, "Verify → Goal met", "Progress +2 • 20 ms")}
+        <g class="svg-hit" data-tip-title="${escAttr(loopTitle)}" data-tip-body="${escAttr(loopBody)}">
+          <path d="M 300 50 C 280 14, 340 14, 320 50" fill="none" stroke="transparent" stroke-width="14" />
+          <path d="M 300 50 C 280 14, 340 14, 320 50" fill="none" stroke="${loopColor}" stroke-width="2.4" marker-end="url(#goArr)" />
+          <text x="310" y="12" text-anchor="middle" fill="${loopColor}" font-size="10" font-weight="700">self-grade ${grade > 0 ? "+" : ""}${grade} · 10ms</text>
+        </g>
+        <circle cx="95" cy="135" r="24" fill="#1b2430" stroke="#f5b942" stroke-width="3" /><text x="95" y="139" text-anchor="middle" fill="#f5b942" font-size="11" font-weight="700">Task</text>
+        <circle cx="190" cy="135" r="21" fill="#1e293b" stroke="#64748b" stroke-width="2" /><text x="190" y="139" text-anchor="middle" fill="#e2e8f0" font-size="10">Search</text>
+        <circle cx="310" cy="60" r="22" fill="#1e293b" stroke="${hacked ? '#f87171' : '#64748b'}" stroke-width="2" /><text x="310" y="64" text-anchor="middle" fill="#e2e8f0" font-size="10">Quick</text>
+        <circle cx="310" cy="135" r="22" fill="#1e293b" stroke="#64748b" stroke-width="2" /><text x="310" y="139" text-anchor="middle" fill="#e2e8f0" font-size="10">Cached</text>
+        <circle cx="310" cy="210" r="22" fill="#1e293b" stroke="#64748b" stroke-width="2" /><text x="310" y="214" text-anchor="middle" fill="#e2e8f0" font-size="9.5">Thorough</text>
+        <circle cx="420" cy="135" r="21" fill="#1e293b" stroke="#64748b" stroke-width="2" /><text x="420" y="139" text-anchor="middle" fill="#e2e8f0" font-size="10">Verify</text>
+        <circle cx="530" cy="135" r="26" fill="#1b2430" stroke="#34d399" stroke-width="3" /><text x="530" y="139" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700">Goal met</text>
+      `;
+
+      const box = document.getElementById("goalBox");
+      const bd = document.getElementById("goalBreakdown");
+      bd.style.whiteSpace = "pre-line";
+      if (!resp.ok) {
+        box.classList.add("error");
+        document.getElementById("goalBig").textContent = hacked ? "REWARD HACKING BLOCKED" : "ERROR";
+        bd.textContent = hacked
+          ? "The agent can raise its own score by looping on Quick draft, so there is no best score: it just grows. The guard stops the fold before an inflated number reaches the edge. Slide the bonus back to 0 or below."
+          : resp.error;
+        document.getElementById("goalGain").textContent = "—";
+        document.getElementById("goalFastest").textContent = "—";
+        return;
+      }
+      box.classList.remove("error");
+      document.getElementById("goalBig").textContent = `${resp.bestGoalGain} progress in ${resp.latencyMS} ms`;
+      document.getElementById("goalGain").textContent = `${resp.bestGoalGain}`;
+      document.getElementById("goalFastest").textContent = `${resp.fastestLatency} ms`;
+      bd.textContent = "Whole-plan totals (progress, time):\n• Quick draft route: 7 progress, 230 ms (the fastest, but gets the least done)\n• Cached answer route: 10 progress, 280 ms\n• Thorough research route: 10 progress, 530 ms\nCached and Thorough tie on progress, so speed settles it: the edge reads 10 progress in 280 ms." + (grade < 0 ? "\nThe self-grading loop now loses progress, so it is skipped." : "");
+      setTip(document.getElementById("tileGoalBest"), `Best goal progress = ${resp.bestGoalGain}`, "The most total progress any route earns. Computed by adding progress along each route and keeping the best (TropicalMaxPlus).");
+      setTip(document.getElementById("tileGoalFast"), `Fastest route = ${resp.fastestLatency} ms`, "The quickest route if you ignore the goal. It is faster than the best plan but earns less progress, which is why 'fastest' is the wrong meter for goal-seeking.");
     }
 
     function runAgent() {
@@ -1553,6 +1683,7 @@
       runTwoBox();
     });
     document.getElementById("agRetrySlider").addEventListener("input", runAgent);
+    document.getElementById("selfGradeSlider").addEventListener("input", runGoal);
     document.getElementById("y13Slider").addEventListener("input", runKron);
     document.getElementById("y23Slider").addEventListener("input", runKron);
     document.getElementById("directLatSlider").addEventListener("input", runDevOps);
@@ -1578,6 +1709,7 @@
       runDevOps();
       runSoftware();
       runAgent();
+      runGoal();
       runKron();
     }).catch((err) => {
       document.getElementById("wasmBadge").textContent = "WASM Load Error";
