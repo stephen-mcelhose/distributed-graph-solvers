@@ -25,7 +25,15 @@ _RFC2119_RE = re.compile(
     r"\b(MUST NOT|MUST|SHALL NOT|SHALL|SHOULD NOT|SHOULD|REQUIRED|RECOMMENDED|MAY|OPTIONAL)\b"
 )
 
-_DEFAULT_PACKAGES = ("./graph", "./semiring", "./reducer", "./measurement")
+_DEFAULT_PACKAGES = (
+    "./graph",
+    "./semiring",
+    "./reducer",
+    "./measurement",
+    "./adapter",
+    "./adapter/otel",
+    "./detector",
+)
 
 # Preferred natural ordering of specable surfaces per package.
 # Any surface not listed falls back to discovery (code flow) order.
@@ -40,6 +48,18 @@ _NATURAL_ORDER: dict[str, list[str]] = {
         "TropicalReducer",
         "WorkingMatrix",
         "ReduceSemiringAcrossSubdomains",
+    ],
+    "./adapter": [
+        "Objective",
+        "NodeRegistry",
+    ],
+    "./adapter/otel": [
+        "OTelSpanAdapter",
+    ],
+    "./detector": [
+        "PathShiftDetector",
+        "RegimeShiftDetector",
+        "SQLiteCalibrationStore",
     ],
 }
 
