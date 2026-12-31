@@ -46,6 +46,16 @@ formal-sync: ## Verify Lean 4 soundness escapes, DGS.lean imports, and math-tool
 	  python3 scripts/check_formal_sync.py; \
 	fi
 
+catalog-check: ## Verify 1:1 semiring catalog cards, paths, domain solvers, and guards
+	@if command -v $(UV) >/dev/null 2>&1; then \
+	  $(UV) run python scripts/check_semiring_catalog.py; \
+	else \
+	  python3 scripts/check_semiring_catalog.py; \
+	fi
+
+catalog-links: ## Verify all external DOIs and reference URLs in docs/semiring-catalog/ (live network)
+	$(UV) run python scripts/check_semiring_catalog.py --check-links
+
 specs: ## Generate all RFC 2119 runnable specs into SPEC_DIR (default: docs/specs)
 	$(UV) run python scripts/generate_specs.py --all --out-dir $(SPEC_DIR)
 
@@ -95,7 +105,7 @@ integration-check: ## Run Python -> SQLite -> Go cross-language parity test acro
 	cd go && DGS_PARITY_DB="$$tmpdir/parity.db" DGS_PARITY_REF="$$tmpdir/parity.ref.json" \
 		go test -v -race -run TestCrossLanguageParity_PythonSeededSQLiteMatchesGoReducer ./internal/sqliteadapter
 
-check: lint fmt-check prose-check formal-sync test go-check integration-check ## Run Python + prose + formal-sync + Go + cross-language parity checks
+check: lint fmt-check prose-check formal-sync catalog-check test go-check integration-check ## Run Python + prose + formal-sync + catalog-check + Go + cross-language parity checks
 
 go-fmt: ## Format Go files with gofmt -s
 	cd go && gofmt -w -s .

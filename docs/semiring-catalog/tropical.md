@@ -18,13 +18,13 @@ Computes exact minimum-cost paths (`TropicalMinPlus`: latency, hops, surprisal $
 | **Guard / Precondition** | `TropicalMinPlusGuard()` (rejects negative-weight cycles & `NaN`/`-Inf`) | `TropicalMaxPlusGuard()` (rejects positive-weight cycles & `NaN`/`+Inf`; DAG-only for positive latencies) |
 
 ## Known Hazards & Numerical Traps
-- **Negative / positive cycles:** A negative cycle in `TropicalMinPlus` (or a positive-latency/reward-hacking cycle in `TropicalMaxPlus`) diverges to $\mp\infty$; guards detect and return `*CycleHazardError`.
+- **Negative / positive cycles:** A negative cycle in `TropicalMinPlus` (or a positive-latency/reward-hacking cycle in `TropicalMaxPlus`) diverges to $\mp\infty$; `TropicalMinPlusGuard` returns `*NegativeCycleError`, and `TropicalMaxPlusGuard` returns `*CycleHazardError`.
 - **`Zero ⊗ ±Inf` and `NaN` propagation:** `NaN` inputs always propagate first; `Zero()` annihilates finite weights (`+Inf + x = +Inf`, `-Inf + x = -Inf`).
 - **Selectivity + cancellativity:** Both tropical rigs are selective and strictly cancellative on finite reals, making them valid primaries for `Lexicographic[Tropical*, B]` (including `ShortLex` trace recovery).
 
 ## Verified Primary References
 - Tropical semiring — https://en.wikipedia.org/wiki/Tropical_semiring
-- Mohri (2002), *Semiring Frameworks and Algorithms for Shortest-Distance Problems* — https://doi.org/10.1007/s00236-002-0083-6
+- Mohri (2002), *Semiring Frameworks and Algorithms for Shortest-Distance Problems* — https://doi.org/10.25596/jalc-2002-321 (PDF: https://cs.nyu.edu/~mohri/pub/jalc.pdf)
 - Tarjan (1981), *A Unified Approach to Path Problems* — https://doi.org/10.1145/322261.322273
 
 ## Implementation & Verification

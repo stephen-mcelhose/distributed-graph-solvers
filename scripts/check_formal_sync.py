@@ -26,9 +26,6 @@ FORMAL_DIR = FORMAL_ROOT / "DGS"
 ROOT_MODULE = FORMAL_ROOT / "DGS.lean"
 ORACLE_MODULE = FORMAL_DIR / "Oracle.lean"
 TOOLBOX_PATH = REPO_ROOT / "docs/math-toolbox.md"
-GO_SEMIRING_DIR = REPO_ROOT / "go/semiring"
-CATALOG_DIR = REPO_ROOT / "docs/semiring-catalog"
-NON_RIG_GO_FILES: frozenset[str] = frozenset({"doc.go", "semiring.go", "schur.go"})
 
 FORBIDDEN_TOKENS: tuple[str, ...] = (
     "sorry",
@@ -286,18 +283,6 @@ def main() -> int:
             f"{TOOLBOX_PATH.relative_to(REPO_ROOT)}"
         )
 
-    # 4. Verify 1:1 sync between go/semiring/<rig>.go and docs/semiring-catalog/<rig>.md.
-    go_rigs = {
-        p.stem
-        for p in GO_SEMIRING_DIR.glob("*.go")
-        if not p.name.endswith("_test.go") and p.name not in NON_RIG_GO_FILES
-    }
-    catalog_cards = {p.stem for p in CATALOG_DIR.glob("*.md") if p.name != "README.md"}
-    for missing in sorted(go_rigs - catalog_cards):
-        errors.append(f"docs/semiring-catalog/{missing}.md missing for go/semiring/{missing}.go")
-    for orphan in sorted(catalog_cards - go_rigs):
-        errors.append(f"docs/semiring-catalog/{orphan}.md has no matching go/semiring/{orphan}.go")
-
     if errors:
         print("Formal verification sync FAILED:", file=sys.stderr)
         for err in errors:
@@ -307,8 +292,7 @@ def main() -> int:
     print(
         f"Formal verification sync OK: {len(scan_files)} Lean files, "
         f"{len(all_theorems)} verified theorems, {len(discovered_tricks)}/{len(discovered_tricks)} "
-        f"math-toolbox tricks accounted for, {len(catalog_cards)}/{len(go_rigs)} semiring catalog cards synced, "
-        "0 soundness escapes."
+        "math-toolbox tricks accounted for, 0 soundness escapes."
     )
     return 0
 

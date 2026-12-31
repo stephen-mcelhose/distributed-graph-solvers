@@ -11,7 +11,7 @@ Preserves the exact symbolic formula showing *which combinations* of upstream ed
 | **`Plus` ($\oplus$) / `Zero` ($\bar{0}$)** | `"(a + b)"` (with identity simplification) / `"0"` |
 | **`Times` ($\otimes$) / `One` ($\bar{1}$)** | `"(a · b)"` (with identity/zero simplification) / `"1"` |
 | **`Star` ($a^*$)** | `"1"` if $a \in \{\text{"0"}, \text{"1"}\}$, else `"(a)*"` |
-| **Commutative / Idempotent?** | Modulo algebraic equivalence of provenance polynomials (string representation is syntactic and non-commutative) |
+| **Commutative / Idempotent?** | Commutative ($\oplus, \otimes$) modulo polynomial equivalence, **non-idempotent** ($\mathbb{N}[X]$: `Plus("a", "a") == "(a + a)"`) |
 | **Lean 4 Class** | Symbolic free expression algebra (axioms hold modulo polynomial equivalence) |
 | **Guard / Precondition** | None — unconditionally terminates; avoid raw `"0"` / `"1"` sentinel strings as user edge labels. |
 

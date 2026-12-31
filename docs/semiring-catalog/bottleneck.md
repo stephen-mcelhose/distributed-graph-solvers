@@ -2,7 +2,7 @@
 
 ## Plain-English Operational Goal
 Computes the maximum sustainable capacity of a single un-splittable stream between boundary doors: every path is capped by its narrowest link ($\min$), and parallel paths compete by taking the widest alternative ($\max$).
-- **Domain solvers:** `routing.WidestPathSolver`, `routing.MaxLinkSLASolver`, `pipeline.PipelineThroughputSolver` (all zero-value safe); Pass 1 of `learn/internal/maxflow.ComputeMaxFlowSemiring`.
+- **Domain solvers:** `routing.WidestPathSolver`, `routing.MaxLinkSLASolver`, `pipeline.PipelineThroughputSolver` (all zero-value safe); Pass 1 of `ComputeMaxFlowSemiring` (`learn/internal/maxflow/maxflow.go`).
 
 ## Algebraic Contract & Preconditions
 | Property | Specification |
@@ -22,7 +22,7 @@ Computes the maximum sustainable capacity of a single un-splittable stream betwe
 
 ## Verified Primary References
 - Gondran & Minoux (2008), *Graphs, Dioids and Semirings* — https://link.springer.com/book/10.1007/978-0-387-75450-5
-- Mohri (2002), *Semiring Frameworks and Algorithms for Shortest-Distance Problems* — https://doi.org/10.1007/s00236-002-0083-6
+- Mohri (2002), *Semiring Frameworks and Algorithms for Shortest-Distance Problems* — https://doi.org/10.25596/jalc-2002-321 (PDF: https://cs.nyu.edu/~mohri/pub/jalc.pdf)
 
 ## Implementation & Verification
 - Go: `go/semiring/bottleneck.go`, `go/semiring/semiring_prop_test.go`

@@ -2,7 +2,7 @@
 
 Canonical per-rig specifications for every semiring and combinator in [`go/semiring/`](../../go/semiring/). Each card follows the [`feature_math_or_solver.md`](../../.github/ISSUE_TEMPLATE/feature_math_or_solver.md) contract (Plain-English Goal, Algebraic Contract, Known Numerical Hazards, Verified Primary References, Lean 4 Proof, and Guard).
 
-Enforced 1:1 with `go/semiring/*.go` by [`scripts/check_formal_sync.py`](../../scripts/check_formal_sync.py).
+Enforced 1:1 with `go/semiring/*.go` (plus path, domain-solver, guard, and DOI checks) by [`scripts/check_semiring_catalog.py`](../../scripts/check_semiring_catalog.py) (`make catalog-check` / `make catalog-links`).
 
 | Rig / Combinator | Carrier (`T`) | Guard | Lean 4 Proof | Card |
 | :--- | :--- | :--- | :--- | :--- |
@@ -18,7 +18,7 @@ Enforced 1:1 with `go/semiring/*.go` by [`scripts/check_formal_sync.py`](../../s
 | `Product[A, B]` | `Tuple[A, B]` | Component guards | `productSemiring` (`StarSemiring`) | [`product.md`](product.md) |
 | `Provenance` | `string` | None *(symbolic)* | *Symbolic expression algebra* | [`provenance.md`](provenance.md) |
 | `Regexp` | `string` | None *(symbolic)* | *Kleene language algebra* | [`regexp.md`](regexp.md) |
-| `SecondOrderExpectation` | `SecondOrderExpectationValue` | `SecondOrderExpectationGuard` | *Extends `expectationSemiring` (2nd moment)* | [`second_order_expectation.md`](second_order_expectation.md) |
+| `SecondOrderExpectation` | `SecondOrderExpectationValue` | `SecondOrderExpectationGuard` | Nested `dualStarSemiring (dualStarSemiring exactRationalField)` (`T-13`) | [`second_order_expectation.md`](second_order_expectation.md) |
 | `ShortLex` | `string` | None *(total, `"∅"` excluded)* | `shortLex` / `shortLexConway` | [`shortlex.md`](shortlex.md) |
 | `SumProduct` | `float64` | `SumProductGuard` | `sumProduct` (`StarSemiring`) | [`sumproduct.md`](sumproduct.md) |
 | `TropicalMinPlus` / `TropicalMaxPlus` | `float64` | `TropicalMinPlusGuard` / `TropicalMaxPlusGuard` | `tropicalMinPlus` / `tropicalMaxPlus` | [`tropical.md`](tropical.md) |

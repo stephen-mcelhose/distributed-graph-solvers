@@ -2,7 +2,7 @@
 
 ## Plain-English Operational Goal
 Finds the single highest-probability path between boundary doors when edge success probabilities are independent: multiplies probabilities along a path ($\times$) and chooses the highest-likelihood alternative ($\max$).
-- **Domain solvers:** `routing.MostReliableRouteSolver`, `viterbi.MAPTrellisSolver`, `agent.MostLikelyTrajectorySolver`, `factor.MaxLikelihoodSolver`.
+- **Domain solvers:** `routing.MostReliableRouteSolver`, `viterbi.MAPTrellisSolver`, `agent.MostLikelyTrajectorySolver`, `factor.MaxMarginalsSolver`.
 
 ## Algebraic Contract & Preconditions
 | Property | Specification |
@@ -10,7 +10,7 @@ Finds the single highest-probability path between boundary doors when edge succe
 | **Carrier type (`T`)** | `float64` (`comparable`), representing $p \in [0, 1]$ |
 | **`Plus` ($\oplus$) / `Zero` ($\bar{0}$)** | `max(a, b)` / `0.0` |
 | **`Times` ($\otimes$) / `One` ($\bar{1}$)** | `a * b` (with `0 * ±Inf = 0`, `NaN` propagated) / `1.0` |
-| **`Star` ($a^*$)** | `1.0` for $0 \le a \le 1$ (`+Inf` if $a > 1$) |
+| **`Star` ($a^*$)** | `1.0` when $0 \le a \le 1$, else `+Inf` (`!(0.0 <= a && a <= 1.0)`) |
 | **Commutative / Idempotent?** | Commutative ($\oplus, \otimes$), idempotent ($\oplus$ only) |
 | **Lean 4 Class** | `StarSemiring UnitProb` (`maxProduct` in `formal/DGS/SemiringCatalog.lean`) |
 | **Guard / Precondition** | `MaxProductGuard()`: edge probabilities in $[0, 1]$ (rejects $p < 0$, $p > 1$, `NaN`, `+Inf`). |

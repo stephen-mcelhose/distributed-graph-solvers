@@ -2,7 +2,7 @@
 
 ## Plain-English Operational Goal
 Answers binary yes/no reachability across any directed graph (cyclic or acyclic): *"Can traffic, a fault, or a packet reach boundary door $j$ from door $i$?"*
-- **Domain solvers:** `pipeline.BlastRadiusSolver`, `routing.RouteReachabilitySolver`, `netkat.PolicyReachabilitySolver` (all zero-value safe).
+- **Domain solvers:** `pipeline.BlastRadiusSolver`, `routing.RouteReachabilitySolver`, `netkat.ReachabilitySolver` (all zero-value safe).
 
 ## Algebraic Contract & Preconditions
 | Property | Specification |

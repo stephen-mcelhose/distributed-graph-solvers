@@ -2,7 +2,7 @@
 
 ## Plain-English Operational Goal
 Performs classical real-valued algebraic elimination over $(\mathbb{R}, +, \times)$ for linear equilibrium systems, electrical resistor/power-grid Kron reduction ($Y_{\text{red}} = Y_{XX} - Y_{XY} Y_{YY}^{-1} Y_{YX}$), and Gaussian precision-matrix marginalization.
-- **Domain solvers:** `kron.GridAdmittanceSolver` (plus `Dual(LinearField)` in `kron.GridSensitivitySolver`).
+- **Domain solvers:** `kron.KronCircuitSolver` (plus `Dual(LinearField)` in `kron.LineSensitivitySolver`).
 
 ## Algebraic Contract & Preconditions
 | Property | Specification |
@@ -10,7 +10,7 @@ Performs classical real-valued algebraic elimination over $(\mathbb{R}, +, \time
 | **Carrier type (`T`)** | `float64` (`comparable`) |
 | **`Plus` ($\oplus$) / `Zero` ($\bar{0}$)** | `a + b` / `0.0` |
 | **`Times` ($\otimes$) / `One` ($\bar{1}$)** | `a * b` / `1.0` |
-| **`Star` ($a^*$)** | `1 / (1 - a)` for $a \neq 1$ |
+| **`Star` ($a^*$)** | `1 / (1 - a)` when $|1 - a| \ge 10^{-15}$, else `+Inf` |
 | **Commutative / Idempotent?** | Commutative ($\oplus, \otimes$), non-idempotent |
 | **Lean 4 Class** | `StarSemiring ℚ` (`exactRationalField` in `formal/DGS/SemiringCatalog.lean`) |
 | **Guard / Precondition** | `LinearFieldGuard()`: finite weights, non-singular pivots ($1 - a \neq 0$, conditioned $2\times 2$ blocks). |

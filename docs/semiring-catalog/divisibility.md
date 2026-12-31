@@ -17,7 +17,7 @@ Folds discrete integer periods, polling intervals, or clock dividers across a de
 | **Guard / Precondition** | `DivisibilityGuard()` (checks `uint64` `lcm` overflow) | `DualDivisibilityGuard()` (checks `uint64` `lcm` overflow) |
 
 ## Known Hazards & Numerical Traps
-- **`uint64` overflow in `lcm(a, b)`:** Even small coprime integers can overflow `uint64` after several sequential `lcm` steps; `lcm(a, b)` divides by `gcd(a, b)` first (`(a / g) * b`) and guards against `math.MaxUint64` overflow.
+- **`uint64` overflow in `lcm(a, b)`:** Even small coprime integers can overflow `uint64` after several sequential `lcm` steps. `lcmUint64` divides by `gcd(a, b)` first (`(a / g) * b`) but wraps silently on overflow; overflow detection lives in `WillLCMOverflow`, `MacroHyperperiodOverflows`, and the 2×2 `CheckPair` hooks of `DivisibilityGuard` / `DualDivisibilityGuard`.
 - **Zero convention:** In `Divisibility`, `0` is the absorbing unreachable element (`gcd(0, a) = a`, `lcm(0, a) = 0`); in `DualDivisibility`, `0` is the multiplicative identity (`gcd(0, a) = a`) and `1` is the additive zero (`lcm(1, a) = a`).
 
 ## Verified Primary References

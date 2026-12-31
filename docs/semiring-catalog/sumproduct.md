@@ -2,7 +2,7 @@
 
 ## Plain-English Operational Goal
 Sums the total probability mass (or weighted path count) across **all** paths connecting boundary doors, multiplying weights along each path ($\times$) and summing across parallel alternatives ($+$).
-- **Domain solvers:** `pipeline.CompletionProbabilitySolver`, `agent.ResolutionProbabilitySolver`, `factor.BeliefMarginalSolver` (`ReduceMarginals`).
+- **Domain solvers:** `pipeline.CompletionProbabilitySolver`, `agent.ResolutionProbabilitySolver`, `factor.MarginalizeSolver` (`factor.MarginalizeInterior`).
 
 ## Algebraic Contract & Preconditions
 | Property | Specification |

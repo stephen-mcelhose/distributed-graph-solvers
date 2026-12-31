@@ -13,7 +13,7 @@ Computes exact total probability mass across all paths (the same answer as `SumP
 | **`Star` ($a^*$)** | $-\ln(1 - e^a)$ for $a < 0$ (`0.0` when $a = -\infty$) |
 | **Commutative / Idempotent?** | Commutative ($\oplus, \otimes$), non-idempotent |
 | **Lean 4 Class** | Isomorphic via $\exp / \ln$ to `sumProduct` (`StarSemiring NonNegRat`) |
-| **Guard / Precondition** | `LogGuard()`: finite or `-Inf` weights, rejects `NaN`, `+Inf`, and divergent cycles ($a \ge 0$, i.e. $e^a \ge 1$). |
+| **Guard / Precondition** | `LogGuard()`: edge weights in $[-\infty, 0.0]$ (`!(w <= 0.0)` rejected, so positive weights, `NaN`, and `+Inf` are rejected) and divergent cycles ($a \ge 0$, i.e. $e^a \ge 1$) rejected. |
 
 ## Known Hazards & Numerical Traps
 - **Log-sum-exp stability:** Always factor out $m = \max(a, b)$ and use `math.Log1p(math.Exp(-math.Abs(a - b)))` to avoid overflow; handle `(+Inf, +Inf)` and `(-Inf, -Inf)` explicitly before subtracting `m - m`.

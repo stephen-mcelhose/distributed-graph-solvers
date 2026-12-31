@@ -11,7 +11,7 @@ Optimizes a primary objective `A` first, and whenever two paths tie on `A`, brea
 | **Carrier type (`T`)** | `Tuple[A, B]{First A; Second B}` (`comparable` when `A, B` are) |
 | **`Plus` ($\oplus$) / `Zero` ($\bar{0}$)** | Winner of `SemiringA.Plus(x.First, y.First)`; on exact tie (`a1 == a2`), `(a1, SemiringB.Plus(x.Second, y.Second))` / `(ZeroA, ZeroB)` |
 | **`Times` ($\otimes$) / `One` ($\bar{1}$)** | `(x.First ⊗_A y.First, x.Second ⊗_B y.Second)` (annihilates to `Zero()` if either operand is zero) / `(OneA, OneB)` |
-| **`Star` ($a^*$)** | `(a1*, b*)` where `b* = SemiringB.Star(a2)` when `a1 == OneA` (zero-weight cycle) else `OneB` |
+| **`Star` ($a^*$)** | `(OneA, OneB)` when `a1* == OneA`; otherwise `(a1*, SemiringB.Star(a2))` (divergent cycle) |
 | **Commutative / Idempotent?** | Commutative iff both `A, B` are; idempotent iff both are |
 | **Lean 4 Class** | `StarSemiring LexMinPlusValue` (`lexicographicMinPlus`) + counterexample `bottleneck_lexicographic_fails_left_distrib` |
 | **Guard / Precondition** | `LexicographicGuard(guardA, checkEdgeB)` — **requires `A` to be selective AND strictly cancellative** (`TropicalMinPlus`, `TropicalMaxPlus`). |
@@ -22,7 +22,7 @@ Optimizes a primary objective `A` first, and whenever two paths tie on `A`, brea
 - **Float64 tie sensitivity:** Exact equality `x.First == y.First` uses IEEE-754 equality; mathematically equal paths differing by 1 ULP will not invoke `SemiringB.Plus`.
 
 ## Verified Primary References
-- Mohri (2002), *Semiring Frameworks and Algorithms for Shortest-Distance Problems* — https://doi.org/10.1007/s00236-002-0083-6
+- Mohri (2002), *Semiring Frameworks and Algorithms for Shortest-Distance Problems* — https://doi.org/10.25596/jalc-2002-321 (PDF: https://cs.nyu.edu/~mohri/pub/jalc.pdf)
 - Lexicographic order — https://en.wikipedia.org/wiki/Lexicographic_order
 
 ## Implementation & Verification
