@@ -2,8 +2,10 @@
 
 UV ?= uv
 DB_PATH ?= data/dgs.db
+SPEC_DIR ?= docs/specs
 
 .PHONY: help sync test test-unit test-claims lint fmt fmt-check prose-check integration-check check \
+	specs specs-graph specs-semiring specs-reducer specs-measurement \
 	go-fmt go-fmt-check go-fix go-vet go-lint go-test go-doc go-check go-bench \
 	migrate db-reset seed bench clean
 
@@ -33,6 +35,21 @@ fmt-check: ## Check Python formatting without modifying files
 
 prose-check: ## Verify clickable Domain Prose Read-Aloud file#L<line> anchors
 	$(UV) run python scripts/check_read_alouds.py
+
+specs: ## Generate all RFC 2119 runnable specs into SPEC_DIR (default: docs/specs)
+	$(UV) run python scripts/generate_specs.py --all --out-dir $(SPEC_DIR)
+
+specs-graph: ## Generate RFC 2119 runnable specs for go/graph
+	$(UV) run python scripts/generate_specs.py --pkg ./graph --out-dir $(SPEC_DIR)
+
+specs-semiring: ## Generate RFC 2119 runnable specs for go/semiring
+	$(UV) run python scripts/generate_specs.py --pkg ./semiring --out-dir $(SPEC_DIR)
+
+specs-reducer: ## Generate RFC 2119 runnable specs for go/reducer
+	$(UV) run python scripts/generate_specs.py --pkg ./reducer --out-dir $(SPEC_DIR)
+
+specs-measurement: ## Generate RFC 2119 runnable specs for go/measurement
+	$(UV) run python scripts/generate_specs.py --pkg ./measurement --out-dir $(SPEC_DIR)
 
 integration-check: ## Run Python -> SQLite -> Go cross-language parity test across all 3 OperatorFamilies
 	@tmpdir=$$(mktemp -d); \
