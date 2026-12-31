@@ -1,16 +1,21 @@
 """Seed a cross-language SQLite parity fixture and reference JSON.
 
 Creates a freshly migrated SQLite database (applying all migrations/000*.sql)
-with deterministic datasets for all four SQL OperatorFamily values:
+with deterministic datasets for ALL 9 SQL OperatorKind values:
   - equilibrium_linear_schur
   - markov_absorbing
   - dag_path
-  - tropical_min_plus (Experimental)
+  - tropical_min_plus
+  - tropical_max_plus
+  - bottleneck
+  - sum_product
+  - max_product
+  - boolean
 
-Writes a companion JSON file containing the exact Python reference reduced
-boundary matrices (LAPACK for field operators, Floyd-Warshall for tropical;
-+Inf encoded as null) so Go's sqliteadapter + StateReducer can assert
-cell-by-cell parity.
+Writes a companion JSON file containing the exact SQLite/Python reference
+reduced boundary matrices (+Inf encoded as "+Inf", -Inf encoded as "-Inf") so
+Go's sqliteadapter + StateReducer / ReduceSemiringToCapturingStates can assert
+cell-by-cell parity across every SQL operator family.
 """
 
 from __future__ import annotations
@@ -34,24 +39,103 @@ from dgs.fixtures.generators import (
 from dgs.solvers.operators import (
     reference_absorbing_reduction,
     reference_linear_schur,
-    reference_tropical_min_plus,
 )
-from dgs.types import OperatorKind, SystemMatrixSpec
+from dgs.solvers.sql_semiring import SQL_SEMIRING_KINDS, SqliteSemiringReducer
+from dgs.types import EdgeEntry, OperatorKind, StorageMode, SystemMatrixSpec
 
 
-def _build_tropical_cost_matrix(spec: SystemMatrixSpec) -> np.ndarray:
-    n = len(spec.all_nodes)
-    idx_by_node = {node: idx for idx, node in enumerate(spec.all_nodes)}
-    mat = np.full((n, n), np.inf, dtype=np.float64)
-    for entry in spec.entries:
-        r = idx_by_node[entry.row_idx]
-        c = idx_by_node[entry.col_idx]
-        mat[r, c] = min(mat[r, c], entry.cell_value)
-    return mat
+def _encode_matrix(mat: np.ndarray) -> list[list[float | str]]:
+    out: list[list[float | str]] = []
+    for row in mat.tolist():
+        encoded_row: list[float | str] = []
+        for val in row:
+            if math.isinf(val):
+                encoded_row.append("+Inf" if val > 0 else "-Inf")
+            else:
+                encoded_row.append(float(val))
+        out.append(encoded_row)
+    return out
 
 
-def _encode_matrix(mat: np.ndarray) -> list[list[float | None]]:
-    return [[None if math.isinf(val) else float(val) for val in row] for row in mat.tolist()]
+def _extra_semiring_specs() -> list[SystemMatrixSpec]:
+    return [
+        SystemMatrixSpec(
+            dataset_id="parity_tropical_max_plus_n6_m2",
+            all_nodes=(1, 2, 3, 4, 5, 6),
+            capturing_states=(1, 6),
+            entries=(
+                EdgeEntry(1, 2, -2.0),
+                EdgeEntry(2, 3, -3.0),
+                EdgeEntry(3, 6, -1.0),
+                EdgeEntry(1, 4, -1.5),
+                EdgeEntry(4, 5, -2.0),
+                EdgeEntry(5, 6, -1.0),
+            ),
+            storage_mode=StorageMode.SPARSE,
+            operator_kind=OperatorKind.TROPICAL_MAX_PLUS,
+        ),
+        SystemMatrixSpec(
+            dataset_id="parity_bottleneck_n6_m2",
+            all_nodes=(1, 2, 3, 4, 5, 6),
+            capturing_states=(1, 6),
+            entries=(
+                EdgeEntry(1, 2, 10.0),
+                EdgeEntry(2, 3, 4.0),
+                EdgeEntry(3, 6, 9.0),
+                EdgeEntry(1, 4, 7.0),
+                EdgeEntry(4, 5, 6.0),
+                EdgeEntry(5, 6, 8.0),
+            ),
+            storage_mode=StorageMode.SPARSE,
+            operator_kind=OperatorKind.BOTTLENECK,
+        ),
+        SystemMatrixSpec(
+            dataset_id="parity_sum_product_n6_m2",
+            all_nodes=(1, 2, 3, 4, 5, 6),
+            capturing_states=(1, 6),
+            entries=(
+                EdgeEntry(1, 2, 0.5),
+                EdgeEntry(2, 2, 0.2),
+                EdgeEntry(2, 3, 0.3),
+                EdgeEntry(3, 2, 0.25),
+                EdgeEntry(3, 4, 0.4),
+                EdgeEntry(4, 5, 0.3),
+                EdgeEntry(5, 6, 0.6),
+                EdgeEntry(2, 6, 0.3),
+            ),
+            storage_mode=StorageMode.SPARSE,
+            operator_kind=OperatorKind.SUM_PRODUCT,
+        ),
+        SystemMatrixSpec(
+            dataset_id="parity_max_product_n6_m2",
+            all_nodes=(1, 2, 3, 4, 5, 6),
+            capturing_states=(1, 6),
+            entries=(
+                EdgeEntry(1, 2, 0.9),
+                EdgeEntry(2, 3, 0.8),
+                EdgeEntry(3, 6, 0.7),
+                EdgeEntry(1, 4, 0.6),
+                EdgeEntry(4, 5, 0.9),
+                EdgeEntry(5, 6, 0.9),
+            ),
+            storage_mode=StorageMode.SPARSE,
+            operator_kind=OperatorKind.MAX_PRODUCT,
+        ),
+        SystemMatrixSpec(
+            dataset_id="parity_boolean_n6_m2",
+            all_nodes=(1, 2, 3, 4, 5, 6),
+            capturing_states=(1, 6),
+            entries=(
+                EdgeEntry(1, 2, 1.0),
+                EdgeEntry(2, 3, 1.0),
+                EdgeEntry(3, 4, 1.0),
+                EdgeEntry(4, 6, 1.0),
+                EdgeEntry(5, 2, 1.0),
+            ),
+            storage_mode=StorageMode.SPARSE,
+            operator_kind=OperatorKind.BOOLEAN,
+        ),
+    ]
 
 
 def main() -> None:
@@ -68,6 +152,7 @@ def main() -> None:
     conn = sqlite3.connect(db_path)
     apply_migrations(conn)
     repo = SqliteMatrixRepository(conn)
+    sql_semiring = SqliteSemiringReducer(conn)
 
     specs = [
         generate_sparse_fill_in_dataset(
@@ -95,6 +180,7 @@ def main() -> None:
             capturing_states=(1, 2, 3, 4),
             seed=42,
         ),
+        *_extra_semiring_specs(),
     ]
 
     references = []
@@ -110,9 +196,10 @@ def main() -> None:
         if spec.operator_kind == OperatorKind.LINEAR_SCHUR:
             full_mat = repo.load_matrix(spec.dataset_id, ordered_nodes)
             ref_mat = reference_linear_schur(full_mat, b_idx, i_idx)
-        elif spec.operator_kind == OperatorKind.TROPICAL_MIN_PLUS:
-            cost_mat = _build_tropical_cost_matrix(spec)
-            ref_mat = reference_tropical_min_plus(cost_mat, b_idx, i_idx)
+        elif spec.operator_kind in SQL_SEMIRING_KINDS:
+            ref_mat = sql_semiring.reduce_to_capturing_states(
+                spec.dataset_id, cap_states, spec.operator_kind
+            ).reduced_matrix
         else:
             full_mat = repo.load_matrix(spec.dataset_id, ordered_nodes)
             ref_mat = reference_absorbing_reduction(full_mat, b_idx, i_idx)

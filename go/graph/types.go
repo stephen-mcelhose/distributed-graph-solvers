@@ -32,6 +32,24 @@ const (
 	// argmin path reconstruction. Edge weight 0.0 is a zero-cost edge; missing edges
 	// are +Inf.
 	OperatorFamilyTropicalMinPlus OperatorFamily = "tropical_min_plus"
+
+	// OperatorFamilyTropicalMaxPlus applies to critical-path / longest-path
+	// graphs in the (max, +) semiring via Kleene-star closure.
+	OperatorFamilyTropicalMaxPlus OperatorFamily = "tropical_max_plus"
+
+	// OperatorFamilyBottleneck applies to widest-path / maximum-capacity
+	// graphs in the (max, min) semiring over non-negative capacities (Zero = 0.0).
+	OperatorFamilyBottleneck OperatorFamily = "bottleneck"
+
+	// OperatorFamilySumProduct applies to convergent (+, *) factor/path-sum
+	// graphs via Kleene-star closure.
+	OperatorFamilySumProduct OperatorFamily = "sum_product"
+
+	// OperatorFamilyMaxProduct applies to MAP / Viterbi (max, *) graphs over [0, 1].
+	OperatorFamilyMaxProduct OperatorFamily = "max_product"
+
+	// OperatorFamilyBoolean applies to transitive-closure reachability in (or, and).
+	OperatorFamilyBoolean OperatorFamily = "boolean"
 )
 
 // IsValid reports whether f is one of the declared algebraic operator families.
@@ -40,7 +58,12 @@ func (f OperatorFamily) IsValid() bool {
 	case OperatorFamilyEquilibrium,
 		OperatorFamilyMarkovTransition,
 		OperatorFamilyAcyclicPath,
-		OperatorFamilyTropicalMinPlus:
+		OperatorFamilyTropicalMinPlus,
+		OperatorFamilyTropicalMaxPlus,
+		OperatorFamilyBottleneck,
+		OperatorFamilySumProduct,
+		OperatorFamilyMaxProduct,
+		OperatorFamilyBoolean:
 		return true
 	default:
 		return false

@@ -12,7 +12,7 @@ import (
 )
 
 // SemiringType matches the CHECK constraint on detector_decoders.semiring_type
-// in migrations/0003_align_operator_family_names.sql.
+// in migrations/0004_expand_semiring_operator_kinds.sql.
 type SemiringType string
 
 const (
@@ -20,6 +20,10 @@ const (
 	SemiringMarkovAbsorbing        SemiringType = "markov_absorbing"
 	SemiringDAGPath                SemiringType = "dag_path"
 	SemiringTropicalMinPlus        SemiringType = "tropical_min_plus"
+	SemiringTropicalMaxPlus        SemiringType = "tropical_max_plus"
+	SemiringBottleneck             SemiringType = "bottleneck"
+	SemiringSumProduct             SemiringType = "sum_product"
+	SemiringMaxProduct             SemiringType = "max_product"
 	SemiringProbability            SemiringType = "probability"
 	SemiringBoolean                SemiringType = "boolean"
 )
@@ -31,6 +35,10 @@ func (s SemiringType) IsValid() bool {
 		SemiringMarkovAbsorbing,
 		SemiringDAGPath,
 		SemiringTropicalMinPlus,
+		SemiringTropicalMaxPlus,
+		SemiringBottleneck,
+		SemiringSumProduct,
+		SemiringMaxProduct,
 		SemiringProbability,
 		SemiringBoolean:
 		return true

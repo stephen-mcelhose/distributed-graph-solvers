@@ -5,7 +5,7 @@ DB_PATH ?= data/dgs.db
 SPEC_DIR ?= docs/specs
 
 .PHONY: help sync test test-unit test-claims lint fmt fmt-check prose-check integration-check check \
-	specs specs-graph specs-semiring specs-reducer specs-measurement \
+	specs specs-graph specs-semiring specs-reducer specs-measurement sql-doc \
 	go-fmt go-fmt-check go-fix go-vet go-lint go-test go-doc go-check go-bench \
 	migrate db-reset seed bench clean
 
@@ -51,7 +51,10 @@ specs-reducer: ## Generate RFC 2119 runnable specs for go/reducer
 specs-measurement: ## Generate RFC 2119 runnable specs for go/measurement
 	$(UV) run python scripts/generate_specs.py --pkg ./measurement --out-dir $(SPEC_DIR)
 
-integration-check: ## Run Python -> SQLite -> Go cross-language parity test across all 3 OperatorFamilies
+sql-doc: ## Render SQLite semiring reducer specifications and verified primary web links
+	PYTHONPATH=src python3 -m pydoc dgs.solvers.sql_semiring
+
+integration-check: ## Run Python -> SQLite -> Go cross-language parity test across all 9 OperatorFamilies
 	@tmpdir=$$(mktemp -d); \
 	trap 'rm -rf "$$tmpdir"' EXIT; \
 	$(UV) run python scripts/seed_parity_fixture.py "$$tmpdir/parity.db" "$$tmpdir/parity.ref.json" && \
