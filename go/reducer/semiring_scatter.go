@@ -77,6 +77,79 @@ type semiringSubdomainUpdate[T any] struct {
 	passes int
 }
 
+// ReduceSemiringToCapturingStates eliminates all internal nodes of g in a single
+// domain (requiring no Subdomains map) and returns the reduced M×M boundary
+// operator aligned strictly to g.CapturingStates:
+//
+//	S = A ⊕ (B ⊗ D* ⊗ C)
+//
+// It fails fast if ctx is nil/canceled, s is nil, or CapturingStates is invalid.
+func ReduceSemiringToCapturingStates[T comparable](
+	ctx context.Context,
+	s semiring.Semiring[T],
+	g SemiringGraph[T],
+	guard SemiringGuard[T],
+) (SemiringReductionResult[T], error) {
+	if ctx == nil {
+		return SemiringReductionResult[T]{}, errors.New("context cannot be nil")
+	}
+	if err := ctx.Err(); err != nil {
+		return SemiringReductionResult[T]{}, err
+	}
+	if s == nil {
+		return SemiringReductionResult[T]{}, errors.New("semiring cannot be nil")
+	}
+
+	zero := s.Zero()
+	isZero := func(v T) bool { return v == zero }
+	guard = normalizeSemiringGuard(guard)
+
+	partition, err := partitionSemiringGraph(g, zero)
+	if err != nil {
+		return SemiringReductionResult[T]{}, err
+	}
+
+	mat := indexSemiringGraph(s, g, partition, zero)
+	reduced, passes, err := eliminateSemiringInternalNodes(
+		ctx, mat, len(partition.internalNodes), s, isZero, guard,
+	)
+	if err != nil {
+		return SemiringReductionResult[T]{}, err
+	}
+
+	return SemiringReductionResult[T]{
+		CapturingStates:   slices.Clone(partition.capturingStates),
+		Values:            projectOntoCapturingStates(reduced, partition.capturingStates),
+		EliminationPasses: passes,
+	}, nil
+}
+
+func indexSemiringGraph[T comparable](
+	s semiring.Semiring[T],
+	g SemiringGraph[T],
+	partition partitionedNodes,
+	zero T,
+) workingMatrix[T] {
+	totalNodes := len(partition.capturingStates) + len(partition.internalNodes)
+	allNodes := make([]graph.NodeID, 0, totalNodes)
+	allNodes = append(allNodes, partition.capturingStates...)
+	allNodes = append(allNodes, partition.internalNodes...)
+
+	indexByNode := make(map[graph.NodeID]int, totalNodes)
+	for i, nodeID := range allNodes {
+		indexByNode[nodeID] = i
+	}
+
+	mat := newWorkingMatrix(allNodes, zero)
+	for _, edge := range g.Edges {
+		if edge.Weight == zero {
+			continue
+		}
+		mat.Accumulate(indexByNode[edge.SourceNode], indexByNode[edge.TargetNode], edge.Weight, s)
+	}
+	return mat
+}
+
 // ReduceSemiringAcrossSubdomains partitions internal nodes by Subdomains,
 // eliminates each disjoint subdomain in parallel with zero inter-worker
 // communication during scatter, and gathers updates onto CapturingStates:

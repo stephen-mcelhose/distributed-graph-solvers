@@ -77,5 +77,23 @@ func TestPivotGuards_rejectHazards(t *testing.T) {
 
 		require.ErrorAs(t, checkMaxProductScalarPivot(1, nan), &hazErr)
 		require.ErrorAs(t, checkMaxProductPivotPair(1, 2, 0.5, nan, 0.5, 0.5), &hazErr)
+
+		require.ErrorAs(t, checkSumProductScalarPivot(1, nan), &hazErr)
+		require.ErrorAs(t, checkSumProductPivotPair(1, 2, 0.2, nan, 0.2, 0.2), &hazErr)
+
+		require.ErrorAs(t, checkLogScalarPivot(1, nan), &hazErr)
+		require.ErrorAs(t, checkLogPivotPair(1, 2, -1.0, nan, -1.0, -1.0), &hazErr)
+	})
+
+	t.Run("sumProductAndLogConvergenceHazards", func(t *testing.T) {
+		var hazErr *CycleHazardError
+		require.ErrorAs(t, checkSumProductScalarPivot(1, 1.0), &hazErr)
+		require.ErrorAs(t, checkSumProductScalarPivot(1, -0.1), &hazErr)
+		require.ErrorAs(t, checkSumProductPivotPair(1, 2, 0.5, 0.5, 0.5, 0.5), &hazErr) // loop00 = 1.0
+		require.NoError(t, checkSumProductPivotPair(1, 2, 0.2, 0.3, 0.3, 0.2))
+
+		require.ErrorAs(t, checkLogScalarPivot(1, 0.0), &hazErr)
+		require.ErrorAs(t, checkLogPivotPair(1, 2, -1.0, 0.0, 0.0, -1.0), &hazErr) // 2-cycle = 0.0
+		require.NoError(t, checkLogPivotPair(1, 2, math.Inf(-1), -2.0, -2.0, math.Inf(-1)))
 	})
 }

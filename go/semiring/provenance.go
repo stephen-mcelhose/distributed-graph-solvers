@@ -3,15 +3,11 @@ package semiring
 import "fmt"
 
 // Provenance implements the K-relation provenance semiring over symbolic expression strings.
-//
-// Metadata & Domain Classification:
-//   - Value Domain: Symbolic Polynomial Expressions / Annotation tokens
-//   - Target Domain: Relational database provenance tracking (K-relations), tuple lineage, security clearance level derivation, and confidence scoring across SQL joins.
-//   - Special Properties:
-//   - Additive Inverses: No.
-//   - Fundamental Form Shifting: Unsupported.
-//   - Idempotent Addition: Configurable depending on underlying provenance semiring (e.g., PosBool vs. N[X]).
-//   - Star Behavior: Symbolic loop derivation (a)*.
+// Used for relational database tuple lineage and query derivation tracking.
+//   - Addition (⊕): (a + b) (alternative derivation paths)
+//   - Multiplication (⊗): (a · b) (joint derivation steps)
+//   - Additive Identity (0): "0" (no derivation)
+//   - Multiplicative Identity (1): "1" (ground truth tuple)
 type Provenance struct{}
 
 // Plus combines alternative query derivation paths: (a + b).

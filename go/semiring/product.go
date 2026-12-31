@@ -6,13 +6,12 @@ type Tuple[A, B any] struct {
 	Second B
 }
 
-// Product implements the direct product semiring over two sub-semirings Semiring[A] and Semiring[B].
-//
-// Metadata & Domain Classification:
-//   - Value Domain: Tuple[A, B] (Cartesian product of scalar domains A × B)
-//   - Target Domain: Multi-objective optimization (e.g., Shortest path weight + Hop sequence tracing simultaneously in a single matrix elimination pass).
-//   - Special Properties:
-//   - Inherits algebraic properties (idempotency, inverses, cycle hazards) component-wise from sub-semirings SemiringA and SemiringB.
+// Product implements the direct Cartesian product semiring over Semiring[A] and Semiring[B].
+// Used for simultaneous independent multi-attribute tracking in a single elimination pass.
+//   - Addition (⊕): (A.Plus(a1, b1), B.Plus(a2, b2))
+//   - Multiplication (⊗): (A.Times(a1, b1), B.Times(a2, b2))
+//   - Additive Identity (0): (A.Zero(), B.Zero())
+//   - Multiplicative Identity (1): (A.One(), B.One())
 type Product[A, B any] struct {
 	SemiringA Semiring[A]
 	SemiringB Semiring[B]

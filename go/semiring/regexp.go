@@ -2,20 +2,12 @@ package semiring
 
 import "fmt"
 
-// Regexp implements the formal language / Regular Expression semiring over string patterns.
-//
-// Metadata & Domain Classification:
-//   - Value Domain: Regular Expressions / Formal string patterns over alphabet Σ.
-//   - Target Domain: State elimination (Kleene's algorithm) to synthesize regular expressions from state transition graphs.
-//   - Special Algebraic Properties:
-//   - Additive Identity Zero(): "∅" (or null/unreachable state sentinel). Represents the empty language ∅.
-//     Satisfies: a ⊕ ∅ = a (Language union with empty set) and a ⊗ ∅ = ∅ (Annihilation).
-//   - Multiplicative Identity One(): "" (Empty string ε). Represents the 0-symbol transition.
-//     Satisfies: a ⊗ "" = a (Concatenation with empty string yields string a unchanged).
-//   - Idempotent Addition: Yes (Language union: a | a = a).
-//   - Additive Inverses: No (Rig structure).
-//   - Fundamental Form Shifting: Unsupported.
-//   - Star Behavior: Computes regular Kleene star closure (a)*.
+// Regexp implements the Regular Expression semiring over formal string patterns.
+// Used for NFA-to-regex state elimination (Kleene's algorithm) and NetKAT path synthesis.
+//   - Addition (⊕): (a|b) (idempotent language union)
+//   - Multiplication (⊗): ab (pattern concatenation, non-commutative)
+//   - Additive Identity (0): "∅" (empty language / unreachable)
+//   - Multiplicative Identity (1): "" (empty string ε / 0-symbol hop)
 type Regexp struct{}
 
 // Plus defines language union / alternation: (a | b).
