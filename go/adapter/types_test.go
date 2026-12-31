@@ -2,6 +2,7 @@ package adapter_test
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 
@@ -158,8 +159,8 @@ func TestNodeRegistry_Invariants(t *testing.T) {
 				forwardIDs[name] = id
 			}
 
-			for i := len(names) - 1; i >= 0; i-- {
-				name := names[i]
+			for _, name := range slices.Backward(names) {
+
 				id, err := regReverse.Resolve(name)
 				if err != nil {
 					t.Fatalf("reverse Resolve(%q): %v", name, err)

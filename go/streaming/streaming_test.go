@@ -469,3 +469,47 @@ func TestStreaming_MUST_reject_invalid_inputs_without_mutating_state(t *testing.
 	require.Error(t, err)
 	require.Equal(t, uint64(1), worker.Sequence())
 }
+
+func TestBoundaryCoordinator_MUST_accumulate_subdomains_deterministically(t *testing.T) {
+	caps := graph.CapturingStates{1, 2}
+	coord, err := streaming.NewBoundaryCoordinator[string](semiring.Provenance{}, caps)
+	require.NoError(t, err)
+
+	subs := []struct {
+		id  graph.SubdomainID
+		tag string
+	}{
+		{"sub-d", "pD"},
+		{"sub-b", "pB"},
+		{"sub-a", "pA"},
+		{"sub-c", "pC"},
+	}
+
+	for _, sub := range subs {
+		applied, err := coord.ApplyDelta(streaming.SubdomainDelta[string]{
+			SubdomainID: sub.id,
+			Sequence:    1,
+			BoundaryContribution: [][]string{
+				{"0", sub.tag},
+				{"0", "0"},
+			},
+		})
+		require.NoError(t, err)
+		require.True(t, applied)
+	}
+
+	const want = "(((pA + pB) + pC) + pD)"
+	for seq := uint64(2); seq <= 20; seq++ {
+		applied, err := coord.ApplyDelta(streaming.SubdomainDelta[string]{
+			SubdomainID: "sub-c",
+			Sequence:    seq,
+			BoundaryContribution: [][]string{
+				{"0", "pC"},
+				{"0", "0"},
+			},
+		})
+		require.NoError(t, err)
+		require.True(t, applied)
+		require.Equal(t, want, coord.Snapshot().Values[0][1])
+	}
+}

@@ -10,7 +10,7 @@ Thin domain adapter over [`go/reducer`](../../reducer) and [`go/semiring`](../..
 
 ### Log-Space Forward Marginalization ([`ReduceLogMarginals`](viterbi.go#L140))
 1. Validate every [`Transition`](viterbi.go#L16) weight is `<= 0.0` ([`validateLogProbabilities`](viterbi.go#L165)); `-Inf` (`Log.Zero()`) is treated as an absent transition and omitted cleanly.
-2. Dispatch reduction ([`reduceTrellis`](viterbi.go#L209)) under [`Log`](../../semiring/log.go#L11) with [`LogGuard`](../../reducer/guards.go#L70) and return [`LogMarginalTable`](viterbi.go#L47) (separate from `LikelihoodTable` so `StepMAP` cannot be called on log-probabilities).
+2. Dispatch reduction ([`reduceTrellis`](viterbi.go#L209)) under [`Log`](../../semiring/log.go#L11) with [`LogGuard`](../../reducer/guards.go#L73) and return [`LogMarginalTable`](viterbi.go#L47) (separate from `LikelihoodTable` so `StepMAP` cannot be called on log-probabilities).
 
 ## Worked Source Example
 See [`Example_rabinerWeatherHMM`](example_test.go#L23), reproducing the classic Rainy/Sunny Weather HMM (Rabiner 1989 / Jurafsky & Martin) for `O = [walk, shop, clean]`. Eliminating the 3-day hidden states between `start` and `end` yields the exact Viterbi MAP likelihood `0.01344` (`Sunny → Rainy → Rainy`) and exact forward marginal `P(O) = 0.03361`.

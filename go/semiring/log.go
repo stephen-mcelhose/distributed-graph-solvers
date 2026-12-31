@@ -11,8 +11,12 @@ import "math"
 type Log struct{}
 
 // Plus combines log-space probabilities via logaddexp: ln(exp(a) + exp(b)).
-// Shifts by the larger operand to avoid floating-point overflow and underflow.
+// Shifts by the larger operand to avoid floating-point overflow and underflow,
+// propagating NaN symmetrically.
 func (s Log) Plus(a, b float64) float64 {
+	if math.IsNaN(a) || math.IsNaN(b) {
+		return math.NaN()
+	}
 	if math.IsInf(a, 1) || math.IsInf(b, 1) {
 		return math.Inf(1)
 	}
@@ -29,8 +33,11 @@ func (s Log) Plus(a, b float64) float64 {
 }
 
 // Times multiplies probabilities in log space via addition: a + b.
-// Propagates -∞ (zero probability) to prevent NaN.
+// Propagates NaN before zero annihilation (-∞ + x = -∞).
 func (s Log) Times(a, b float64) float64 {
+	if math.IsNaN(a) || math.IsNaN(b) {
+		return math.NaN()
+	}
 	if math.IsInf(a, -1) || math.IsInf(b, -1) {
 		return math.Inf(-1)
 	}

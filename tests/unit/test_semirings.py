@@ -144,6 +144,13 @@ def test_semiring_boundary_values_and_symmetric_nan_propagation() -> None:
         assert math.isnan(sr.times(math.nan, 1.0))
         assert math.isnan(sr.times(1.0, math.nan))
 
+    for mul_sr in (SumProduct(), MaxProduct()):
+        assert mul_sr.times(0.0, math.inf) == 0.0
+        assert mul_sr.times(math.inf, 0.0) == 0.0
+        assert mul_sr.times(0.0, -math.inf) == 0.0
+        assert math.isnan(mul_sr.times(0.0, math.nan))
+        assert math.isnan(mul_sr.times(math.nan, 0.0))
+
 
 def test_log_semiring_matches_log_of_sum_product_on_cyclic_interior() -> None:
     probs = np.array(

@@ -52,8 +52,10 @@ func (e *SemiringBackdoorEdgesError[T]) Error() string {
 }
 
 // SemiringGuard provides optional domain-specific hazard checks executed
-// before eliminating a 2x2 pivot pair or 1x1 scalar pivot.
+// on input edges at entry (CheckEdge) and before eliminating a 2x2 pivot pair
+// (CheckPair) or 1x1 scalar pivot (CheckScalar).
 type SemiringGuard[T any] struct {
+	CheckEdge   func(src, dst graph.NodeID, weight T) error
 	CheckPair   func(p0, p1 graph.NodeID, d00, d01, d10, d11 T) error
 	CheckScalar func(p0 graph.NodeID, d00 T) error
 }
@@ -104,6 +106,9 @@ func ReduceSemiringToCapturingStates[T comparable](
 	zero := rig.Zero()
 	isZero := func(v T) bool { return v == zero }
 	guard = normalizeSemiringGuard(guard)
+	if err := validateSemiringEdges(g.Edges, guard.CheckEdge); err != nil {
+		return SemiringReductionResult[T]{}, err
+	}
 
 	partition, err := partitionSemiringGraph(g, zero)
 	if err != nil {
@@ -179,6 +184,9 @@ func ReduceSemiringAcrossSubdomains[T comparable](
 	zero := rig.Zero()
 	isZero := func(v T) bool { return v == zero }
 	guard = normalizeSemiringGuard(guard)
+	if err := validateSemiringEdges(g.Edges, guard.CheckEdge); err != nil {
+		return SemiringReductionResult[T]{}, err
+	}
 
 	partition, err := partitionSemiringGraph(g, zero)
 	if err != nil {
@@ -200,6 +208,9 @@ func ReduceSemiringAcrossSubdomains[T comparable](
 }
 
 func normalizeSemiringGuard[T any](guard SemiringGuard[T]) SemiringGuard[T] {
+	if guard.CheckEdge == nil {
+		guard.CheckEdge = func(graph.NodeID, graph.NodeID, T) error { return nil }
+	}
 	if guard.CheckPair == nil {
 		guard.CheckPair = func(graph.NodeID, graph.NodeID, T, T, T, T) error { return nil }
 	}
@@ -207,6 +218,18 @@ func normalizeSemiringGuard[T any](guard SemiringGuard[T]) SemiringGuard[T] {
 		guard.CheckScalar = func(graph.NodeID, T) error { return nil }
 	}
 	return guard
+}
+
+func validateSemiringEdges[T comparable](
+	edges []SemiringEdge[T],
+	checkEdge func(src, dst graph.NodeID, weight T) error,
+) error {
+	for _, edge := range edges {
+		if err := checkEdge(edge.SourceNode, edge.TargetNode, edge.Weight); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func partitionSemiringGraph[T comparable](g SemiringGraph[T], zero T) (partitionedNodes, error) {

@@ -15,8 +15,11 @@ func (s TropicalMinPlus) Plus(a, b float64) float64 {
 }
 
 // Times defines path accumulation: a + b.
+// Propagates NaN before zero annihilation (+∞ + x = +∞).
 func (s TropicalMinPlus) Times(a, b float64) float64 {
-	// Handle boundary (+∞ + x = +∞) to avoid NaN propagation
+	if math.IsNaN(a) || math.IsNaN(b) {
+		return math.NaN()
+	}
 	if math.IsInf(a, 1) || math.IsInf(b, 1) {
 		return math.Inf(1)
 	}
@@ -58,8 +61,11 @@ func (s TropicalMaxPlus) Plus(a, b float64) float64 {
 }
 
 // Times defines path weight accumulation: a + b.
+// Propagates NaN before zero annihilation (-∞ + x = -∞).
 func (s TropicalMaxPlus) Times(a, b float64) float64 {
-	// Handle boundary (-∞ + x = -∞) to prevent NaN propagation
+	if math.IsNaN(a) || math.IsNaN(b) {
+		return math.NaN()
+	}
 	if math.IsInf(a, -1) || math.IsInf(b, -1) {
 		return math.Inf(-1)
 	}
