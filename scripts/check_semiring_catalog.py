@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import ssl
 import sys
 import urllib.error
 import urllib.request
@@ -64,20 +63,13 @@ def collect_guard_symbols() -> set[str]:
     return set(re.findall(r"^func\s+([A-Z][A-Za-z0-9_]*Guard)\s*[\[(]", text, re.MULTILINE))
 
 
-def _build_ssl_context() -> ssl.SSLContext:
-    ctx = ssl.create_default_context()
-    # Relax OpenSSL 3.4+ strict key-usage check for corporate proxy root CAs while keeping TLS verification active.
-    ctx.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
-    return ctx
-
-
-def check_url(url: str, ssl_ctx: ssl.SSLContext) -> str | None:
+def check_url(url: str) -> str | None:
     if url.startswith("https://doi.org/"):
         doi = url.removeprefix("https://doi.org/")
         api_url = f"https://doi.org/api/handles/{doi}"
         req = urllib.request.Request(api_url, headers={"User-Agent": "dgs-catalog-check/1.0"})
         try:
-            with urllib.request.urlopen(req, timeout=10, context=ssl_ctx) as resp:
+            with urllib.request.urlopen(req, timeout=10) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 if data.get("responseCode") == 1:
                     return None
@@ -90,7 +82,7 @@ def check_url(url: str, ssl_ctx: ssl.SSLContext) -> str | None:
         headers={"User-Agent": "Mozilla/5.0 (compatible; dgs-catalog-check/1.0)"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=10, context=ssl_ctx) as resp:
+        with urllib.request.urlopen(req, timeout=10) as resp:
             if resp.status < 400:
                 return None
             return f"{url}: HTTP {resp.status}"
@@ -173,10 +165,9 @@ def main(argv: list[str] | None = None) -> int:
                 for md in folder.glob("*.md"):
                     for u in URL_RE.findall(md.read_text(encoding="utf-8")):
                         urls.add(u.rstrip(".,;)"))
-        ssl_ctx = _build_ssl_context()
         for url in sorted(urls):
             checked_urls += 1
-            err = check_url(url, ssl_ctx)
+            err = check_url(url)
             if err:
                 errors.append(f"broken link: {err}")
 
