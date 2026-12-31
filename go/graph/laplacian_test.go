@@ -30,7 +30,7 @@ func TestBuildWeightedLaplacian_Properties(t *testing.T) {
 		}
 	})
 
-	t.Run("MUST declare OperatorFamilyEquilibrium and satisfy symmetry, zero row sums, and L_ii = sum w_ij", func(t *testing.T) {
+	t.Run("MUST declare OperatorFamilyEquilibrium and satisfy symmetry, zero row sums, PSD quadratic form, and L_ii = sum w_ij", func(t *testing.T) {
 		rapid.Check(t, func(rt *rapid.T) {
 			const n = 5
 			var edges []graph.UndirectedEdge

@@ -24,4 +24,6 @@
 //     matrices reduced via the (I - M) shift (P_X = A + B (I - D)^-1 C).
 //   - [OperatorFamilyAcyclicPath]: directed acyclic graph path weights reduced
 //     via the (I - M) shift.
+//   - [OperatorFamilyTropicalMinPlus]: shortest-path / minimum-cost graphs
+//     reduced via (min, +) Kleene-star closure.
 package graph
