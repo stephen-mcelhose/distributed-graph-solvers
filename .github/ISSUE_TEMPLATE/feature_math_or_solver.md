@@ -60,7 +60,7 @@ labels: []
 
 ### Standard Repo Gates (see `AGENTS.md` § Standard Definition of Done)
 - [ ] **Red → Green TDD & Boundary Discipline:** RFC 2119 contract tests + `rapid` invariant tests (inner `rt`), negated IEEE-754 boundary guards (`!(...)`), pure-algebra inner kernels.
-- [ ] **Formal, Prose & Claims Sync:** `make verify-formal` (Lean 4 proof or explicit exemption), `python3 scripts/check_read_alouds.py`, `docs/falsifiable-claims.md` / `docs/math-toolbox.md` updated with verified primary links.
+- [ ] **Formal, Prose & Claims Sync:** `make verify-formal` (Lean 4 proof or explicit exemption + `docs/semiring-catalog/<rig>.md` RFD card), `python3 scripts/check_read_alouds.py`, `docs/falsifiable-claims.md` / `docs/math-toolbox.md` updated with verified primary links.
 - [ ] **Full Verification & Dual-Persona Review:** `make check` (`go test -race ./...`) passing + independent Applied Mathematician & Go Developer review (`.agents/skills/pr-review/SKILL.md`) with all P0/P1 findings resolved.
 
 ## Related Issues
