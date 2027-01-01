@@ -75,7 +75,7 @@ func AnalyzeSLADwellTime(ctx context.Context, p Pipeline) (SLADwellSummary, erro
 	}
 	edges := make([]reducer.SemiringEdge[semiring.ExpectationValue], len(p.Steps))
 	for i, step := range p.Steps {
-		if !(step.Probability >= 0.0 && step.Probability < math.Inf(1)) {
+		if !(step.Probability >= 0.0 && step.Probability <= 1.0) {
 			return SLADwellSummary{}, fmt.Errorf("step (%d -> %d) has invalid probability %v", step.From, step.To, step.Probability)
 		}
 		if !(math.Abs(step.LatencyMS) < math.Inf(1)) {
@@ -122,21 +122,21 @@ func AnalyzeSLADwellTime(ctx context.Context, p Pipeline) (SLADwellSummary, erro
 // that can contribute to a boundary response.
 //
 // Active steps MUST supply a non-empty LineageTag distinct from the reserved
-// absent-path sentinel "0".
+// Provenance identity sentinels "0" and "1".
 func TraceDependencyLineage(ctx context.Context, p Pipeline) (LineageSummary, error) {
 	if ctx == nil {
 		return LineageSummary{}, errors.New("context must not be nil")
 	}
 	edges := make([]reducer.SemiringEdge[string], 0, len(p.Steps))
 	for _, step := range p.Steps {
-		if !(step.Probability >= 0.0 && step.Probability < math.Inf(1)) {
+		if !(step.Probability >= 0.0 && step.Probability <= 1.0) {
 			return LineageSummary{}, fmt.Errorf("step (%d -> %d) has invalid probability %v", step.From, step.To, step.Probability)
 		}
 		if step.Probability == 0.0 {
 			continue
 		}
-		if step.LineageTag == "" || step.LineageTag == "0" {
-			return LineageSummary{}, fmt.Errorf("active step (%d -> %d) must have a non-empty LineageTag distinct from %q", step.From, step.To, "0")
+		if step.LineageTag == "" || step.LineageTag == "0" || step.LineageTag == "1" {
+			return LineageSummary{}, fmt.Errorf("active step (%d -> %d) must have a non-empty LineageTag distinct from %q and %q", step.From, step.To, "0", "1")
 		}
 		edges = append(edges, reducer.SemiringEdge[string]{
 			SourceNode: step.From,

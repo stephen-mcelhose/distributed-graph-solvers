@@ -91,6 +91,17 @@ func TestLikelihoodTable_Properties(t *testing.T) {
 		_, ok := tbl.At(999, 1)
 		require.False(t, ok)
 	})
+
+	t.Run("MUST reject NaN, Inf, or negative entries in LikelihoodTable.Values", func(t *testing.T) {
+		for _, bad := range []float64{math.NaN(), math.Inf(1), math.Inf(-1), -0.1} {
+			badTbl := viterbi.LikelihoodTable{
+				CheckpointStates: graph.CapturingStates{0, 1},
+				Values:           [][]float64{{bad, 0.5}, {0.2, 0.8}},
+			}
+			_, err := badTbl.StepMAP([]float64{1.0, 0.5})
+			require.Error(t, err, "bad value %v", bad)
+		}
+	})
 }
 
 func TestReduceLogMarginals_Properties(t *testing.T) {
