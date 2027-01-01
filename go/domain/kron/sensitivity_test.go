@@ -49,7 +49,64 @@ func TestReduceGridWithSensitivity(t *testing.T) {
 			gotSens, ok := got.EffectiveAdmittanceSensitivity(1, 2)
 			require.True(rt, ok)
 			require.InDelta(rt, wantSens, gotSens, 1e-10)
+
+			// Verified invariants (Dörfler & Bullo 2013, https://arxiv.org/abs/1102.2950):
+			// (1) Rayleigh monotonicity: d(y_eff)/d(y_e) >= 0,
+			// (2) Symmetry of d(Y_red)/d(y_e), and (3) Zero row sums of d(Y_red)/d(y_e).
+			require.GreaterOrEqual(rt, gotSens, 0.0)
+			s12, ok12 := got.SensitivityAt(1, 2)
+			s21, ok21 := got.SensitivityAt(2, 1)
+			require.True(rt, ok12 && ok21)
+			require.InDelta(rt, s12, s21, 1e-12)
+			for i, row := range got.SensitivityMatrix {
+				rowSum := 0.0
+				for _, v := range row {
+					rowSum += v
+				}
+				require.InDelta(rt, 0.0, rowSum, 1e-10, "row %d sum must be zero", i)
+			}
 		})
+	})
+
+	t.Run("MUST match unzoned sensitivity when disjoint Zones are provided", func(t *testing.T) {
+		base := kron.Grid{
+			BoundaryBuses: graph.CapturingStates{1, 2},
+			Lines: []kron.Line{
+				{From: 1, To: 3, Admittance: 2.0},
+				{From: 2, To: 3, Admittance: 3.0},
+				{From: 1, To: 4, Admittance: 1.5},
+				{From: 2, To: 4, Admittance: 2.5},
+			},
+		}
+		zoned := base
+		zoned.Zones = map[graph.NodeID]graph.SubdomainID{3: "east", 4: "west"}
+
+		want, err := kron.ReduceGridWithSensitivity(t.Context(), base, 1, 3)
+		require.NoError(t, err)
+		got, err := kron.ReduceGridWithSensitivity(t.Context(), zoned, 1, 3)
+		require.NoError(t, err)
+
+		wSens, ok := want.EffectiveAdmittanceSensitivity(1, 2)
+		require.True(t, ok)
+		gSens, ok := got.EffectiveAdmittanceSensitivity(1, 2)
+		require.True(t, ok)
+		require.InDelta(t, wSens, gSens, 1e-10)
+	})
+
+	t.Run("MUST return false for unknown bus or diagonal EffectiveAdmittanceSensitivity", func(t *testing.T) {
+		grid := kron.Grid{
+			BoundaryBuses: graph.CapturingStates{1, 2},
+			Lines: []kron.Line{
+				{From: 1, To: 3, Admittance: 2.0},
+				{From: 2, To: 3, Admittance: 3.0},
+			},
+		}
+		res, err := kron.ReduceGridWithSensitivity(t.Context(), grid, 1, 3)
+		require.NoError(t, err)
+		_, ok := res.SensitivityAt(1, 999)
+		require.False(t, ok)
+		_, ok = res.EffectiveAdmittanceSensitivity(1, 1)
+		require.False(t, ok)
 	})
 
 	t.Run("MUST reject invalid target lines", func(t *testing.T) {

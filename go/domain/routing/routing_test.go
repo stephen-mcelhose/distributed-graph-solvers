@@ -198,6 +198,78 @@ func TestReduceLowestCostFewestHops_Properties(t *testing.T) {
 		require.InDelta(t, 6.0, m.Cost, 1e-12)
 		require.InDelta(t, 2.0, m.Hops, 1e-12)
 	})
+
+	t.Run("MUST match lexicographic Floyd-Warshall across random non-negative topologies", func(t *testing.T) {
+		// Verified lexicographic product shortest-distance closure
+		// (Mohri 2002, https://doi.org/10.25596/jalc-2002-321).
+		ctx := t.Context()
+		rapid.Check(t, func(rt *rapid.T) {
+			const n = 5 // boundary {0, 1}, interior {2, 3, 4}
+			type pair struct{ cost, hops float64 }
+			inf := pair{cost: math.Inf(1), hops: math.Inf(1)}
+			better := func(a, b pair) bool {
+				return a.cost < b.cost || (a.cost == b.cost && a.hops < b.hops)
+			}
+			var dist [n][n]pair
+			for i := range n {
+				for j := range n {
+					dist[i][j] = inf
+				}
+			}
+			var links []routing.Link
+			for i := range n {
+				for j := range n {
+					if i == j {
+						continue
+					}
+					if rapid.IntRange(0, 2).Draw(rt, "has_edge") == 0 {
+						w := float64(rapid.IntRange(0, 5).Draw(rt, "w"))
+						links = append(links, routing.Link{
+							Source: graph.NodeID(i),
+							Target: graph.NodeID(j),
+							Weight: w,
+						})
+						cand := pair{cost: w, hops: 1}
+						if better(cand, dist[i][j]) {
+							dist[i][j] = cand
+						}
+					}
+				}
+			}
+			// Reference closure eliminating only interior nodes k in {2, 3, 4}.
+			for k := 2; k < n; k++ {
+				for i := range n {
+					for j := range n {
+						if math.IsInf(dist[i][k].cost, 1) || math.IsInf(dist[k][j].cost, 1) {
+							continue
+						}
+						cand := pair{
+							cost: dist[i][k].cost + dist[k][j].cost,
+							hops: dist[i][k].hops + dist[k][j].hops,
+						}
+						if better(cand, dist[i][j]) {
+							dist[i][j] = cand
+						}
+					}
+				}
+			}
+
+			got, err := routing.ReduceLowestCostFewestHops(ctx, routing.Topology{
+				BoundaryRouters: graph.CapturingStates{0, 1},
+				Links:           links,
+			})
+			require.NoError(rt, err)
+
+			for src := range 2 {
+				for dst := range 2 {
+					m, ok := got.At(graph.NodeID(src), graph.NodeID(dst))
+					require.True(rt, ok)
+					assertFloatEq(rt, dist[src][dst].cost, m.Cost, 1e-9)
+					assertFloatEq(rt, dist[src][dst].hops, m.Hops, 1e-9)
+				}
+			}
+		})
+	})
 }
 
 func assertFloatEq(rt *rapid.T, expected, actual, tol float64) {

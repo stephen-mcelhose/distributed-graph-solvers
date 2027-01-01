@@ -96,7 +96,7 @@ func (t LikelihoodTable) StepMAP(belief []float64) ([]float64, error) {
 //
 //	S = A ⊕ (B ⊗ D* ⊗ C)   under (max, ×)
 //
-// Transition weights MUST be finite probabilities in [0, 1].
+// Transition weights MUST be finite probabilities in [0, 1]; for deep trellises where products may underflow float64, prefer [NewLogMAPTrellisSolver] or [NewNegLogMAPTrellisSolver].
 func ReduceMAPLikelihoods(ctx context.Context, trellis Trellis) (LikelihoodTable, error) {
 	if err := validateProbabilities(trellis.Transitions); err != nil {
 		return LikelihoodTable{}, err

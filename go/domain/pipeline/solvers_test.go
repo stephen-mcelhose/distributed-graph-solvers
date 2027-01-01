@@ -116,5 +116,43 @@ func TestDomainSolvers(t *testing.T) {
 		bcStages, err := semiring.DecodeShortLexTokens(bct.Second)
 		require.NoError(t, err)
 		require.Equal(t, []int64{3}, bcStages)
+
+		// Zero-value-safe solvers: LineageSolver, PipelineThroughputSolver, BlastRadiusSolver
+		var lineageSolver pipeline.LineageSolver
+		linRes, err := lineageSolver.Reduce(ctx, pipeline.LineageGraph{
+			CapturingStates: caps,
+			Edges: []reducer.SemiringEdge[pipeline.LineageTag]{
+				{SourceNode: 1, TargetNode: 2, Weight: "auth"},
+				{SourceNode: 2, TargetNode: 3, Weight: "db"},
+			},
+		})
+		require.NoError(t, err)
+		lin, _ := linRes.At(1, 3)
+		require.Contains(t, lin, "auth")
+		require.Contains(t, lin, "db")
+
+		var throughputSolver pipeline.PipelineThroughputSolver
+		tpRes, err := throughputSolver.Reduce(ctx, reducer.Graph[pipeline.Throughput]{
+			CapturingStates: caps,
+			Edges: []reducer.SemiringEdge[pipeline.Throughput]{
+				{SourceNode: 1, TargetNode: 2, Weight: 100},
+				{SourceNode: 2, TargetNode: 3, Weight: 40},
+			},
+		})
+		require.NoError(t, err)
+		tp, _ := tpRes.At(1, 3)
+		require.InDelta(t, 40.0, tp, 1e-12)
+
+		var blastSolver pipeline.BlastRadiusSolver
+		brRes, err := blastSolver.Reduce(ctx, reducer.Graph[pipeline.FaultReachable]{
+			CapturingStates: caps,
+			Edges: []reducer.SemiringEdge[pipeline.FaultReachable]{
+				{SourceNode: 1, TargetNode: 2, Weight: true},
+				{SourceNode: 2, TargetNode: 3, Weight: true},
+			},
+		})
+		require.NoError(t, err)
+		br, _ := brRes.At(1, 3)
+		require.True(t, br)
 	})
 }

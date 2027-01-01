@@ -42,6 +42,20 @@ func TestVerifyReachability_Properties(t *testing.T) {
 			}
 		})
 	})
+
+	t.Run("MUST reject cross-zone backdoor forwarding rules with SemiringBackdoorEdgesError", func(t *testing.T) {
+		var bdErr *reducer.SemiringBackdoorEdgesError[bool]
+		_, err := netkat.VerifyReachability(t.Context(), netkat.PolicyGraph{
+			BoundaryPorts: graph.CapturingStates{0, 1},
+			Rules: []netkat.Rule{
+				{Source: 0, Target: 10},
+				{Source: 10, Target: 20},
+				{Source: 20, Target: 1},
+			},
+			Zones: map[graph.NodeID]graph.SubdomainID{10: "zA", 20: "zB"},
+		})
+		require.ErrorAs(t, err, &bdErr)
+	})
 }
 
 func TestSynthesizePathExpressions_Properties(t *testing.T) {
@@ -81,18 +95,42 @@ func TestSynthesizePathExpressions_Properties(t *testing.T) {
 		}
 	})
 
-	t.Run("MUST reject cross-zone backdoor forwarding rules with SemiringBackdoorEdgesError", func(t *testing.T) {
-		var bdErr *reducer.SemiringBackdoorEdgesError[bool]
-		_, err := netkat.VerifyReachability(t.Context(), netkat.PolicyGraph{
-			BoundaryPorts: graph.CapturingStates{0, 1},
-			Rules: []netkat.Rule{
-				{Source: 0, Target: 10},
-				{Source: 10, Target: 20},
-				{Source: 20, Target: 1},
-			},
-			Zones: map[graph.NodeID]graph.SubdomainID{10: "zA", 20: "zB"},
+	t.Run("MUST satisfy Regexp-to-Boolean support homomorphism across arbitrary switch graphs", func(t *testing.T) {
+		// Verified support homomorphism: PathExpression(u, v) != "∅" iff CanReach(u, v)
+		// (Anderson et al. 2014, https://doi.org/10.1145/2535838.2535862).
+		ctx := t.Context()
+		rapid.Check(t, func(rt *rapid.T) {
+			const n = 4 // boundary {0, 1}, interior {2, 3}
+			var rules []netkat.Rule
+			for i := range n {
+				for j := range n {
+					if rapid.IntRange(0, 3).Draw(rt, "edge") == 0 {
+						rules = append(rules, netkat.Rule{
+							Source: graph.NodeID(i),
+							Target: graph.NodeID(j),
+							Label:  "e",
+						})
+					}
+				}
+			}
+			pg := netkat.PolicyGraph{
+				BoundaryPorts: graph.CapturingStates{0, 1},
+				Rules:         rules,
+			}
+			reach, err := netkat.VerifyReachability(ctx, pg)
+			require.NoError(rt, err)
+			exprs, err := netkat.SynthesizePathExpressions(ctx, pg)
+			require.NoError(rt, err)
+
+			for src := range 2 {
+				for dst := range 2 {
+					canReach, ok1 := reach.CanReach(graph.NodeID(src), graph.NodeID(dst))
+					expr, ok2 := exprs.PathExpression(graph.NodeID(src), graph.NodeID(dst))
+					require.True(rt, ok1 && ok2)
+					require.Equal(rt, canReach, expr != "∅")
+				}
+			}
 		})
-		require.ErrorAs(t, err, &bdErr)
 	})
 }
 
