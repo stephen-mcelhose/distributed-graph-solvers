@@ -83,7 +83,7 @@ func TestExpectation_MUST_match_SumProduct_and_two_pass_sojourn(t *testing.T) {
 			reducer.SemiringGraph[semiring.ExpectationValue]{CapturingStates: caps, Edges: expEdges},
 			reducer.ExpectationGuard(),
 		)
-		require.NoError(t, err)
+		require.NoError(rt, err)
 
 		spRes, err := reducer.ReduceSemiringToCapturingStates(
 			ctx,
@@ -91,12 +91,12 @@ func TestExpectation_MUST_match_SumProduct_and_two_pass_sojourn(t *testing.T) {
 			reducer.SemiringGraph[float64]{CapturingStates: caps, Edges: sumProdEdges},
 			reducer.SumProductGuard(),
 		)
-		require.NoError(t, err)
+		require.NoError(rt, err)
 
 		// 1. Probability channel MUST match SumProduct absorbing probabilities.
 		for i := range m {
 			for j := range m {
-				require.InDelta(t, spRes.Values[i][j], expRes.Values[i][j].Probability, 1e-10)
+				require.InDelta(rt, spRes.Values[i][j], expRes.Values[i][j].Probability, 1e-10)
 			}
 		}
 
@@ -126,7 +126,7 @@ func TestExpectation_MUST_match_SumProduct_and_two_pass_sojourn(t *testing.T) {
 			for j := range m {
 				gotExpectedSojourn += expRes.Values[i][j].WeightedValue
 			}
-			require.InDelta(t, wantExpectedSojourn, gotExpectedSojourn, 1e-9, "sojourn mismatch for boundary %d", i)
+			require.InDelta(rt, wantExpectedSojourn, gotExpectedSojourn, 1e-9, "sojourn mismatch for boundary %d", i)
 		}
 	})
 }
@@ -185,15 +185,15 @@ func TestExpectation_ScatterGather_MUST_match_monolithic_reduction(t *testing.T)
 		}
 
 		mono, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.Expectation{}, g, reducer.ExpectationGuard())
-		require.NoError(t, err)
+		require.NoError(rt, err)
 
 		sg, err := reducer.ReduceSemiringAcrossSubdomains(ctx, semiring.Expectation{}, g, reducer.ExpectationGuard())
-		require.NoError(t, err)
+		require.NoError(rt, err)
 
 		for i := range 2 {
 			for j := range 2 {
-				require.InDelta(t, mono.Values[i][j].Probability, sg.Values[i][j].Probability, 1e-10)
-				require.InDelta(t, mono.Values[i][j].WeightedValue, sg.Values[i][j].WeightedValue, 1e-10)
+				require.InDelta(rt, mono.Values[i][j].Probability, sg.Values[i][j].Probability, 1e-10)
+				require.InDelta(rt, mono.Values[i][j].WeightedValue, sg.Values[i][j].WeightedValue, 1e-10)
 			}
 		}
 	})

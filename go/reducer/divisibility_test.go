@@ -104,27 +104,27 @@ func TestDivisibility_MUST_preserve_scatter_gather_and_hierarchical_parity(t *te
 				CapturingStates: caps,
 				Edges:           allEdges,
 			}, guard)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 
 			scat, err := reducer.ReduceSemiringAcrossSubdomains(ctx, rig, reducer.SemiringGraph[uint64]{
 				CapturingStates: caps,
 				Edges:           allEdges,
 				Subdomains:      subdomains,
 			}, guard)
-			require.NoError(t, err)
-			require.Equal(t, mono.Values, scat.Values)
+			require.NoError(rt, err)
+			require.Equal(rt, mono.Values, scat.Values)
 
 			// Hierarchical compose.go parity: reduce each subdomain independently, then merge with direct edges.
 			r1, err := reducer.ReduceSemiringToCapturingStates(ctx, rig, reducer.SemiringGraph[uint64]{
 				CapturingStates: caps,
 				Edges:           sub1Edges,
 			}, guard)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 			r2, err := reducer.ReduceSemiringToCapturingStates(ctx, rig, reducer.SemiringGraph[uint64]{
 				CapturingStates: caps,
 				Edges:           sub2Edges,
 			}, guard)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 
 			merged, err := reducer.MergeSemiringReductions(
 				rig,
@@ -133,10 +133,10 @@ func TestDivisibility_MUST_preserve_scatter_gather_and_hierarchical_parity(t *te
 				directEdges,
 				nil,
 			)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 			hier, err := reducer.ReduceSemiringToCapturingStates(ctx, rig, merged, guard)
-			require.NoError(t, err)
-			require.Equal(t, mono.Values, hier.Values)
+			require.NoError(rt, err)
+			require.Equal(rt, mono.Values, hier.Values)
 		})
 	}
 

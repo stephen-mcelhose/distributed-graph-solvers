@@ -394,6 +394,13 @@ def reduce_semiring_matrix(
         raise ValueError(f"full_matrix must be square 2D, got shape {arr.shape}")
     if not boundary_indices:
         raise ValueError("boundary_indices cannot be empty")
+    n = arr.shape[0]
+    for idx in boundary_indices:
+        if idx < 0 or idx >= n:
+            raise ValueError(f"boundary index {idx} out of bounds [0, {n})")
+    for idx in internal_indices:
+        if idx < 0 or idx >= n:
+            raise ValueError(f"internal index {idx} out of bounds [0, {n})")
     if len(set(boundary_indices)) != len(boundary_indices):
         raise ValueError("boundary_indices cannot contain duplicates")
     if len(set(internal_indices)) != len(internal_indices):
