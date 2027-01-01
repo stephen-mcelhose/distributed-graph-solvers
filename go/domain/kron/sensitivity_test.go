@@ -9,8 +9,8 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/kron"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
+	"github.com/stephen-mcelhose/star-schur/graph"
+	"github.com/stephen-mcelhose/star-schur/reducer"
 )
 
 func TestReduceGridWithSensitivity_MUST_match_ReduceGrid_and_analytical_derivative(t *testing.T) {

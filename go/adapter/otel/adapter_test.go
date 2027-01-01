@@ -10,8 +10,8 @@ import (
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/adapter"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/adapter/otel"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/measurement"
+	"github.com/stephen-mcelhose/star-schur/graph"
 )
 
 func TestOTelSpanAdapter_Properties(t *testing.T) {

@@ -1,8 +1,8 @@
 package kron
 
 import (
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
+	"github.com/stephen-mcelhose/star-schur/reducer"
+	"github.com/stephen-mcelhose/star-schur/semiring"
 )
 
 // Domain metric aliases for Fundamental Form equilibrium networks (M = I - Y).

@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/routing"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/learn/internal/maxflow"
+	"github.com/stephen-mcelhose/star-schur/graph"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 )

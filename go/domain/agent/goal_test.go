@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/agent"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
+	"github.com/stephen-mcelhose/star-schur/graph"
+	"github.com/stephen-mcelhose/star-schur/reducer"
 	"pgregory.net/rapid"
 )
 

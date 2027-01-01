@@ -105,7 +105,7 @@ integration-check: ## Run Python -> SQLite -> Go cross-language parity test acro
 	cd go && DGS_PARITY_DB="$$tmpdir/parity.db" DGS_PARITY_REF="$$tmpdir/parity.ref.json" \
 		go test -v -race -run TestCrossLanguageParity_PythonSeededSQLiteMatchesGoReducer ./internal/sqliteadapter
 
-check: lint fmt-check prose-check formal-sync catalog-check test go-check integration-check ## Run Python + prose + formal-sync + catalog-check + Go + cross-language parity checks
+check: lint fmt-check prose-check test go-check integration-check ## Run Python + prose + Go + 3-way Go(star-schur)<->Python<->SQLite parity checks
 
 go-fmt: ## Format Go files with gofmt -s
 	cd go && gofmt -w -s .

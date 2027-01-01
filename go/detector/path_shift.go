@@ -9,10 +9,10 @@ import (
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/adapter"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/adapter/otel"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/measurement"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
+	"github.com/stephen-mcelhose/star-schur/graph"
+	"github.com/stephen-mcelhose/star-schur/reducer"
+	"github.com/stephen-mcelhose/star-schur/semiring"
 )
 
 // PathShiftConfig configures a PathShiftDetector.

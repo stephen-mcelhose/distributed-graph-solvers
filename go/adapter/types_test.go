@@ -9,7 +9,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/adapter"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
+	"github.com/stephen-mcelhose/star-schur/graph"
 )
 
 func TestNodeRegistry_Properties(t *testing.T) {

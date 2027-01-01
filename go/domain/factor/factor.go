@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
+	"github.com/stephen-mcelhose/star-schur/graph"
+	"github.com/stephen-mcelhose/star-schur/reducer"
 )
 
 // Potential represents a non-negative pairwise factor potential φ(From, To) >= 0.

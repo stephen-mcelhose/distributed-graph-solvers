@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/measurement"
+	"github.com/stephen-mcelhose/star-schur/graph"
 )
 
 func ExampleBuildMarkovTransitionGraph() {

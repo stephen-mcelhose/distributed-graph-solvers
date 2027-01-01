@@ -3,8 +3,8 @@ package kron
 import (
 	"context"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
+	"github.com/stephen-mcelhose/star-schur/graph"
+	"github.com/stephen-mcelhose/star-schur/reducer"
 )
 
 // Line represents an undirected passive transmission line between From and To

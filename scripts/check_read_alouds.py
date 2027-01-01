@@ -9,7 +9,6 @@ from pathlib import Path
 _LINK_RE = re.compile(r"\[`([^`]+)`\]\(([^)#]+)#L(\d+)(?:-L\d+)?\)")
 _README_FILES = (
     Path("README.md"),
-    Path("formal/README.md"),
     Path("go/adapter/README.md"),
     Path("go/detector/README.md"),
     Path("go/internal/sqliteadapter/README.md"),
@@ -39,6 +38,8 @@ def check_read_aloud_links(repo_root: Path) -> list[str]:
         text = readme_path.read_text(encoding="utf-8")
         for match in _LINK_RE.finditer(text):
             symbol, rel_target, line_str = match.groups()
+            if rel_target.startswith(("http://", "https://")):
+                continue
             line_num = int(line_str)
             target_path = (readme_path.parent / rel_target).resolve()
             if not target_path.exists():
