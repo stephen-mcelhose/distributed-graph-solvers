@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
+	"github.com/stephen-mcelhose/star-schur/graph"
 )
 
 // TransitionEvent records a directed edge observation (e.g., RPC span or agent handoff).

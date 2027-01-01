@@ -7,8 +7,8 @@ import (
 	"maps"
 	"sync"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/measurement"
+	"github.com/stephen-mcelhose/star-schur/graph"
 )
 
 // Objective selects which scalar edge weight an adapter extracts into

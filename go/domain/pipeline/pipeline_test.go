@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/pipeline"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
+	"github.com/stephen-mcelhose/star-schur/graph"
 	"pgregory.net/rapid"
 )
 

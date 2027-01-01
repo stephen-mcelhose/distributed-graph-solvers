@@ -1,8 +1,8 @@
 package routing
 
 import (
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
+	"github.com/stephen-mcelhose/star-schur/reducer"
+	"github.com/stephen-mcelhose/star-schur/semiring"
 )
 
 // Domain metric aliases for network routing graphs (zero-cost aliases over primitive types).

@@ -6,7 +6,7 @@ import (
 	"math"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/viterbi"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
+	"github.com/stephen-mcelhose/star-schur/graph"
 )
 
 // Example_dishonestCasinoHMM reproduces the Occasionally Dishonest Casino HMM

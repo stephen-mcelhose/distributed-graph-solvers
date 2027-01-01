@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/kron"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
+	"github.com/stephen-mcelhose/star-schur/graph"
+	"github.com/stephen-mcelhose/star-schur/reducer"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 )

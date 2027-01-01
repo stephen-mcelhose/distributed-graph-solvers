@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/netkat"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
+	"github.com/stephen-mcelhose/star-schur/graph"
 )
 
 // Example_andersonNetKATFirewall models a firewall waypoint and isolation check

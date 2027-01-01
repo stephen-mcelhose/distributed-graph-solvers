@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring"
+	"github.com/stephen-mcelhose/star-schur/graph"
+	"github.com/stephen-mcelhose/star-schur/reducer"
+	"github.com/stephen-mcelhose/star-schur/semiring"
 )
 
 // ServiceStep models one directed transition between pipeline stages (for example,

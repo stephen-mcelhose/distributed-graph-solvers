@@ -7,8 +7,8 @@ import (
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/adapter"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/detector"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/measurement"
+	"github.com/stephen-mcelhose/star-schur/graph"
 )
 
 func TestRegimeShiftDetector_CollapseReset(t *testing.T) {

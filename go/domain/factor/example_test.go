@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/factor"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
+	"github.com/stephen-mcelhose/star-schur/graph"
 )
 
 // Example_kollerFriedmanChain reproduces a chain Bayesian network variable

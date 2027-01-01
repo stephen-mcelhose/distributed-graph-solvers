@@ -10,7 +10,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/agent"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
+	"github.com/stephen-mcelhose/star-schur/graph"
 )
 
 func TestAnalyzeRetryLoop_MUST_match_closed_form_geometric_mean_and_stddev(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
+	"github.com/stephen-mcelhose/star-schur/graph"
 )
 
 type datasetHeader struct {

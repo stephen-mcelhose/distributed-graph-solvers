@@ -7,8 +7,8 @@ import (
 	"math"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/adapter"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/measurement"
+	"github.com/stephen-mcelhose/star-schur/graph"
 )
 
 // SemiringType matches the CHECK constraint on detector_decoders.semiring_type

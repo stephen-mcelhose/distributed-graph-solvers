@@ -8,8 +8,8 @@ import (
 	"math"
 	"slices"
 
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/graph"
-	"github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer"
+	"github.com/stephen-mcelhose/star-schur/graph"
+	"github.com/stephen-mcelhose/star-schur/reducer"
 )
 
 // EdgeAggregation selects how repeated TransitionEvents on the same directed
