@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/stephen-mcelhose/distributed-graph-solvers/go v0.0.0
-	github.com/stephen-mcelhose/star-schur v0.1.0
+	github.com/stephen-mcelhose/star-schur v0.2.0
 	github.com/stretchr/testify v1.12.1
 	pgregory.net/rapid v1.3.0
 )

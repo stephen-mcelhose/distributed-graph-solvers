@@ -13,3 +13,16 @@ linters:
       min-complexity: 15
     gocyclo:
       min-complexity: 10
+    revive:
+      rules:
+        - name: exported
+          disabled: true
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - gocognit
+          - gocyclo
+          - gosec
+          - revive
+          - unparam

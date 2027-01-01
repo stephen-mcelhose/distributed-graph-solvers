@@ -77,19 +77,19 @@ func reduceForParity(
 		graph.OperatorFamilyTropicalMinPlus:
 		op, err := stateReducer.ReduceToCapturingStates(ctx, sg)
 		return op.Values, err
-	case graph.OperatorFamilyTropicalMaxPlus:
+	case sqlOperatorTropicalMaxPlus:
 		res, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.TropicalMaxPlus{}, toFloatSemiringGraph(sg), reducer.TropicalMaxPlusGuard())
 		return res.Values, err
-	case graph.OperatorFamilyBottleneck:
+	case sqlOperatorBottleneck:
 		res, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.Bottleneck{}, toFloatSemiringGraph(sg), reducer.SemiringGuard[float64]{})
 		return res.Values, err
-	case graph.OperatorFamilySumProduct:
+	case sqlOperatorSumProduct:
 		res, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.SumProduct{}, toFloatSemiringGraph(sg), reducer.SumProductGuard())
 		return res.Values, err
-	case graph.OperatorFamilyMaxProduct:
+	case sqlOperatorMaxProduct:
 		res, err := reducer.ReduceSemiringToCapturingStates(ctx, semiring.MaxProduct{}, toFloatSemiringGraph(sg), reducer.MaxProductGuard())
 		return res.Values, err
-	case graph.OperatorFamilyBoolean:
+	case sqlOperatorBoolean:
 		edges := make([]reducer.SemiringEdge[bool], len(sg.Edges))
 		for i, e := range sg.Edges {
 			edges[i] = reducer.SemiringEdge[bool]{SourceNode: e.SourceNode, TargetNode: e.TargetNode, Weight: e.Weight != 0}

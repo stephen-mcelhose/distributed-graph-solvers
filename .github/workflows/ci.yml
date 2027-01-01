@@ -24,8 +24,8 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
-      - name: Run lint, format check, prose anchor check, and tests
-        run: make lint fmt-check prose-check test
+      - name: Run lint, format check, prose anchor check, domain-check, and tests
+        run: make lint fmt-check prose-check domain-check test
 
   go-check:
     runs-on: ubuntu-latest
@@ -38,8 +38,16 @@ jobs:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
 
-      - name: Run Go vet and race-checked tests
-        run: make go-check
+      - name: Run Go vet, race-checked tests, and learn/ tests
+        run: make go-check learn-test
+
+      - name: Run golangci-lint
+        run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+          make go-lint
+
+      - name: Verify RFC 2119 runnable spec generation
+        run: python3 scripts/generate_specs.py --all >/dev/null
 
   cross-language:
     runs-on: ubuntu-latest
@@ -61,5 +69,5 @@ jobs:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
 
-      - name: Run Python -> SQLite -> Go cross-language parity check
+      - name: Run Python -> SQLite -> Go (star-schur) 3-way parity check
         run: make integration-check

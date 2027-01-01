@@ -26,11 +26,7 @@ _RFC2119_RE = re.compile(
 )
 
 _DEFAULT_PACKAGES = (
-    "./graph",
-    "./semiring",
-    "./reducer",
     "./measurement",
-    "./streaming",
     "./adapter",
     "./adapter/otel",
     "./detector",

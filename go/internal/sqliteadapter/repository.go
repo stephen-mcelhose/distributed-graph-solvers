@@ -9,6 +9,7 @@ import (
 
 	_ "modernc.org/sqlite" // Register pure-Go SQLite database/sql driver.
 
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/measurement"
 	"github.com/stephen-mcelhose/star-schur/graph"
 )
 
@@ -19,7 +20,7 @@ type DatasetSummary struct {
 	NodeCount      int
 	CapturingCount int
 	EdgeCount      int
-	StorageMode    graph.StorageMode
+	StorageMode    measurement.StorageMode
 	OperatorFamily graph.OperatorFamily
 }
 
