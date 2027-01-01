@@ -2,7 +2,7 @@
 
 Want to see how `distributed-graph-solvers` works on **your** system without learning any new math or reading through multiple domain docs?
 
-Copy the prompt block below into any AI assistant (alongside [`go/semiring/semiring.go`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/semiring/semiring.go), [`go/semiring/README.md`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/semiring/README.md), and [`go/reducer/semiring_scatter.go`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/reducer/semiring_scatter.go)), fill in the **4 required questions** (plus optional Q5) using your own team's vocabulary, and it will generate a runnable, idiomatic Go wrapper tailored to your workflow.
+Copy the prompt block below into any AI assistant (alongside [`semiring/semiring.go`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/semiring/semiring.go), [`semiring/README.md`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/semiring/README.md), and [`reducer/semiring_scatter.go`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/reducer/semiring_scatter.go)), fill in the **4 required questions** (plus optional Q5) using your own team's vocabulary, and it will generate a runnable, idiomatic Go wrapper tailored to your workflow.
 
 ---
 
@@ -10,7 +10,7 @@ Copy the prompt block below into any AI assistant (alongside [`go/semiring/semir
 
 ```text
 You are a Go systems engineer helping me build a thin domain wrapper on top of
-`distributed-graph-solvers` (`go/semiring` and `go/reducer`).
+`github.com/stephen-mcelhose/star-schur` (`semiring` and `reducer`).
 
 ### Core Engine Contract (Do Not Modify)
 The engine eliminates all internal nodes not listed in `CapturingStates` and
@@ -55,7 +55,7 @@ or package + `example_test.go`) plus a small `rapid` law test that:
    If a rule breaks associativity, distributivity, or loop convergence, flag it
    in plain English up front and suggest the closest valid alternative (such as
    `Expectation` for probability-weighted mean latency, or `TropicalMinPlus` for
-   fastest path). Then check `go/semiring/README.md` (19 built-in rigs,
+   fastest path). Then check `star-schur`'s `semiring/README.md` (13 base rigs + 4 composable combinators,
    including `TropicalMinPlus`, `TropicalMaxPlus`, `Bottleneck`, `LinearField`,
    `MaxProduct`, `SumProduct`, `Expectation`, `Log`, `Boolean`, `Regexp`,
    `Provenance`, `Divisibility`, `DualDivisibility`, `ShortLex`, `Product`,
@@ -117,6 +117,8 @@ or package + `example_test.go`) plus a small `rapid` law test that:
 - [`go/domain/routing`](../go/domain/routing/README.md) — Shortest-path (`TropicalMinPlus`), widest-path (`Bottleneck`), and cost/hop (`Lexicographic`) routing.
 - [`go/domain/kron`](../go/domain/kron/README.md) — Electrical network Laplacian Kron reduction (`LinearField` / `StateReducer`).
 - [`go/domain/netkat`](../go/domain/netkat/README.md) — Packet-forwarding reachability (`Boolean`) and path expressions (`Regexp`).
+- [`go/domain/agent`](../go/domain/agent/README.md) — Agentic retry-loop mean/variance, multi-metric burn, goal fitness, and token-trajectory solvers.
+- [`go/domain/pipeline`](../go/domain/pipeline/solvers.go) — CI/CD & microservice SLA dwell, variance, critical path, blast radius, throughput, and lineage solvers.
 - [`go/domain/factor`](../go/domain/factor/README.md) — Graphical-model interior variable marginalization (`SumProduct`).
 - [`go/domain/viterbi`](../go/domain/viterbi/README.md) — HMM trellis MAP reduction (`MaxProduct`) and log-space marginals (`Log`).
-- [`go/streaming/example_test.go`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/streaming/example_test.go) — Live concurrent regional workers feeding a `BoundaryCoordinator` over a Go channel.
+- [`streaming/example_test.go`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/streaming/example_test.go) — Live concurrent regional workers feeding a `BoundaryCoordinator` over a Go channel.
