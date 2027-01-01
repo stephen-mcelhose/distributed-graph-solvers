@@ -4,6 +4,11 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/stephen-mcelhose/distributed-graph-solvers/go.svg)](https://pkg.go.dev/github.com/stephen-mcelhose/distributed-graph-solvers/go)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+> [!NOTE]
+> **Looking for the original `distributed-graph-solvers` pure-math engine?**
+> The standalone Go star-semiring & Schur-complement solver core (`graph/`, `semiring/`, `reducer/`, `streaming/`, and Lean 4 formal proofs) now lives at **[`github.com/stephen-mcelhose/star-schur`](https://github.com/stephen-mcelhose/star-schur)** (`v0.2.0`).
+> This repository builds on `star-schur` with domain-native Go wrappers, the interactive WASM playground, experimental OTLP telemetry/shift detectors, and Python/SQLite 3-way parity.
+
 **Tools to measure and evolve any system — even agentic ones.**
 
 Model a microservice mesh, CI/CD pipeline, LLM tool-calling loop, network policy, or physical grid as a small box with declared boundary doors, fold away internal hops and retries into an exact boundary summary, and detect when live behavior regresses.
