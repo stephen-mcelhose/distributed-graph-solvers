@@ -12,10 +12,15 @@ Dense $2 \times 2$ block Schur elimination has $O(|V_{\text{int}}|^3)$ cost per 
 4. **The Split-Box Signal:** Whenever a subdomain grows too large for local dense elimination, **the box was drawn too big** — introduce intermediate capturing states (checkpoint boundaries) to split the graph into smaller subdomains.
 5. **Dense Local Boxes vs. Sparse Solvers:** Modeling in small local boxes is an intentional choice for composability, fault isolation, and streaming updates. It **does not** rule out sparse graph/matrix elimination — sparse solvers are simply deferred until a concrete workload genuinely needs them.
 
-> **Pure-Math Core (`star-schur`):** The formally verified Go + Lean 4 math engine (`graph/`, `semiring/`, `reducer/`, `streaming/`, and `formal/`) lives in **[`github.com/stephen-mcelhose/star-schur`](https://github.com/stephen-mcelhose/star-schur)** (`v0.2.0`). This repository imports `star-schur` for its domain wrappers (`go/domain/*`), OTLP telemetry adapters (`go/adapter*`), measurement builders (`go/measurement`), shift detectors (`go/detector`), interactive WASM playground (`learn/`), and Python/SQLite reference & 3-way parity suite (`src/dgs/`).
+> **Math Engine (`star-schur`):** The standalone Go math engine (`graph/`, `semiring/`, `reducer/`, `streaming/`, and Lean 4 algebraic proofs) lives in **[`github.com/stephen-mcelhose/star-schur`](https://github.com/stephen-mcelhose/star-schur)** (`v0.2.0`). This repository imports `star-schur` for its domain wrappers (`go/domain/*`), OTLP telemetry adapters (`go/adapter*`), measurement builders (`go/measurement`), shift detectors (`go/detector`), interactive WASM playground (`learn/`), and Python/SQLite reference & 3-way parity suite (`src/dgs/`).
+
+## Start Here: Pick a Domain Wrapper — and Help Fix the Domain Language
+
+1. **Pick a ready-made domain wrapper ([`go/domain/README.md`](go/domain/README.md)):** Start with `routing`, `pipeline`, `agent`, `viterbi`, `factor`, `netkat`, or `kron` — or generate a new thin wrapper for your own graph with [`docs/bring-your-own-graph.md`](docs/bring-your-own-graph.md).
+2. **Help fix the domain language:** The whole point of `go/domain/*` is to keep algebra jargon out of your application code. If a solver name, metric, or type doesn't match how practitioners in your field actually talk, **open an issue or PR** — renaming a confusing domain term is one of the highest-value contributions you can make.
 
 ## Key Documents
-- **[Pure-Math Core & Formal Proofs (`star-schur`)](https://github.com/stephen-mcelhose/star-schur)** — Standalone MIT-licensed Go + Lean 4 library (`graph/`, `semiring/`, `reducer/`, `streaming/`, 42 Lean theorems, 17-rig `dgs-oracle`).
+- **[Standalone Go Math Engine (`star-schur`)](https://github.com/stephen-mcelhose/star-schur)** — Core `graph/`, `semiring/` (13 base rigs + 4 composable combinators), `reducer/`, `streaming/`, and Lean 4 algebraic proofs + differential oracle.
 - **[Domain Solvers & Practitioner Guide (`go/domain/`)](go/domain/README.md)** — All 7 domain packages (`routing`, `pipeline`, `agent`, `viterbi`, `factor`, `netkat`, `kron`) mapped to their `star-schur` semiring RFD cards, plus Measure & Evolve user stories.
 - **[Bring Your Own Graph: Thin Wrapper Generator](docs/bring-your-own-graph.md)** — Copy-paste AI prompt (4 questions + real Go engine contract) to generate a runnable domain wrapper and `rapid` law check for your own system.
 - **[Core Paper](docs/paper.md)** — Mathematical foundation (Equilibrium/Precision vs. Markov/DAG operator families), sparse-safe SQL solver, modeling constraints, real benchmarks, and risks.
@@ -44,9 +49,11 @@ make help          # list all Makefile targets
 Core math Read-Alouds (`StateReducer`, `ReduceSemiringAcrossSubdomains`, `BoundaryCoordinator`) live in [`star-schur/README.md`](https://github.com/stephen-mcelhose/star-schur). Domain frontends and telemetry pipelines in this repo:
 
 ### Domain Frontends (`go/domain/`)
-Each domain adapter has its own Domain Prose Read-Aloud and source-backed `example_test.go`:
+Each domain adapter has its own Domain Prose Read-Aloud and source-backed `example_test.go` (full matrix in [`go/domain/README.md`](go/domain/README.md)):
 - **[`go/domain/routing`](go/domain/routing/README.md)** — Shortest-path (`TropicalMinPlus`), widest-path (`Bottleneck`), and cost/hop (`Lexicographic`) routing (Kurose & Ross Ch. 5).
-- **[`go/domain/kron`](go/domain/kron/README.md)** — Electrical network Laplacian Kron reduction via `StateReducer` (Dörfler & Bullo 2013).
+- **[`go/domain/pipeline`](go/domain/pipeline/solvers.go)** — CI/CD & microservice SLA dwell, variance, critical path, blast radius, throughput, and lineage solvers.
+- **[`go/domain/agent`](go/domain/agent/README.md)** — Agentic retry-loop mean/variance, multi-metric burn, goal fitness, and token-trajectory solvers.
+- **[`go/domain/kron`](go/domain/kron/README.md)** — Electrical network Laplacian Kron reduction & line sensitivity (Dörfler & Bullo 2013).
 - **[`go/domain/netkat`](go/domain/netkat/README.md)** — Packet-forwarding reachability (`Boolean`) and path-expression synthesis (`Regexp`) (Anderson et al. POPL 2014).
 - **[`go/domain/factor`](go/domain/factor/README.md)** — Graphical-model interior variable marginalization (`SumProduct`) (Koller & Friedman Ch. 9).
 - **[`go/domain/viterbi`](go/domain/viterbi/README.md)** — HMM trellis MAP reduction (`MaxProduct`), log-space marginals (`Log`), and boundary stepping (Rabiner 1989 / Jurafsky & Martin).
