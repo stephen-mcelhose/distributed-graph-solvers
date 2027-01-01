@@ -61,28 +61,6 @@ func BenchmarkStreamingUpdate_vs_BatchReduce(b *testing.B) {
 		}
 	}
 
-	coord, err := streaming.NewBoundaryCoordinator(s, caps)
-	if err != nil {
-		b.Fatal(err)
-	}
-	workers := make([]*streaming.SubdomainWorker[float64], kSubs)
-	for idx := range kSubs {
-		w, err := streaming.NewSubdomainWorker(
-			graph.SubdomainID(fmt.Sprintf("sub-%d", idx)), s, guard, caps,
-		)
-		if err != nil {
-			b.Fatal(err)
-		}
-		d, err := w.Ingest(ctx, perSubUpdates[idx]...)
-		if err != nil {
-			b.Fatal(err)
-		}
-		if _, err := coord.ApplyDelta(d); err != nil {
-			b.Fatal(err)
-		}
-		workers[idx] = w
-	}
-
 	fullGraph := reducer.SemiringGraph[float64]{
 		CapturingStates: caps,
 		Edges:           allEdges,
@@ -90,6 +68,28 @@ func BenchmarkStreamingUpdate_vs_BatchReduce(b *testing.B) {
 	}
 
 	b.Run("StreamingSingleSubdomainUpdate", func(b *testing.B) {
+		coord, err := streaming.NewBoundaryCoordinator(s, caps)
+		if err != nil {
+			b.Fatal(err)
+		}
+		workers := make([]*streaming.SubdomainWorker[float64], kSubs)
+		for idx := range kSubs {
+			w, err := streaming.NewSubdomainWorker(
+				graph.SubdomainID(fmt.Sprintf("sub-%d", idx)), s, guard, caps,
+			)
+			if err != nil {
+				b.Fatal(err)
+			}
+			d, err := w.Ingest(ctx, perSubUpdates[idx]...)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if _, err := coord.ApplyDelta(d); err != nil {
+				b.Fatal(err)
+			}
+			workers[idx] = w
+		}
+
 		b.ReportAllocs()
 		b.ResetTimer()
 		for i := range b.N {
@@ -105,6 +105,7 @@ func BenchmarkStreamingUpdate_vs_BatchReduce(b *testing.B) {
 			if _, err := coord.ApplyDelta(d); err != nil {
 				b.Fatal(err)
 			}
+			_ = coord.Snapshot()
 		}
 	})
 
