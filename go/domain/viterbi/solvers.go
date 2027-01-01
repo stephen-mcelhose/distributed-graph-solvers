@@ -72,10 +72,7 @@ type NegLogMAPPathSolver = reducer.Solver[semiring.Tuple[Surprisal, StateSequenc
 // NewNegLogMAPPathSolver constructs a guarded (TropicalMinPlus, ShortLex) solver for exact Viterbi MAP path decoding.
 func NewNegLogMAPPathSolver() NegLogMAPPathSolver {
 	return NegLogMAPPathSolver{
-		Rig: semiring.Lexicographic[Surprisal, StateSequence]{
-			SemiringA: semiring.TropicalMinPlus{},
-			SemiringB: semiring.ShortLex{},
-		},
+		Rig:   semiring.MustNewLexicographic[Surprisal, StateSequence](semiring.TropicalMinPlus{}, semiring.ShortLex{}),
 		Guard: reducer.LexicographicGuard[Surprisal, StateSequence](reducer.TropicalMinPlusGuard(), nil),
 	}
 }

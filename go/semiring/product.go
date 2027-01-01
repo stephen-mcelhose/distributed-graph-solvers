@@ -13,10 +13,36 @@ type Tuple[A, B any] struct {
 //   - Additive Identity (0): (A.Zero(), B.Zero())
 //   - Multiplicative Identity (1): (A.One(), B.One())
 //
-// Both SemiringA and SemiringB must be non-nil; calling methods on a zero-value Product[A, B]{} panics.
+// Both SemiringA and SemiringB must be non-nil; prefer NewProduct or MustNewProduct
+// over struct literals. Calling methods on a zero-value Product[A, B]{} panics.
 type Product[A, B any] struct {
 	SemiringA Semiring[A]
 	SemiringB Semiring[B]
+}
+
+// NewProduct validates and constructs a Product combinator over non-nil base semirings.
+func NewProduct[A, B any](semiringA Semiring[A], semiringB Semiring[B]) (Product[A, B], error) {
+	if err := validateBaseRig("NewProduct", "SemiringA", semiringA); err != nil {
+		return Product[A, B]{}, err
+	}
+	if err := validateBaseRig("NewProduct", "SemiringB", semiringB); err != nil {
+		return Product[A, B]{}, err
+	}
+	return Product[A, B]{SemiringA: semiringA, SemiringB: semiringB}, nil
+}
+
+// MustNewProduct constructs a Product combinator or panics immediately if either base is nil.
+func MustNewProduct[A, B any](semiringA Semiring[A], semiringB Semiring[B]) Product[A, B] {
+	rig, err := NewProduct(semiringA, semiringB)
+	if err != nil {
+		panic("MustNewProduct: " + err.Error())
+	}
+	return rig
+}
+
+func (p Product[A, B]) validateRig() error {
+	_, err := NewProduct(p.SemiringA, p.SemiringB)
+	return err
 }
 
 // Plus applies sub-semiring addition pairwise: (A.Plus(a1, b1), B.Plus(a2, b2)).

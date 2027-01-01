@@ -93,10 +93,7 @@ type LatencyCostSolver = reducer.Solver[semiring.Tuple[Latency, Cost], semiring.
 // NewCostHopSolver constructs a guarded lexicographic (TropicalMinPlus, TropicalMinPlus) solver.
 func NewCostHopSolver() CostHopSolver {
 	return CostHopSolver{
-		Rig: semiring.Lexicographic[Cost, Hops]{
-			SemiringA: semiring.TropicalMinPlus{},
-			SemiringB: semiring.TropicalMinPlus{},
-		},
+		Rig: semiring.MustNewLexicographic[Cost, Hops](semiring.TropicalMinPlus{}, semiring.TropicalMinPlus{}),
 		Guard: reducer.LexicographicGuard(reducer.TropicalMinPlusGuard(), func(src, dst graph.NodeID, w Hops) error {
 			if !(w > math.Inf(-1)) {
 				return fmt.Errorf("edge (%d -> %d) has invalid secondary weight %v", src, dst, w)
@@ -143,10 +140,7 @@ type ShortestRouteTraceSolver = reducer.Solver[semiring.Tuple[Latency, RouteTrac
 // NewShortestRouteTraceSolver constructs a guarded (TropicalMinPlus, ShortLex) solver for shortest-route hop traces.
 func NewShortestRouteTraceSolver() ShortestRouteTraceSolver {
 	return ShortestRouteTraceSolver{
-		Rig: semiring.Lexicographic[Latency, RouteTrace]{
-			SemiringA: semiring.TropicalMinPlus{},
-			SemiringB: semiring.ShortLex{},
-		},
+		Rig:   semiring.MustNewLexicographic[Latency, RouteTrace](semiring.TropicalMinPlus{}, semiring.ShortLex{}),
 		Guard: reducer.LexicographicGuard[Latency, RouteTrace](reducer.TropicalMinPlusGuard(), nil),
 	}
 }

@@ -589,10 +589,10 @@ func devopsAudit(_ js.Value, args []js.Value) any {
 			Weight:     semiring.Tuple[float64, float64]{First: l.Weight, Second: 1},
 		}
 	}
-	prodRig := semiring.Product[float64, float64]{
-		SemiringA: semiring.TropicalMinPlus{},
-		SemiringB: semiring.TropicalMinPlus{},
-	}
+	prodRig := semiring.MustNewProduct[float64, float64](
+		semiring.TropicalMinPlus{},
+		semiring.TropicalMinPlus{},
+	)
 	prodRes, err := reducer.ReduceSemiringToCapturingStates(
 		ctx, prodRig,
 		reducer.SemiringGraph[semiring.Tuple[float64, float64]]{CapturingStates: caps, Edges: prodEdges},
