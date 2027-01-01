@@ -242,7 +242,7 @@ func emitSpanNodeMetrics(
 				StreamID:   streamID,
 				ObservedAt: observedAt,
 				Node:       sp.nodeID,
-				MetricName: MetricSojournMS,
+				MetricName: MetricSelfTimeMS,
 				Value:      sojournMS,
 			},
 			measurement.NodeMetricEvent{

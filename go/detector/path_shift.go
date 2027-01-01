@@ -61,7 +61,7 @@ func (d *PathShiftDetector) ID() string { return d.cfg.DetectorID }
 func (d *PathShiftDetector) Semiring() SemiringType { return SemiringTropicalMinPlus }
 
 // Evaluate reduces batch onto its CapturingStates using routing.ReduceShortestPaths
-// (optionally folding per-node sojourn_ms), gating on HygienePolicy.
+// (optionally folding per-node self_time_ms), gating on HygienePolicy.
 //
 // The first clean window (or any window whose CapturingStates change) establishes
 // the baseline RouteTable and emits no proposals. Subsequent clean windows emit
@@ -99,11 +99,11 @@ func (d *PathShiftDetector) reduceWindow(
 		return reducer.Result[float64]{}, err
 	}
 	if d.cfg.IncludeSojourn && len(batch.NodeMetrics) > 0 {
-		sojourn, err := measurement.MeanNodeMetric(batch.NodeMetrics, otel.MetricSojournMS)
+		sojourn, err := measurement.MeanNodeMetric(batch.NodeMetrics, otel.MetricSelfTimeMS)
 		if err != nil {
 			return reducer.Result[float64]{}, err
 		}
-		sg, err = measurement.FoldTargetSojourn(sg, sojourn)
+		sg, err = measurement.FoldTargetDwellTime(sg, sojourn)
 		if err != nil {
 			return reducer.Result[float64]{}, err
 		}

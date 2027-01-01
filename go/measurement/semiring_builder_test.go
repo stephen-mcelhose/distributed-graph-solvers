@@ -104,23 +104,23 @@ func TestMeanNodeMetric_Properties(t *testing.T) {
 		if _, err := measurement.MeanNodeMetric(nil, ""); err == nil {
 			t.Fatal("expected error for empty metricName")
 		}
-		bad := []measurement.NodeMetricEvent{{Node: 1, MetricName: "sojourn_ms", Value: -1.0}}
-		if _, err := measurement.MeanNodeMetric(bad, "sojourn_ms"); err == nil {
+		bad := []measurement.NodeMetricEvent{{Node: 1, MetricName: "self_time_ms", Value: -1.0}}
+		if _, err := measurement.MeanNodeMetric(bad, "self_time_ms"); err == nil {
 			t.Fatal("expected error for negative metric value")
 		}
 		events := []measurement.NodeMetricEvent{
-			{Node: 1, MetricName: "sojourn_ms", Value: 10.0},
-			{Node: 1, MetricName: "sojourn_ms", Value: 20.0},
+			{Node: 1, MetricName: "self_time_ms", Value: 10.0},
+			{Node: 1, MetricName: "self_time_ms", Value: 20.0},
 			{Node: 1, MetricName: "other", Value: 999.0},
 		}
-		means, err := measurement.MeanNodeMetric(events, "sojourn_ms")
+		means, err := measurement.MeanNodeMetric(events, "self_time_ms")
 		if err != nil || math.Abs(means[1]-15.0) > 1e-12 {
 			t.Fatalf("MeanNodeMetric = (%v, %v), want 15.0", means, err)
 		}
 	})
 }
 
-func TestFoldTargetSojourn_Properties(t *testing.T) {
+func TestFoldTargetDwellTime_Properties(t *testing.T) {
 	t.Run("MUST fold non-negative target sojourn times additively onto incoming edges without mutating input", func(t *testing.T) {
 		win := measurement.WindowSpec{WindowID: "w1", StreamID: "s1", CapturingStates: graph.CapturingStates{1, 3}}
 		sg, err := measurement.BuildSemiringTransitionGraph(win, []measurement.TransitionEvent{
@@ -131,15 +131,15 @@ func TestFoldTargetSojourn_Properties(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		folded, err := measurement.FoldTargetSojourn(sg, map[graph.NodeID]float64{2: 12.0, 3: 3.0})
+		folded, err := measurement.FoldTargetDwellTime(sg, map[graph.NodeID]float64{2: 12.0, 3: 3.0})
 		if err != nil {
-			t.Fatalf("FoldTargetSojourn: %v", err)
+			t.Fatalf("FoldTargetDwellTime: %v", err)
 		}
 		if folded.Edges[0].Weight != 17.0 || folded.Edges[1].Weight != 10.0 {
 			t.Fatalf("got folded weights (%v, %v), want (17, 10)", folded.Edges[0].Weight, folded.Edges[1].Weight)
 		}
 		if sg.Edges[0].Weight != 5.0 {
-			t.Fatal("FoldTargetSojourn mutated original graph")
+			t.Fatal("FoldTargetDwellTime mutated original graph")
 		}
 	})
 
@@ -149,18 +149,18 @@ func TestFoldTargetSojourn_Properties(t *testing.T) {
 			{SourceNode: 1, TargetNode: 2, Weight: 1.0},
 		}, measurement.AggregateSum)
 		for _, bad := range []float64{-0.1, math.NaN(), math.Inf(1)} {
-			if _, err := measurement.FoldTargetSojourn(sg, map[graph.NodeID]float64{2: bad}); err == nil {
+			if _, err := measurement.FoldTargetDwellTime(sg, map[graph.NodeID]float64{2: bad}); err == nil {
 				t.Fatalf("expected error for invalid sojourn %v", bad)
 			}
 		}
 		sg.CapturingStates = graph.CapturingStates{1, 1}
-		if _, err := measurement.FoldTargetSojourn(sg, nil); err == nil {
+		if _, err := measurement.FoldTargetDwellTime(sg, nil); err == nil {
 			t.Fatal("expected error for duplicate CapturingStates")
 		}
 	})
 }
 
-func TestExpectedInteriorSojourn_Properties(t *testing.T) {
+func TestExpectedInteriorDwellTime_Properties(t *testing.T) {
 	t.Run("MUST solve (I - P_YY) * t_Y = s_Y for expected interior hitting time", func(t *testing.T) {
 		mg := graph.SystemGraph{
 			DatasetID:       "sojourn_demo",
@@ -171,9 +171,9 @@ func TestExpectedInteriorSojourn_Properties(t *testing.T) {
 				{SourceNode: 2, TargetNode: 1, Weight: 0.5},
 			},
 		}
-		times, err := measurement.ExpectedInteriorSojourn(mg, map[graph.NodeID]float64{2: 10.0})
+		times, err := measurement.ExpectedInteriorDwellTime(mg, map[graph.NodeID]float64{2: 10.0})
 		if err != nil {
-			t.Fatalf("ExpectedInteriorSojourn: %v", err)
+			t.Fatalf("ExpectedInteriorDwellTime: %v", err)
 		}
 		if math.Abs(times[2]-20.0) > 1e-9 {
 			t.Fatalf("got expected sojourn %v, want 20.0", times[2])
@@ -187,7 +187,7 @@ func TestExpectedInteriorSojourn_Properties(t *testing.T) {
 			CapturingStates: graph.CapturingStates{1},
 			Edges:           []graph.Edge{{SourceNode: 2, TargetNode: 2, Weight: 1.0}},
 		}
-		if _, err := measurement.ExpectedInteriorSojourn(trapped, map[graph.NodeID]float64{2: 10.0}); err == nil {
+		if _, err := measurement.ExpectedInteriorDwellTime(trapped, map[graph.NodeID]float64{2: 10.0}); err == nil {
 			t.Fatal("expected singularity error for trapped interior class")
 		}
 
@@ -203,13 +203,13 @@ func TestExpectedInteriorSojourn_Properties(t *testing.T) {
 				{SourceNode: 3, TargetNode: 3, Weight: 0.8},
 			},
 		}
-		if _, err := measurement.ExpectedInteriorSojourn(superStochastic, map[graph.NodeID]float64{2: 10, 3: 10}); err == nil {
+		if _, err := measurement.ExpectedInteriorDwellTime(superStochastic, map[graph.NodeID]float64{2: 10, 3: 10}); err == nil {
 			t.Fatal("expected error for interior row sum > 1.0")
 		}
 	})
 }
 
-func TestExpectedInteriorSojourn_Invariants(t *testing.T) {
+func TestExpectedInteriorDwellTime_Invariants(t *testing.T) {
 	t.Run("MUST satisfy (I - P_YY) * t_Y == s_Y and t_Y >= s_Y >= 0 for any sub-stochastic interior chain", func(t *testing.T) {
 		rapid.Check(t, func(t *rapid.T) {
 			p22 := rapid.Float64Range(0.0, 0.45).Draw(t, "p22")
@@ -233,9 +233,9 @@ func TestExpectedInteriorSojourn_Invariants(t *testing.T) {
 				},
 			}
 
-			got, err := measurement.ExpectedInteriorSojourn(mg, map[graph.NodeID]float64{2: s2, 3: s3})
+			got, err := measurement.ExpectedInteriorDwellTime(mg, map[graph.NodeID]float64{2: s2, 3: s3})
 			if err != nil {
-				t.Fatalf("ExpectedInteriorSojourn: %v", err)
+				t.Fatalf("ExpectedInteriorDwellTime: %v", err)
 			}
 			if got[2] < s2-1e-9 || got[3] < s3-1e-9 {
 				t.Fatalf("expected hitting time cannot be less than single-step sojourn: got=%v s=(%v,%v)", got, s2, s3)

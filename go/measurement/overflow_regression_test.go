@@ -47,7 +47,7 @@ func TestBuildMarkovTransitionGraph_OverflowGuards(t *testing.T) {
 	}
 }
 
-func TestExpectedInteriorSojourn_ValidationAndOverflow(t *testing.T) {
+func TestExpectedInteriorDwellTime_ValidationAndOverflow(t *testing.T) {
 	t.Run("MUST reject invalid boundary edges even when interior node set is empty", func(t *testing.T) {
 		g := graph.SystemGraph{
 			OperatorFamily:  graph.OperatorFamilyMarkovTransition,
@@ -56,7 +56,7 @@ func TestExpectedInteriorSojourn_ValidationAndOverflow(t *testing.T) {
 				{SourceNode: 1, TargetNode: 2, Weight: math.NaN()},
 			},
 		}
-		_, err := measurement.ExpectedInteriorSojourn(g, map[graph.NodeID]float64{})
+		_, err := measurement.ExpectedInteriorDwellTime(g, map[graph.NodeID]float64{})
 		require.Error(t, err)
 	})
 
@@ -69,7 +69,7 @@ func TestExpectedInteriorSojourn_ValidationAndOverflow(t *testing.T) {
 				{SourceNode: 2, TargetNode: 1, Weight: 1e-11},
 			},
 		}
-		_, err := measurement.ExpectedInteriorSojourn(g, map[graph.NodeID]float64{2: 1e300})
+		_, err := measurement.ExpectedInteriorDwellTime(g, map[graph.NodeID]float64{2: 1e300})
 		require.Error(t, err)
 	})
 }

@@ -150,9 +150,9 @@ The paper's core bet is **problem-space reduction before inference**:
 ---
 
 ### Trick T-10 — Fundamental-Matrix Expected Interior Sojourn (`go/measurement/semiring_builder.go`)
-- **Status:** Implemented in `go/measurement/semiring_builder.go` (`ExpectedInteriorSojourn`); uniqueness and non-negativity certified in `formal/DGS/FundamentalForm.lean` (`expected_sojourn_is_unique_and_nonnegative`).
+- **Status:** Implemented in `go/measurement/semiring_builder.go` (`ExpectedInteriorDwellTime`); uniqueness and non-negativity certified in `formal/DGS/FundamentalForm.lean` (`expected_sojourn_is_unique_and_nonnegative`).
 - **Naive baseline:** Eliminating interior states $Y$ via discrete-time Markov complementation $\mathbf{P}_X = \mathbf{A} + \mathbf{B}(\mathbf{I} - \mathbf{D})^{-1}\mathbf{C}$ preserves transition probabilities between Capturing States $X$, but collapses how much wall-clock time was spent dwelling inside $Y$.
-- **Implemented formula:** For a sub-stochastic interior transition block $\mathbf{P}_{YY}$ (with every interior outgoing row sum $\le 1$) and per-node mean holding-time vector $\mathbf{s}_Y$ (e.g., `"sojourn_ms"`), the expected total time spent in $Y$ before hitting $X$ satisfies the fundamental-matrix linear system:
+- **Implemented formula:** For a sub-stochastic interior transition block $\mathbf{P}_{YY}$ (with every interior outgoing row sum $\le 1$) and per-node mean holding-time vector $\mathbf{s}_Y$ (e.g., `"self_time_ms"`), the expected total time spent in $Y$ before hitting $X$ satisfies the fundamental-matrix linear system:
   $$(\mathbf{I} - \mathbf{P}_{YY})\,\mathbf{t}_Y = \mathbf{s}_Y \iff \mathbf{t}_Y = \mathbf{N}\,\mathbf{s}_Y, \quad \mathbf{N} = (\mathbf{I} - \mathbf{P}_{YY})^{-1}$$
   Enforcing outgoing row sums $\sum_j P_{ij} \le 1$ guarantees $\mathbf{N} \ge 0$ (non-negative expected hitting times) and rejects non-sub-stochastic graphs before solving.
 - **Verifiable References:**
