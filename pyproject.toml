@@ -2,6 +2,7 @@
 name = "distributed-graph-solvers"
 version = "0.1.0"
 description = "Schur-complement state reduction over relational SQL and telemetry-to-measurement pipelines"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "numpy>=2.0",

@@ -24,7 +24,7 @@ Recovers the **shortest** (fewest-hop, lexicographically smallest tie-broken) ex
 ## Verified Primary References
 - Sims (1994), *Computation with Finitely Presented Groups* — https://doi.org/10.1017/CBO9780511574702
 - Shortlex order — https://en.wikipedia.org/wiki/Shortlex_order
-- Mohri (2002), *Semiring Frameworks and Algorithms for Shortest-Distance Problems* — https://doi.org/10.25596/jalc-2002-321 (PDF: https://cs.nyu.edu/~mohri/pub/jalc.pdf)
+- Mohri (2002), *Semiring Frameworks and Algorithms for Shortest-Distance Problems* — https://doi.org/10.25596/jalc-2002-321
 
 ## Implementation & Verification
 - Go: `go/semiring/shortlex.go`, `go/semiring/shortlex_test.go`, `learn/internal/maxflow/maxflow.go`

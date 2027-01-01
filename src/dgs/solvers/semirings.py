@@ -6,7 +6,7 @@ cross-validate both relational SQLite (SqliteSemiringReducer) and Go
 
 Verified Primary References:
   - Tarjan (JACM 1981), A Unified Approach to Path Problems:
-    https://collaborate.princeton.edu/en/publications/a-unified-approach-to-path-problems
+    https://doi.org/10.1145/322261.322272
   - Goodman (1999), Semiring Parsing (ACL Anthology):
     https://aclanthology.org/J99-4004/
   - Lehmann (1977), Algebraic Structures for Transitive Closure (TCS):

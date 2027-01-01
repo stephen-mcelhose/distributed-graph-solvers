@@ -22,7 +22,7 @@ Computes the maximum sustainable capacity of a single un-splittable stream betwe
 
 ## Verified Primary References
 - Gondran & Minoux (2008), *Graphs, Dioids and Semirings* — https://link.springer.com/book/10.1007/978-0-387-75450-5
-- Mohri (2002), *Semiring Frameworks and Algorithms for Shortest-Distance Problems* — https://doi.org/10.25596/jalc-2002-321 (PDF: https://cs.nyu.edu/~mohri/pub/jalc.pdf)
+- Mohri (2002), *Semiring Frameworks and Algorithms for Shortest-Distance Problems* — https://doi.org/10.25596/jalc-2002-321
 
 ## Implementation & Verification
 - Go: `go/semiring/bottleneck.go`, `go/semiring/semiring_prop_test.go`
