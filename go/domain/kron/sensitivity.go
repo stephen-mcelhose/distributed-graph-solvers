@@ -73,44 +73,7 @@ func ReduceGridWithSensitivity(
 		return SensitivityResult{}, fmt.Errorf("target line (%d <-> %d) not found in grid", targetFrom, targetTo)
 	}
 
-	// Collect unique nodes so every diagonal receives the Fundamental Form +1.0 shift.
-	nodeSet := make(map[graph.NodeID]struct{}, len(sysGraph.CapturingStates)+len(sysGraph.Edges))
-	for _, id := range sysGraph.CapturingStates {
-		nodeSet[id] = struct{}{}
-	}
-	for _, e := range sysGraph.Edges {
-		nodeSet[e.SourceNode] = struct{}{}
-		nodeSet[e.TargetNode] = struct{}{}
-	}
-	allNodes := make([]graph.NodeID, 0, len(nodeSet))
-	for id := range nodeSet {
-		allNodes = append(allNodes, id)
-	}
-	slices.Sort(allNodes)
-
-	// Build M(ε) = (I - Y) + ε(-dY). Duplicate edges are accumulated by workingMatrix.
-	dualEdges := make([]reducer.SemiringEdge[semiring.DualValue[float64]], 0, len(sysGraph.Edges)+len(allNodes)+4)
-	for _, id := range allNodes {
-		dualEdges = append(dualEdges, reducer.SemiringEdge[semiring.DualValue[float64]]{
-			SourceNode: id,
-			TargetNode: id,
-			Weight:     semiring.DualValue[float64]{Primary: 1.0, Derivative: 0.0},
-		})
-	}
-	for _, e := range sysGraph.Edges {
-		dualEdges = append(dualEdges, reducer.SemiringEdge[semiring.DualValue[float64]]{
-			SourceNode: e.SourceNode,
-			TargetNode: e.TargetNode,
-			Weight:     semiring.DualValue[float64]{Primary: -e.Weight, Derivative: 0.0},
-		})
-	}
-	// Unit derivative -dY for undirected line (u, v): -1 on (u,u), (v,v) and +1 on (u,v), (v,u).
-	dualEdges = append(dualEdges,
-		reducer.SemiringEdge[semiring.DualValue[float64]]{SourceNode: targetFrom, TargetNode: targetFrom, Weight: semiring.DualValue[float64]{Derivative: -1.0}},
-		reducer.SemiringEdge[semiring.DualValue[float64]]{SourceNode: targetTo, TargetNode: targetTo, Weight: semiring.DualValue[float64]{Derivative: -1.0}},
-		reducer.SemiringEdge[semiring.DualValue[float64]]{SourceNode: targetFrom, TargetNode: targetTo, Weight: semiring.DualValue[float64]{Derivative: 1.0}},
-		reducer.SemiringEdge[semiring.DualValue[float64]]{SourceNode: targetTo, TargetNode: targetFrom, Weight: semiring.DualValue[float64]{Derivative: 1.0}},
-	)
+	dualEdges := buildFundamentalDualEdges(sysGraph, targetFrom, targetTo)
 
 	res, err := NewLineSensitivitySolver().Reduce(ctx, LineSensitivityGraph{
 		CapturingStates: sysGraph.CapturingStates,
@@ -145,6 +108,47 @@ func ReduceGridWithSensitivity(
 		},
 		SensitivityMatrix: dYRed,
 	}, nil
+}
+
+func buildFundamentalDualEdges(
+	sysGraph graph.SystemGraph,
+	targetFrom, targetTo graph.NodeID,
+) []reducer.SemiringEdge[semiring.DualValue[float64]] {
+	nodeSet := make(map[graph.NodeID]struct{}, len(sysGraph.CapturingStates)+len(sysGraph.Edges))
+	for _, id := range sysGraph.CapturingStates {
+		nodeSet[id] = struct{}{}
+	}
+	for _, e := range sysGraph.Edges {
+		nodeSet[e.SourceNode] = struct{}{}
+		nodeSet[e.TargetNode] = struct{}{}
+	}
+	allNodes := make([]graph.NodeID, 0, len(nodeSet))
+	for id := range nodeSet {
+		allNodes = append(allNodes, id)
+	}
+	slices.Sort(allNodes)
+
+	dualEdges := make([]reducer.SemiringEdge[semiring.DualValue[float64]], 0, len(sysGraph.Edges)+len(allNodes)+4)
+	for _, id := range allNodes {
+		dualEdges = append(dualEdges, reducer.SemiringEdge[semiring.DualValue[float64]]{
+			SourceNode: id,
+			TargetNode: id,
+			Weight:     semiring.DualValue[float64]{Primary: 1.0, Derivative: 0.0},
+		})
+	}
+	for _, e := range sysGraph.Edges {
+		dualEdges = append(dualEdges, reducer.SemiringEdge[semiring.DualValue[float64]]{
+			SourceNode: e.SourceNode,
+			TargetNode: e.TargetNode,
+			Weight:     semiring.DualValue[float64]{Primary: -e.Weight, Derivative: 0.0},
+		})
+	}
+	return append(dualEdges,
+		reducer.SemiringEdge[semiring.DualValue[float64]]{SourceNode: targetFrom, TargetNode: targetFrom, Weight: semiring.DualValue[float64]{Derivative: -1.0}},
+		reducer.SemiringEdge[semiring.DualValue[float64]]{SourceNode: targetTo, TargetNode: targetTo, Weight: semiring.DualValue[float64]{Derivative: -1.0}},
+		reducer.SemiringEdge[semiring.DualValue[float64]]{SourceNode: targetFrom, TargetNode: targetTo, Weight: semiring.DualValue[float64]{Derivative: 1.0}},
+		reducer.SemiringEdge[semiring.DualValue[float64]]{SourceNode: targetTo, TargetNode: targetFrom, Weight: semiring.DualValue[float64]{Derivative: 1.0}},
+	)
 }
 
 func hasUndirectedLine(lines []Line, a, b graph.NodeID) bool {

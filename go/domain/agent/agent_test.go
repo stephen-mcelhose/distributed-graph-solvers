@@ -71,7 +71,7 @@ func TestAnalyzeMultiMetric_MUST_compute_all_four_channels_in_one_pass(t *testin
 	// E[retries] = 0.25 / 0.75 = 1/3; each retry adds 350ms, 3 hops, $0.035.
 	require.InDelta(t, 0.80, got.Probability, 1e-12)
 	require.InDelta(t, 360.0+350.0/3.0, got.MeanLatencyMS, 1e-9)
-	require.InDelta(t, 4.0+3.0/3.0, got.MeanHops, 1e-9)
+	require.InDelta(t, 5.0, got.MeanHops, 1e-9) // 4 + 3/3 = 5.0
 	require.InDelta(t, 0.04+0.035/3.0, got.MeanTokenCost, 1e-9)
 	require.Greater(t, got.MeanSurprisal, 0.0)
 }

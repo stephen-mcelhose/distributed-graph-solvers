@@ -120,7 +120,7 @@ func TestDiagnoseMetricWindow(t *testing.T) {
 	type testCase struct {
 		name               string
 		events             []NodeMetricEvent
-		storageMode        graph.StorageMode
+		storageMode        StorageMode
 		wantErr            bool
 		wantNeedsBucketing bool
 		wantNeedsRidge     bool
@@ -131,7 +131,7 @@ func TestDiagnoseMetricWindow(t *testing.T) {
 		{
 			name:        "MUST error when events slice is empty",
 			events:      nil,
-			storageMode: graph.StorageModeDense,
+			storageMode: StorageModeDense,
 			wantErr:     true,
 		},
 		{
@@ -143,7 +143,7 @@ func TestDiagnoseMetricWindow(t *testing.T) {
 		{
 			name:        "MUST error when any metric value is NaN",
 			events:      []NodeMetricEvent{{StreamID: "s", ObservedAt: base, Node: 1, Value: math.NaN()}},
-			storageMode: graph.StorageModeDense,
+			storageMode: StorageModeDense,
 			wantErr:     true,
 		},
 		{
@@ -152,7 +152,7 @@ func TestDiagnoseMetricWindow(t *testing.T) {
 				{StreamID: "s1", ObservedAt: base, Node: 1, MetricName: "temp", Value: 10},
 				{StreamID: "s2", ObservedAt: base, Node: 2, MetricName: "temp", Value: 20},
 			},
-			storageMode: graph.StorageModeDense,
+			storageMode: StorageModeDense,
 			wantErr:     true,
 		},
 		{
@@ -161,7 +161,7 @@ func TestDiagnoseMetricWindow(t *testing.T) {
 				{StreamID: "s", ObservedAt: base, Node: 1, MetricName: "temp", Value: 10},
 				{StreamID: "s", ObservedAt: base.In(time.FixedZone("UTC+2", 2*3600)), Node: 1, MetricName: "temp", Value: 11},
 			},
-			storageMode: graph.StorageModeDense,
+			storageMode: StorageModeDense,
 			wantErr:     true,
 		},
 		{
@@ -174,7 +174,7 @@ func TestDiagnoseMetricWindow(t *testing.T) {
 				{StreamID: "s", ObservedAt: base.Add(time.Minute), Node: 1, MetricName: "level", Value: 0.8},
 				{StreamID: "s", ObservedAt: base.Add(time.Minute), Node: 1, MetricName: "feed", Value: 500.0},
 			},
-			storageMode:        graph.StorageModeDense,
+			storageMode:        StorageModeDense,
 			wantNeedsBucketing: false,
 			wantNeedsRidge:     true, // 2 complete samples <= 3 distinct (Node, MetricName) channels
 			wantEngine:         SolverEngineSQLiteInDB,
@@ -187,7 +187,7 @@ func TestDiagnoseMetricWindow(t *testing.T) {
 				{StreamID: "s", ObservedAt: base.Add(7 * time.Millisecond), Node: 1, Value: 11},
 				{StreamID: "s", ObservedAt: base.Add(9 * time.Millisecond), Node: 2, Value: 13},
 			},
-			storageMode:        graph.StorageModeDense,
+			storageMode:        StorageModeDense,
 			wantNeedsBucketing: true,
 			wantNeedsRidge:     true,
 			wantEngine:         SolverEngineSQLiteInDB,
@@ -202,7 +202,7 @@ func TestDiagnoseMetricWindow(t *testing.T) {
 				{StreamID: "s", ObservedAt: base.Add(10 * time.Millisecond), Node: 2, Value: 21},
 				{StreamID: "s", ObservedAt: base.Add(10 * time.Millisecond), Node: 3, Value: 29},
 			},
-			storageMode:        graph.StorageModeSparse,
+			storageMode:        StorageModeSparse,
 			wantNeedsBucketing: false,
 			wantNeedsRidge:     true,
 			wantEngine:         SolverEngineSQLiteInDB,

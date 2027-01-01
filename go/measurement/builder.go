@@ -91,7 +91,7 @@ func BuildMarkovTransitionGraph(
 // rank-deficient sample windows, and SQLite vs. local solver selection.
 func DiagnoseMetricWindow(
 	events []NodeMetricEvent,
-	storageMode graph.StorageMode,
+	storageMode StorageMode,
 ) (HygieneReport, error) {
 	return inspectMetricWindowHygiene(events, storageMode)
 }

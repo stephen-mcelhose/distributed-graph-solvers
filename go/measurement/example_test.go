@@ -40,7 +40,7 @@ func ExampleDiagnoseMetricWindow() {
 		{StreamID: "plant", ObservedAt: t0.Add(time.Minute), Node: 1, MetricName: "level", Value: 0.82},
 	}
 
-	report, err := measurement.DiagnoseMetricWindow(events, graph.StorageModeDense)
+	report, err := measurement.DiagnoseMetricWindow(events, measurement.StorageModeDense)
 	if err != nil {
 		panic(err)
 	}

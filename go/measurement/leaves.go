@@ -105,7 +105,7 @@ type metricChannel struct {
 
 func inspectMetricWindowHygiene(
 	events []NodeMetricEvent,
-	storageMode graph.StorageMode,
+	storageMode StorageMode,
 ) (HygieneReport, error) {
 	if len(events) == 0 {
 		return HygieneReport{}, errors.New("metric events cannot be empty")
@@ -199,11 +199,11 @@ func countCompleteTimestamps(
 	return completeSamples
 }
 
-func recommendSolverEngine(nodeCount int, storageMode graph.StorageMode) SolverEngine {
-	if storageMode == graph.StorageModeSparse && nodeCount <= 60 {
+func recommendSolverEngine(nodeCount int, storageMode StorageMode) SolverEngine {
+	if storageMode == StorageModeSparse && nodeCount <= 60 {
 		return SolverEngineSQLiteInDB
 	}
-	if storageMode == graph.StorageModeDense && nodeCount <= 20 {
+	if storageMode == StorageModeDense && nodeCount <= 20 {
 		return SolverEngineSQLiteInDB
 	}
 	return SolverEngineHybridLocal

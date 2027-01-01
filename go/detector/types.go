@@ -77,7 +77,7 @@ type HygienePolicy struct {
 	// fail CompletenessRatio >= MinCompleteness.
 	RequireCleanWindow bool
 	MinCompleteness    float64
-	StorageMode        graph.StorageMode
+	StorageMode        measurement.StorageMode
 }
 
 // DefaultHygienePolicy returns a balanced pre-flight gate requiring at least
@@ -86,7 +86,7 @@ func DefaultHygienePolicy() HygienePolicy {
 	return HygienePolicy{
 		RequireCleanWindow: true,
 		MinCompleteness:    0.8,
-		StorageMode:        graph.StorageModeSparse,
+		StorageMode:        measurement.StorageModeSparse,
 	}
 }
 
@@ -115,7 +115,7 @@ func checkWindowHygiene(
 	}
 	mode := policy.StorageMode
 	if mode == "" {
-		mode = graph.StorageModeSparse
+		mode = measurement.StorageModeSparse
 	}
 	report, err := measurement.DiagnoseMetricWindow(batch.NodeMetrics, mode)
 	if err != nil {

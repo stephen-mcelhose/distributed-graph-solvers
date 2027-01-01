@@ -174,10 +174,8 @@ func ExpectedInteriorDwellTime(
 		return nil, err
 	}
 
-	for _, e := range markovGraph.Edges {
-		if !(0.0 <= e.Weight && e.Weight <= 1.0) {
-			return nil, fmt.Errorf("markov edge (%d -> %d) probability must be in [0, 1], got %v", e.SourceNode, e.TargetNode, e.Weight)
-		}
+	if err := validateMarkovEdgeProbabilities(markovGraph.Edges); err != nil {
+		return nil, err
 	}
 
 	interiorNodes := collectInteriorNodes(markovGraph)
@@ -211,6 +209,15 @@ func validateCapturingStatesUnique(states graph.CapturingStates) error {
 			return fmt.Errorf("duplicate capturing state %d", id)
 		}
 		seen[id] = struct{}{}
+	}
+	return nil
+}
+
+func validateMarkovEdgeProbabilities(edges []graph.Edge) error {
+	for _, e := range edges {
+		if !(0.0 <= e.Weight && e.Weight <= 1.0) {
+			return fmt.Errorf("markov edge (%d -> %d) probability must be in [0, 1], got %v", e.SourceNode, e.TargetNode, e.Weight)
+		}
 	}
 	return nil
 }

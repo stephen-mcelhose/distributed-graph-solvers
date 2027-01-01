@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/measurement"
 	"github.com/stephen-mcelhose/star-schur/graph"
 	"github.com/stephen-mcelhose/star-schur/reducer"
 )
@@ -139,7 +140,7 @@ func TestTranslateStorageMode(t *testing.T) {
 	type testCase struct {
 		name        string
 		storageMode string
-		wantMode    graph.StorageMode
+		wantMode    measurement.StorageMode
 		wantErr     bool
 	}
 
@@ -147,12 +148,12 @@ func TestTranslateStorageMode(t *testing.T) {
 		{
 			name:        "sparse maps to StorageModeSparse",
 			storageMode: "sparse",
-			wantMode:    graph.StorageModeSparse,
+			wantMode:    measurement.StorageModeSparse,
 		},
 		{
 			name:        "dense maps to StorageModeDense",
 			storageMode: "dense",
-			wantMode:    graph.StorageModeDense,
+			wantMode:    measurement.StorageModeDense,
 		},
 		{
 			name:        "unknown storage mode returns error",
@@ -520,7 +521,7 @@ func TestRepository_ListDatasets(t *testing.T) {
 			NodeCount:      10,
 			CapturingCount: 2,
 			EdgeCount:      2,
-			StorageMode:    graph.StorageModeDense,
+			StorageMode:    measurement.StorageModeDense,
 			OperatorFamily: graph.OperatorFamilyEquilibrium,
 		}, got[0])
 		assert.Equal(t, DatasetSummary{
@@ -529,7 +530,7 @@ func TestRepository_ListDatasets(t *testing.T) {
 			NodeCount:      20,
 			CapturingCount: 4,
 			EdgeCount:      1,
-			StorageMode:    graph.StorageModeSparse,
+			StorageMode:    measurement.StorageModeSparse,
 			OperatorFamily: graph.OperatorFamilyEquilibrium,
 		}, got[1])
 		assert.Equal(t, DatasetSummary{
@@ -538,7 +539,7 @@ func TestRepository_ListDatasets(t *testing.T) {
 			NodeCount:      10,
 			CapturingCount: 2,
 			EdgeCount:      1,
-			StorageMode:    graph.StorageModeSparse,
+			StorageMode:    measurement.StorageModeSparse,
 			OperatorFamily: graph.OperatorFamilyMarkovTransition,
 		}, got[2])
 	})

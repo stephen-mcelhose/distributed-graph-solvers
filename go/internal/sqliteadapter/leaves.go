@@ -8,6 +8,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/stephen-mcelhose/distributed-graph-solvers/go/measurement"
 	"github.com/stephen-mcelhose/star-schur/graph"
 )
 
@@ -142,20 +143,37 @@ func readDatasetHeader(
 	return header, nil
 }
 
+const (
+	sqlOperatorTropicalMaxPlus graph.OperatorFamily = "tropical_max_plus"
+	sqlOperatorBottleneck      graph.OperatorFamily = "bottleneck"
+	sqlOperatorSumProduct      graph.OperatorFamily = "sum_product"
+	sqlOperatorMaxProduct      graph.OperatorFamily = "max_product"
+	sqlOperatorBoolean         graph.OperatorFamily = "boolean"
+)
+
 func translateOperatorKind(operatorKind string) (graph.OperatorFamily, error) {
 	family := graph.OperatorFamily(operatorKind)
 	if family.IsValid() {
 		return family, nil
 	}
-	return "", fmt.Errorf("unsupported SQL operator_kind %q", operatorKind)
+	switch family {
+	case sqlOperatorTropicalMaxPlus,
+		sqlOperatorBottleneck,
+		sqlOperatorSumProduct,
+		sqlOperatorMaxProduct,
+		sqlOperatorBoolean:
+		return family, nil
+	default:
+		return "", fmt.Errorf("unsupported SQL operator_kind %q", operatorKind)
+	}
 }
 
-func translateStorageMode(storageMode string) (graph.StorageMode, error) {
+func translateStorageMode(storageMode string) (measurement.StorageMode, error) {
 	switch storageMode {
 	case "sparse":
-		return graph.StorageModeSparse, nil
+		return measurement.StorageModeSparse, nil
 	case "dense":
-		return graph.StorageModeDense, nil
+		return measurement.StorageModeDense, nil
 	default:
 		return "", fmt.Errorf("unsupported SQL storage_mode %q", storageMode)
 	}
