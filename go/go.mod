@@ -3,7 +3,7 @@ module github.com/stephen-mcelhose/distributed-graph-solvers/go
 go 1.27
 
 require (
-	github.com/stephen-mcelhose/star-schur v0.2.0
+	github.com/stephen-mcelhose/star-schur v0.3.1
 	github.com/stretchr/testify v1.12.1
 	modernc.org/sqlite v1.64.0
 	pgregory.net/rapid v1.3.0

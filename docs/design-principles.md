@@ -25,7 +25,7 @@ If a solver name, metric, or type does not match how practitioners in your field
 
 ## 4. State Maturity Honestly
 Never blur battle-tested components with early prototypes:
-- **Stable:** Core domain wrappers (`go/domain/*`) backed by `star-schur` (`v0.2.0`), property-tested with `pgregory.net/rapid` and cross-validated against Python & SQLite.
+- **Stable:** Core domain wrappers (`go/domain/*`) backed by `star-schur` (`v0.3.1`), property-tested with `pgregory.net/rapid` and cross-validated against Python & SQLite.
 - **Experimental / Prototype:** Live OTLP span ingestion (`go/adapter/otel`), telemetry window builders (`go/measurement`), and shift detectors (`go/detector`). Use them, test them on real traces, and expect APIs and names to evolve from practitioner feedback.
 
 ## 5. Evidence Over Assertion
