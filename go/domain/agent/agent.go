@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"math"
 
 	"github.com/stephen-mcelhose/star-schur/graph"
@@ -123,6 +124,11 @@ func AnalyzeRetryLoop(ctx context.Context, workflow Workflow) (RetryLoopSummary,
 func AnalyzeMultiMetric(ctx context.Context, workflow Workflow) (MultiMetricSummary, error) {
 	edges := make([]reducer.SemiringEdge[semiring.VectorDual4Value[float64]], len(workflow.Transitions))
 	for i, tr := range workflow.Transitions {
+		for _, metric := range [4]float64{tr.LatencyMS, tr.Hops, tr.TokenCost, tr.Surprisal} {
+			if !(math.Abs(metric) < math.Inf(1)) {
+				return MultiMetricSummary{}, fmt.Errorf("transition (%d -> %d) has non-finite metric %v", tr.From, tr.To, metric)
+			}
+		}
 		p := tr.Probability
 		var derivs [4]float64
 		if p != 0.0 {

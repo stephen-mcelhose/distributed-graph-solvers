@@ -154,6 +154,20 @@ func TestAnalyzeMultiMetric(t *testing.T) {
 		require.Error(t, err)
 	})
 
+	t.Run("MUST reject non-finite metrics even when Probability is zero", func(t *testing.T) {
+		for _, bad := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+			wf := agent.Workflow{
+				BoundaryStates: graph.CapturingStates{1, 2},
+				Transitions: []agent.Transition{
+					{From: 1, To: 3, Probability: 1.0, LatencyMS: 10, Hops: 1},
+					{From: 3, To: 2, Probability: 0.0, LatencyMS: bad, Hops: 1},
+				},
+			}
+			_, err := agent.AnalyzeMultiMetric(t.Context(), wf)
+			require.Error(t, err, "bad metric %v", bad)
+		}
+	})
+
 	t.Run("MUST match unzoned reduction when disjoint Subdomains are provided", func(t *testing.T) {
 		base := agent.Workflow{
 			BoundaryStates: graph.CapturingStates{1, 2},

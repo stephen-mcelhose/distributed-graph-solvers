@@ -62,21 +62,10 @@ func (t LogMarginalTable) At(src, dst graph.NodeID) (float64, bool) {
 // It returns an error if len(belief) != len(t.CheckpointStates), Values is
 // malformed, or any belief entry is negative or non-finite.
 func (t LikelihoodTable) StepMAP(belief []float64) ([]float64, error) {
+	if err := t.validateStepInputs(belief); err != nil {
+		return nil, err
+	}
 	m := len(t.CheckpointStates)
-	if len(belief) != m {
-		return nil, fmt.Errorf("belief length %d does not match checkpoint count %d", len(belief), m)
-	}
-	if len(t.Values) < m {
-		return nil, fmt.Errorf("likelihood table has %d rows, need %d", len(t.Values), m)
-	}
-	for i, b := range belief {
-		if !(0.0 <= b && b < math.Inf(1)) {
-			return nil, fmt.Errorf("belief[%d] must be finite and non-negative, got %v", i, b)
-		}
-		if len(t.Values[i]) < m {
-			return nil, fmt.Errorf("likelihood table row %d has %d columns, need %d", i, len(t.Values[i]), m)
-		}
-	}
 	next := make([]float64, m)
 	for j := range m {
 		best := 0.0
@@ -185,4 +174,28 @@ func buildTrellisSemiringGraph(trellis Trellis) reducer.SemiringGraph[float64] {
 		Edges:           edges,
 		Subdomains:      trellis.Zones,
 	}
+}
+
+func (t LikelihoodTable) validateStepInputs(belief []float64) error {
+	m := len(t.CheckpointStates)
+	if len(belief) != m {
+		return fmt.Errorf("belief length %d does not match checkpoint count %d", len(belief), m)
+	}
+	if len(t.Values) < m {
+		return fmt.Errorf("likelihood table has %d rows, need %d", len(t.Values), m)
+	}
+	for i, b := range belief {
+		if !(0.0 <= b && b < math.Inf(1)) {
+			return fmt.Errorf("belief[%d] must be finite and non-negative, got %v", i, b)
+		}
+		if len(t.Values[i]) < m {
+			return fmt.Errorf("likelihood table row %d has %d columns, need %d", i, len(t.Values[i]), m)
+		}
+		for j := range m {
+			if v := t.Values[i][j]; !(0.0 <= v && v < math.Inf(1)) {
+				return fmt.Errorf("likelihood table[%d][%d] must be finite and non-negative, got %v", i, j, v)
+			}
+		}
+	}
+	return nil
 }

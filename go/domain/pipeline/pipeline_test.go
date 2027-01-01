@@ -52,7 +52,7 @@ func TestAnalyzeSLADwellTime(t *testing.T) {
 		_, err := pipeline.AnalyzeSLADwellTime(nil, samplePipeline(0.5, 0.2)) //nolint:staticcheck // testing nil ctx
 		require.Error(t, err)
 
-		for _, badProb := range []float64{-0.1, math.NaN(), math.Inf(1)} {
+		for _, badProb := range []float64{-0.1, 1.5, math.NaN(), math.Inf(1)} {
 			p := samplePipeline(0.5, 0.2)
 			p.Steps[0].Probability = badProb
 			_, err = pipeline.AnalyzeSLADwellTime(t.Context(), p)
@@ -119,12 +119,16 @@ func TestTraceDependencyLineage(t *testing.T) {
 		_, err := pipeline.TraceDependencyLineage(nil, samplePipeline(0.7, 0.2)) //nolint:staticcheck // testing nil ctx
 		require.Error(t, err)
 
-		for _, badTag := range []string{"", "0"} {
+		for _, badTag := range []string{"", "0", "1"} {
 			p := samplePipeline(0.7, 0.2)
 			p.Steps[0].LineageTag = badTag
 			_, err = pipeline.TraceDependencyLineage(t.Context(), p)
 			require.Error(t, err)
 		}
+		overProb := samplePipeline(0.7, 0.2)
+		overProb.Steps[0].Probability = 1.5
+		_, err = pipeline.TraceDependencyLineage(t.Context(), overProb)
+		require.Error(t, err)
 	})
 }
 

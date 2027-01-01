@@ -4,12 +4,12 @@ Thin domain adapter over [`go/reducer`](https://github.com/stephen-mcelhose/star
 
 ## Domain Prose Read-Aloud
 
-### MAP Path Likelihood Reduction ([`ReduceMAPLikelihoods`](viterbi.go#L100))
-1. Validate every [`Transition`](viterbi.go#L15) probability in [`Trellis`](viterbi.go#L23) lies in `[0, 1]` ([`validateProbabilities`](viterbi.go#L137)).
-2. Translate transitions into a [`MAPTrellisGraph`](solvers.go#L21) ([`buildTrellisSemiringGraph`](viterbi.go#L174)), dispatch reduction via [`NewMAPTrellisSolver`](solvers.go#L33) under [`MaxProduct`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/semiring/maxproduct.go#L11) with [`MaxProductGuard`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/reducer/guards.go#L72), and return [`LikelihoodTable`](viterbi.go#L31) supporting [`LikelihoodTable.At`](viterbi.go#L38) and [`LikelihoodTable.StepMAP`](viterbi.go#L64).
+### MAP Path Likelihood Reduction ([`ReduceMAPLikelihoods`](viterbi.go#L89))
+1. Validate every [`Transition`](viterbi.go#L15) probability in [`Trellis`](viterbi.go#L23) lies in `[0, 1]` ([`validateProbabilities`](viterbi.go#L126)).
+2. Translate transitions into a [`MAPTrellisGraph`](solvers.go#L21) ([`buildTrellisSemiringGraph`](viterbi.go#L163)), dispatch reduction via [`NewMAPTrellisSolver`](solvers.go#L33) under [`MaxProduct`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/semiring/maxproduct.go#L11) with [`MaxProductGuard`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/reducer/guards.go#L72), and return [`LikelihoodTable`](viterbi.go#L31) supporting [`LikelihoodTable.At`](viterbi.go#L38) and [`LikelihoodTable.StepMAP`](viterbi.go#L64).
 
-### Log-Space Forward Marginalization ([`ReduceLogMarginals`](viterbi.go#L122))
-1. Validate every [`Transition`](viterbi.go#L15) weight is `<= 0.0` ([`validateLogProbabilities`](viterbi.go#L146)); `-Inf` (`Log.Zero()`) is treated as an absent transition and omitted cleanly.
+### Log-Space Forward Marginalization ([`ReduceLogMarginals`](viterbi.go#L111))
+1. Validate every [`Transition`](viterbi.go#L15) weight is `<= 0.0` ([`validateLogProbabilities`](viterbi.go#L135)); `-Inf` (`Log.Zero()`) is treated as an absent transition and omitted cleanly.
 2. Dispatch reduction via [`NewLogForwardMarginalSolver`](solvers.go#L54) under [`Log`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/semiring/log.go#L11) with [`LogGuard`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/reducer/guards.go#L92) and return [`LogMarginalTable`](viterbi.go#L46) (separate from `LikelihoodTable` so `StepMAP` cannot be called on log-probabilities).
 
 ## Worked Source Example
