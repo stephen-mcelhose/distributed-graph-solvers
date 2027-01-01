@@ -2,6 +2,18 @@
 
 Algebraic **state reduction** over operational graphs (microservice meshes, agentic workflows, electrical microgrids, Gaussian graphical models & Markov networks, and telemetry-monitored control front ends) using **block Schur complements**, relational SQL, and empirically validated telemetry-to-measurement pipelines.
 
+## Core Modeling Decision: Draw a Box Around It and Measure at the Edges
+
+Dense $2 \times 2$ block Schur elimination has $O(|V_{\text{int}}|^3)$ cost per box. Rather than treating that as a scalability defect, this library turns it into its **foundational modeling rule**:
+
+1. **The Rule:** Do not run monolithic dense elimination over a 50,000-state global graph. Draw a clean boundary box around a small, self-contained subsystem (a microservice cluster, an LLM tool-calling loop, an isolated electrical bus, or a CI/CD stage group) with declared boundary doors (`CapturingStates`) and no hidden bypasses (`AuditSubdomainBoundaries`).
+2. **The Scale Invariant (`≤ 12` direct children):** Keep each box to **≤ 12 direct child states** (nested sub-boxes are already folded into their own boundary operators). At that size, dense $2 \times 2$ Schur elimination runs in **microseconds**; in `go/reducer` benchmarks (`go test -bench=BenchmarkHierarchical1000Node ./reducer`), folding a 1,000-node graph hierarchically drops latency from **7.55 ms → 1.07 ms** and memory from **8.1 MB → 0.9 MB**.
+3. **The Boundary Abstraction ($M \times M$):** Once reduced, internal nodes disappear completely, leaving only an exact $M \times M$ boundary operator over the capturing states ($M$). Publish that small matrix to downstream callers, hierarchical composition (`ReduceSemiringAcrossSubdomains`), or streaming coordinators (`go/streaming`). When one team changes a retry policy or swaps a link, re-fold only the box that changed.
+4. **The Split-Box Signal:** Whenever a subdomain grows too large for local dense elimination, **the box was drawn too big** — introduce intermediate capturing states (checkpoint boundaries) to split the graph into smaller subdomains.
+5. **Dense Local Boxes vs. Sparse Solvers:** Modeling in small local boxes is an intentional choice for composability, fault isolation, and streaming updates. It **does not** rule out sparse graph/matrix elimination — sparse solvers are simply deferred until a concrete workload genuinely needs them.
+
+> **When edge metrics fold in one pass:** Any domain whose aggregated edge metrics satisfy four operational rules — **associativity** (grouping sequential hops doesn't change the reading), **commutativity** (branch merge order doesn't matter), **distributivity** (shared upstream/downstream hops factor cleanly, meaning no hidden stateful contention like saturated connection pools or raw p95/p99 histograms), and **loop closure** (internal retries settle to a finite summary or fail fast) — maps directly onto the same `M × M` boundary meter (see [`go/semiring/README.md`](go/semiring/README.md)).
+
 ## Key Documents
 - **[Practitioner Use-Case Guide & Semiring Catalog](go/semiring/README.md#2-practitioner-use-case-guide)** — Plain-English User Stories (*Measure* and *Evolve/Chain `Y | Z`*) with theory-bridge callouts mapping real operational goals to semirings, guards, frontends, and pipelines.
 - **[Bring Your Own Graph: Thin Wrapper Generator](docs/bring-your-own-graph.md)** — Copy-paste AI prompt (4 questions + real Go engine contract) to generate a runnable domain wrapper and `rapid` law check for your own system.
