@@ -1,7 +1,6 @@
 package kron_test
 
 import (
-	"context"
 	"math"
 	"testing"
 
@@ -20,7 +19,7 @@ func TestReduceGrid_Properties(t *testing.T) {
 			BoundaryBuses: graph.CapturingStates{1, 2},
 			Lines:         []kron.Line{{From: 1, To: 1, Admittance: 1.0}},
 		}
-		_, err := kron.ReduceGrid(context.Background(), g, policy)
+		_, err := kron.ReduceGrid(t.Context(), g, policy)
 		require.ErrorContains(t, err, "self-loop")
 	})
 
@@ -30,7 +29,7 @@ func TestReduceGrid_Properties(t *testing.T) {
 				BoundaryBuses: graph.CapturingStates{1, 2},
 				Lines:         []kron.Line{{From: 1, To: 2, Admittance: bad}},
 			}
-			_, err := kron.ReduceGrid(context.Background(), g, policy)
+			_, err := kron.ReduceGrid(t.Context(), g, policy)
 			require.ErrorContains(t, err, "finite positive weight")
 		}
 	})
@@ -43,7 +42,7 @@ func TestReduceGrid_Properties(t *testing.T) {
 				{From: 1, To: 2, Admittance: 2.5}, // parallel line -> total 4.0 S
 			},
 		}
-		got, err := kron.ReduceGrid(context.Background(), g, policy)
+		got, err := kron.ReduceGrid(t.Context(), g, policy)
 		require.NoError(t, err)
 
 		eff12, ok := got.EffectiveAdmittance(1, 2)
@@ -66,7 +65,7 @@ func TestReduceGrid_Properties(t *testing.T) {
 				{From: 10, To: 11, Admittance: 2.0}, // floating interior island disconnected from {1, 2}
 			},
 		}
-		_, err := kron.ReduceGrid(context.Background(), g, policy)
+		_, err := kron.ReduceGrid(t.Context(), g, policy)
 		require.Error(t, err)
 	})
 
@@ -75,7 +74,7 @@ func TestReduceGrid_Properties(t *testing.T) {
 			BoundaryBuses: graph.CapturingStates{1, 2},
 			Lines:         []kron.Line{{From: 1, To: 2, Admittance: 1.0}},
 		}
-		_, err := kron.ReduceGrid(context.Background(), g, reducer.ConditioningPolicy{
+		_, err := kron.ReduceGrid(t.Context(), g, reducer.ConditioningPolicy{
 			MaxFrobeniusConditionNumber: math.NaN(),
 			MinScalarPivotRelativeRatio: 1e-12,
 		})
@@ -89,13 +88,13 @@ func TestReduceGrid_Properties(t *testing.T) {
 			{From: 1, To: 20, Admittance: 1.0},
 			{From: 20, To: 2, Admittance: 4.0},
 		}
-		seq, err := kron.ReduceGrid(context.Background(), kron.Grid{
+		seq, err := kron.ReduceGrid(t.Context(), kron.Grid{
 			BoundaryBuses: graph.CapturingStates{1, 2},
 			Lines:         lines,
 		}, policy)
 		require.NoError(t, err)
 
-		zoned, err := kron.ReduceGrid(context.Background(), kron.Grid{
+		zoned, err := kron.ReduceGrid(t.Context(), kron.Grid{
 			BoundaryBuses: graph.CapturingStates{1, 2},
 			Lines:         lines,
 			Zones:         map[graph.NodeID]graph.SubdomainID{10: "zA", 20: "zB"},
@@ -107,7 +106,7 @@ func TestReduceGrid_Properties(t *testing.T) {
 		require.InDelta(t, eSeq, eZoned, 1e-12)
 
 		var bdErr *reducer.BackdoorEdgesError
-		_, err = kron.ReduceGrid(context.Background(), kron.Grid{
+		_, err = kron.ReduceGrid(t.Context(), kron.Grid{
 			BoundaryBuses: graph.CapturingStates{1, 2},
 			Lines:         append(lines, kron.Line{From: 10, To: 20, Admittance: 1.0}),
 			Zones:         map[graph.NodeID]graph.SubdomainID{10: "zA", 20: "zB"},
@@ -136,7 +135,7 @@ func TestReduceGrid_Properties(t *testing.T) {
 				})
 			}
 
-			got, err := kron.ReduceGrid(context.Background(), kron.Grid{
+			got, err := kron.ReduceGrid(t.Context(), kron.Grid{
 				BoundaryBuses: graph.CapturingStates{1, 2},
 				Lines:         lines,
 			}, policy)

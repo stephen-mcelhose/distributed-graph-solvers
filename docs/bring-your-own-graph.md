@@ -118,7 +118,7 @@ or package + `example_test.go`) plus a small `rapid` law test that:
 - [`go/domain/kron`](../go/domain/kron/README.md) — Electrical network Laplacian Kron reduction (`LinearField` / `StateReducer`).
 - [`go/domain/netkat`](../go/domain/netkat/README.md) — Packet-forwarding reachability (`Boolean`) and path expressions (`Regexp`).
 - [`go/domain/agent`](../go/domain/agent/README.md) — Agentic retry-loop mean/variance, multi-metric burn, goal fitness, and token-trajectory solvers.
-- [`go/domain/pipeline`](../go/domain/pipeline/solvers.go) — CI/CD & microservice SLA dwell, variance, critical path, blast radius, throughput, and lineage solvers.
+- [`go/domain/pipeline`](../go/domain/pipeline/README.md) — CI/CD & microservice SLA dwell, variance, critical path, blast radius, throughput, and lineage solvers.
 - [`go/domain/factor`](../go/domain/factor/README.md) — Graphical-model interior variable marginalization (`SumProduct`).
 - [`go/domain/viterbi`](../go/domain/viterbi/README.md) — HMM trellis MAP reduction (`MaxProduct`) and log-space marginals (`Log`).
 - [`streaming/example_test.go`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/streaming/example_test.go) — Live concurrent regional workers feeding a `BoundaryCoordinator` over a Go channel.

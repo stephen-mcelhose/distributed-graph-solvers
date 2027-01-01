@@ -1,7 +1,6 @@
 package netkat_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/netkat"
@@ -26,7 +25,7 @@ func TestVerifyReachability_Properties(t *testing.T) {
 				}
 			}
 
-			got, err := netkat.VerifyReachability(context.Background(), netkat.PolicyGraph{
+			got, err := netkat.VerifyReachability(t.Context(), netkat.PolicyGraph{
 				BoundaryPorts: graph.CapturingStates{0, 1},
 				Rules:         rules,
 			})
@@ -47,7 +46,7 @@ func TestVerifyReachability_Properties(t *testing.T) {
 
 func TestSynthesizePathExpressions_Properties(t *testing.T) {
 	t.Run("MUST reject reserved empty-language sentinel in rule labels", func(t *testing.T) {
-		_, err := netkat.SynthesizePathExpressions(context.Background(), netkat.PolicyGraph{
+		_, err := netkat.SynthesizePathExpressions(t.Context(), netkat.PolicyGraph{
 			BoundaryPorts: graph.CapturingStates{0, 1},
 			Rules:         []netkat.Rule{{Source: 0, Target: 1, Label: "∅"}},
 		})
@@ -55,7 +54,7 @@ func TestSynthesizePathExpressions_Properties(t *testing.T) {
 	})
 
 	t.Run("MUST synthesize Kleene star closure over interior self-loops and report unknown ports as false", func(t *testing.T) {
-		got, err := netkat.SynthesizePathExpressions(context.Background(), netkat.PolicyGraph{
+		got, err := netkat.SynthesizePathExpressions(t.Context(), netkat.PolicyGraph{
 			BoundaryPorts: graph.CapturingStates{0, 1},
 			Rules: []netkat.Rule{
 				{Source: 0, Target: 10, Label: "a"},
@@ -74,7 +73,7 @@ func TestSynthesizePathExpressions_Properties(t *testing.T) {
 
 	t.Run("MUST reject reserved regex metacharacters in rule labels", func(t *testing.T) {
 		for _, bad := range []string{"a|b", "(a)", "a*", "a("} {
-			_, err := netkat.SynthesizePathExpressions(context.Background(), netkat.PolicyGraph{
+			_, err := netkat.SynthesizePathExpressions(t.Context(), netkat.PolicyGraph{
 				BoundaryPorts: graph.CapturingStates{0, 1},
 				Rules:         []netkat.Rule{{Source: 0, Target: 1, Label: bad}},
 			})
@@ -84,7 +83,7 @@ func TestSynthesizePathExpressions_Properties(t *testing.T) {
 
 	t.Run("MUST reject cross-zone backdoor forwarding rules with SemiringBackdoorEdgesError", func(t *testing.T) {
 		var bdErr *reducer.SemiringBackdoorEdgesError[bool]
-		_, err := netkat.VerifyReachability(context.Background(), netkat.PolicyGraph{
+		_, err := netkat.VerifyReachability(t.Context(), netkat.PolicyGraph{
 			BoundaryPorts: graph.CapturingStates{0, 1},
 			Rules: []netkat.Rule{
 				{Source: 0, Target: 10},

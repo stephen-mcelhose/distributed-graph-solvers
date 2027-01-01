@@ -1,7 +1,6 @@
 package viterbi_test
 
 import (
-	"context"
 	"math"
 	"testing"
 
@@ -19,7 +18,7 @@ func TestReduceMAPLikelihoods_Properties(t *testing.T) {
 				CheckpointStates: graph.CapturingStates{0, 1},
 				Transitions:      []viterbi.Transition{{From: 0, To: 1, Weight: bad}},
 			}
-			_, err := viterbi.ReduceMAPLikelihoods(context.Background(), tr)
+			_, err := viterbi.ReduceMAPLikelihoods(t.Context(), tr)
 			require.ErrorContains(t, err, "probability must be in [0, 1]")
 		}
 	})
@@ -46,7 +45,7 @@ func TestReduceMAPLikelihoods_Properties(t *testing.T) {
 				}
 			}
 
-			got, err := viterbi.ReduceMAPLikelihoods(context.Background(), viterbi.Trellis{
+			got, err := viterbi.ReduceMAPLikelihoods(t.Context(), viterbi.Trellis{
 				CheckpointStates: graph.CapturingStates{0, 1},
 				Transitions:      transitions,
 			})
@@ -101,7 +100,7 @@ func TestReduceLogMarginals_Properties(t *testing.T) {
 				CheckpointStates: graph.CapturingStates{0, 1},
 				Transitions:      []viterbi.Transition{{From: 0, To: 1, Weight: bad}},
 			}
-			_, err := viterbi.ReduceLogMarginals(context.Background(), tr)
+			_, err := viterbi.ReduceLogMarginals(t.Context(), tr)
 			require.ErrorContains(t, err, "log-probability must be <= 0")
 		}
 	})
@@ -115,7 +114,7 @@ func TestReduceLogMarginals_Properties(t *testing.T) {
 		}
 		var got viterbi.LogMarginalTable
 		var err error
-		got, err = viterbi.ReduceLogMarginals(context.Background(), tr)
+		got, err = viterbi.ReduceLogMarginals(t.Context(), tr)
 		require.NoError(t, err)
 		val, ok := got.At(0, 1)
 		require.True(t, ok)
@@ -124,7 +123,7 @@ func TestReduceLogMarginals_Properties(t *testing.T) {
 
 	t.Run("MUST reject divergent zero-log-weight interior cycles with CycleHazardError", func(t *testing.T) {
 		var hazErr *reducer.CycleHazardError
-		_, err := viterbi.ReduceLogMarginals(context.Background(), viterbi.Trellis{
+		_, err := viterbi.ReduceLogMarginals(t.Context(), viterbi.Trellis{
 			CheckpointStates: graph.CapturingStates{0, 1},
 			Transitions: []viterbi.Transition{
 				{From: 0, To: 10, Weight: -1.0},
@@ -157,7 +156,7 @@ func TestReduceLogMarginals_Properties(t *testing.T) {
 				}
 			}
 
-			got, err := viterbi.ReduceLogMarginals(context.Background(), viterbi.Trellis{
+			got, err := viterbi.ReduceLogMarginals(t.Context(), viterbi.Trellis{
 				CheckpointStates: graph.CapturingStates{0, 1},
 				Transitions:      transitions,
 			})

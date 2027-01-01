@@ -3,12 +3,11 @@ package pipeline_test
 import (
 	"context"
 	"fmt"
-	"math"
-	"strings"
 	"testing"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/pipeline"
 	"github.com/stephen-mcelhose/star-schur/graph"
+	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 )
 
@@ -26,58 +25,44 @@ func samplePipeline(cacheHit, dbRetry float64) pipeline.Pipeline {
 	}
 }
 
-func TestAnalyzeSLADwellTime_MUSTMatchClosedFormAcrossCacheAndRetries(t *testing.T) {
-	rapid.Check(t, func(rt *rapid.T) {
-		hit := float64(rapid.IntRange(0, 100).Draw(rt, "hitPct")) / 100.0
-		retry := float64(rapid.IntRange(0, 85).Draw(rt, "retryPct")) / 100.0
+func TestAnalyzeSLADwellTime(t *testing.T) {
+	t.Run("MUST match closed form across cache and retries", func(t *testing.T) {
+		ctx := t.Context()
+		rapid.Check(t, func(rt *rapid.T) {
+			hit := float64(rapid.IntRange(0, 100).Draw(rt, "hitPct")) / 100.0
+			retry := float64(rapid.IntRange(0, 85).Draw(rt, "retryPct")) / 100.0
 
-		res, err := pipeline.AnalyzeSLADwellTime(context.Background(), samplePipeline(hit, retry))
-		if err != nil {
-			rt.Fatalf("AnalyzeSLADwellTime failed: %v", err)
-		}
-		st, ok := res.At(1, 2)
-		if !ok {
-			rt.Fatal("missing boundary pair (1, 2)")
-		}
-		wantDwell := hit*22.0 + (1.0-hit)*(60.0+40.0*retry/(1.0-retry))
-		if math.Abs(st.CompletionProbability-1.0) > 1e-9 {
-			rt.Fatalf("CompletionProbability = %v, want 1.0", st.CompletionProbability)
-		}
-		if math.Abs(st.MeanDwellMS-wantDwell) > 1e-7 {
-			rt.Fatalf("MeanDwellMS = %v, want %v", st.MeanDwellMS, wantDwell)
-		}
+			res, err := pipeline.AnalyzeSLADwellTime(ctx, samplePipeline(hit, retry))
+			require.NoError(rt, err)
+			st, ok := res.At(1, 2)
+			require.True(rt, ok)
+			wantDwell := hit*22.0 + (1.0-hit)*(60.0+40.0*retry/(1.0-retry))
+			require.InDelta(rt, 1.0, st.CompletionProbability, 1e-9)
+			require.InDelta(rt, wantDwell, st.MeanDwellMS, 1e-7)
+		})
+	})
+
+	t.Run("MUST reject divergent retry loop", func(t *testing.T) {
+		_, err := pipeline.AnalyzeSLADwellTime(t.Context(), samplePipeline(0.5, 1.0))
+		require.Error(t, err)
 	})
 }
 
-func TestAnalyzeSLADwellTime_MUSTRejectDivergentRetryLoop(t *testing.T) {
-	if _, err := pipeline.AnalyzeSLADwellTime(context.Background(), samplePipeline(0.5, 1.0)); err == nil {
-		t.Fatal("expected ExpectationGuard error when dbRetry == 1.0")
-	}
-}
-
-func TestTraceDependencyLineage_MUSTDropZeroProbabilityBranches(t *testing.T) {
-	full, err := pipeline.TraceDependencyLineage(context.Background(), samplePipeline(0.7, 0.2))
-	if err != nil {
-		t.Fatalf("TraceDependencyLineage failed: %v", err)
-	}
-	expr, ok := full.Lineage(1, 2)
-	if !ok {
-		t.Fatal("missing lineage for (1, 2)")
-	}
-	for _, tok := range []string{"auth", "cache", "hit", "miss", "db_retry", "db"} {
-		if !strings.Contains(expr, tok) {
-			t.Fatalf("expected token %q in lineage %q", tok, expr)
+func TestTraceDependencyLineage(t *testing.T) {
+	t.Run("MUST drop zero-probability branches", func(t *testing.T) {
+		full, err := pipeline.TraceDependencyLineage(t.Context(), samplePipeline(0.7, 0.2))
+		require.NoError(t, err)
+		expr, ok := full.Lineage(1, 2)
+		require.True(t, ok)
+		for _, tok := range []string{"auth", "cache", "hit", "miss", "db_retry", "db"} {
+			require.Contains(t, expr, tok)
 		}
-	}
 
-	cacheOnly, err := pipeline.TraceDependencyLineage(context.Background(), samplePipeline(1.0, 0.2))
-	if err != nil {
-		t.Fatalf("TraceDependencyLineage (cache-only) failed: %v", err)
-	}
-	exprCacheOnly, _ := cacheOnly.Lineage(1, 2)
-	if strings.Contains(exprCacheOnly, "db") {
-		t.Fatalf("expected DB to vanish at 100%% cache hit, got %q", exprCacheOnly)
-	}
+		cacheOnly, err := pipeline.TraceDependencyLineage(t.Context(), samplePipeline(1.0, 0.2))
+		require.NoError(t, err)
+		exprCacheOnly, _ := cacheOnly.Lineage(1, 2)
+		require.NotContains(t, exprCacheOnly, "db")
+	})
 }
 
 func ExampleAnalyzeSLADwellTime() {

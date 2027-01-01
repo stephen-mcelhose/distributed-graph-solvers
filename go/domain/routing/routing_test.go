@@ -1,7 +1,6 @@
 package routing_test
 
 import (
-	"context"
 	"math"
 	"testing"
 
@@ -19,7 +18,7 @@ func TestReduceShortestPaths_Properties(t *testing.T) {
 				BoundaryRouters: graph.CapturingStates{0, 1},
 				Links:           []routing.Link{{Source: 0, Target: 1, Weight: bad}},
 			}
-			_, err := routing.ReduceShortestPaths(context.Background(), top)
+			_, err := routing.ReduceShortestPaths(t.Context(), top)
 			require.ErrorContains(t, err, "non-finite weight")
 		}
 	})
@@ -35,7 +34,7 @@ func TestReduceShortestPaths_Properties(t *testing.T) {
 			},
 		}
 		var negErr *reducer.NegativeCycleError
-		_, err := routing.ReduceShortestPaths(context.Background(), top)
+		_, err := routing.ReduceShortestPaths(t.Context(), top)
 		require.ErrorAs(t, err, &negErr)
 	})
 
@@ -68,7 +67,7 @@ func TestReduceShortestPaths_Properties(t *testing.T) {
 				}
 			}
 
-			got, err := routing.ReduceShortestPaths(context.Background(), routing.Topology{
+			got, err := routing.ReduceShortestPaths(t.Context(), routing.Topology{
 				BoundaryRouters: graph.CapturingStates{0, 1},
 				Links:           links,
 			})
@@ -92,7 +91,7 @@ func TestReduceWidestPaths_Properties(t *testing.T) {
 				BoundaryRouters: graph.CapturingStates{0, 1},
 				Links:           []routing.Link{{Source: 0, Target: 1, Weight: bad}},
 			}
-			_, err := routing.ReduceWidestPaths(context.Background(), top)
+			_, err := routing.ReduceWidestPaths(t.Context(), top)
 			require.ErrorContains(t, err, "non-negative weight")
 		}
 	})
@@ -120,7 +119,7 @@ func TestReduceWidestPaths_Properties(t *testing.T) {
 				}
 			}
 
-			got, err := routing.ReduceWidestPaths(context.Background(), routing.Topology{
+			got, err := routing.ReduceWidestPaths(t.Context(), routing.Topology{
 				BoundaryRouters: graph.CapturingStates{0, 1},
 				Links:           links,
 			})
@@ -144,7 +143,7 @@ func TestReduceLowestCostFewestHops_Properties(t *testing.T) {
 				BoundaryRouters: graph.CapturingStates{0, 1},
 				Links:           []routing.Link{{Source: 0, Target: 1, Weight: bad}},
 			}
-			_, err := routing.ReduceLowestCostFewestHops(context.Background(), top)
+			_, err := routing.ReduceLowestCostFewestHops(t.Context(), top)
 			require.ErrorContains(t, err, "non-negative weight")
 		}
 	})
@@ -157,12 +156,12 @@ func TestReduceLowestCostFewestHops_Properties(t *testing.T) {
 			{Source: 0, Target: 20, Weight: 3},
 			{Source: 20, Target: 1, Weight: 3},
 		}
-		seq, err := routing.ReduceShortestPaths(context.Background(), routing.Topology{
+		seq, err := routing.ReduceShortestPaths(t.Context(), routing.Topology{
 			BoundaryRouters: graph.CapturingStates{0, 1},
 			Links:           links,
 		})
 		require.NoError(t, err)
-		zoned, err := routing.ReduceShortestPaths(context.Background(), routing.Topology{
+		zoned, err := routing.ReduceShortestPaths(t.Context(), routing.Topology{
 			BoundaryRouters: graph.CapturingStates{0, 1},
 			Links:           links,
 			Zones:           map[graph.NodeID]graph.SubdomainID{10: "zA", 11: "zA", 20: "zB"},
@@ -191,7 +190,7 @@ func TestReduceLowestCostFewestHops_Properties(t *testing.T) {
 			},
 			Zones: map[graph.NodeID]graph.SubdomainID{10: "zA", 11: "zA", 20: "zB"},
 		}
-		got, err := routing.ReduceLowestCostFewestHops(context.Background(), top)
+		got, err := routing.ReduceLowestCostFewestHops(t.Context(), top)
 		require.NoError(t, err)
 
 		m, ok := got.At(0, 1)

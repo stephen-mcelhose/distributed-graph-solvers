@@ -23,3 +23,9 @@ pipe := pipeline.Pipeline{
 dwell, _ := pipeline.AnalyzeSLADwellTime(ctx, pipe)
 lineage, _ := pipeline.TraceDependencyLineage(ctx, pipe)
 ```
+
+## Domain Prose Read-Aloud (Contributor Reference)
+
+- **SLA Dwell Time ([`AnalyzeSLADwellTime`](pipeline.go#L72)):** Validates [`Pipeline`](pipeline.go#L28) [`ServiceStep`](pipeline.go#L17) probabilities and latencies, wraps edges into `semiring.ExpectationValue` via [`SLADwellGraph`](solvers.go#L25) and [`NewSLADwellSolver`](solvers.go#L37), folds interior stages onto `BoundaryStates`, and returns [`SLADwellSummary`](pipeline.go#L43) ([`SLADwellSummary.At`](pipeline.go#L50) → [`SLADwellStats`](pipeline.go#L36)).
+- **Dependency Lineage ([`TraceDependencyLineage`](pipeline.go#L126)):** Validates step lineage tags, builds a [`LineageGraph`](solvers.go#L73) over [`LineageSolver`](solvers.go#L76), collapses interior fan-out and retry loops into exact symbolic provenance expressions, and returns [`LineageSummary`](pipeline.go#L56) ([`LineageSummary.Lineage`](pipeline.go#L64)).
+- **Additional Domain Solvers ([`solvers.go`](solvers.go#L25)):** Exposes typed solvers for variance ([`NewSLAVarianceSolver`](solvers.go#L54)), 4-metric simultaneous burn ([`NewMultiMetricPipelineSolver`](solvers.go#L65)), throughput ([`PipelineThroughputSolver`](solvers.go#L79)), blast radius ([`BlastRadiusSolver`](solvers.go#L82)), critical/best-case paths ([`NewCriticalPathTraceSolver`](solvers.go#L115), [`NewBestCaseTraceSolver`](solvers.go#L123)), and completion probability ([`NewCompletionProbabilitySolver`](solvers.go#L104)).
