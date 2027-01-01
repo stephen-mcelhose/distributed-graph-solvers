@@ -1,6 +1,6 @@
 // Package pipeline provides microservice and data-pipeline domain wrappers over
-// [github.com/stephen-mcelhose/distributed-graph-solvers/go/reducer] and
-// [github.com/stephen-mcelhose/distributed-graph-solvers/go/semiring].
+// [github.com/stephen-mcelhose/star-schur/reducer] and
+// [github.com/stephen-mcelhose/star-schur/semiring].
 //
 // It folds internal service stages (auth, caches, queues, databases, retry loops)
 // onto declared API boundary states to compute:

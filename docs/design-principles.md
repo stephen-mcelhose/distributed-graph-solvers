@@ -1,6 +1,6 @@
-# Design Principles
+# Modeling & Design Principles (How to Use This Library)
 
-`distributed-graph-solvers` exists to provide **tools to measure and evolve any system — including agentic ones** — by summarizing internal complexity onto clean subsystem boundaries.
+These are **modeling principles for structuring your own system** when using `distributed-graph-solvers` — tools to measure and evolve any system, including agentic ones, by summarizing internal complexity onto clean subsystem boundaries.
 
 ## 1. Measure and Evolve in Closed Loops
 Operational systems (microservice meshes, CI/CD pipelines, LLM tool-calling agents, routing networks) drift over time. The goal is a repeatable outer loop:

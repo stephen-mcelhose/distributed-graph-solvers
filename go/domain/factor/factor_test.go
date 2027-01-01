@@ -1,7 +1,6 @@
 package factor_test
 
 import (
-	"context"
 	"math"
 	"testing"
 
@@ -19,7 +18,7 @@ func TestMarginalizeInterior_Properties(t *testing.T) {
 				SeparatorStates: graph.CapturingStates{0, 1},
 				Potentials:      []factor.Potential{{From: 0, To: 1, Value: bad}},
 			}
-			_, err := factor.MarginalizeInterior(context.Background(), fg)
+			_, err := factor.MarginalizeInterior(t.Context(), fg)
 			require.ErrorContains(t, err, "finite and non-negative")
 		}
 	})
@@ -35,7 +34,7 @@ func TestMarginalizeInterior_Properties(t *testing.T) {
 			},
 		}
 		var hazErr *reducer.CycleHazardError
-		_, err := factor.MarginalizeInterior(context.Background(), fg)
+		_, err := factor.MarginalizeInterior(t.Context(), fg)
 		require.ErrorAs(t, err, &hazErr)
 		require.Equal(t, "sum_product", hazErr.Domain)
 	})
@@ -51,7 +50,7 @@ func TestMarginalizeInterior_Properties(t *testing.T) {
 			},
 			Zones: map[graph.NodeID]graph.SubdomainID{10: "zA"},
 		}
-		got, err := factor.MarginalizeInterior(context.Background(), fg)
+		got, err := factor.MarginalizeInterior(t.Context(), fg)
 		require.NoError(t, err)
 		val, ok := got.At(0, 1)
 		require.True(t, ok)
@@ -61,7 +60,7 @@ func TestMarginalizeInterior_Properties(t *testing.T) {
 		require.False(t, ok)
 
 		var bdErr *reducer.SemiringBackdoorEdgesError[float64]
-		_, err = factor.MarginalizeInterior(context.Background(), factor.FactorGraph{
+		_, err = factor.MarginalizeInterior(t.Context(), factor.FactorGraph{
 			SeparatorStates: graph.CapturingStates{0, 1},
 			Potentials: []factor.Potential{
 				{From: 0, To: 10, Value: 0.5},
@@ -91,7 +90,7 @@ func TestMarginalizeInterior_Properties(t *testing.T) {
 				}
 			}
 
-			got, err := factor.MarginalizeInterior(context.Background(), factor.FactorGraph{
+			got, err := factor.MarginalizeInterior(t.Context(), factor.FactorGraph{
 				SeparatorStates: graph.CapturingStates{0, 1, 2, 3},
 				Potentials:      potentials,
 			})

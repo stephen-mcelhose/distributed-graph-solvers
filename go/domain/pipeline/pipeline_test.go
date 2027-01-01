@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"strings"
 	"testing"
 
 	"github.com/stephen-mcelhose/distributed-graph-solvers/go/domain/pipeline"
 	"github.com/stephen-mcelhose/star-schur/graph"
+	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 )
 
@@ -26,58 +26,106 @@ func samplePipeline(cacheHit, dbRetry float64) pipeline.Pipeline {
 	}
 }
 
-func TestAnalyzeSLADwellTime_MUSTMatchClosedFormAcrossCacheAndRetries(t *testing.T) {
-	rapid.Check(t, func(rt *rapid.T) {
-		hit := float64(rapid.IntRange(0, 100).Draw(rt, "hitPct")) / 100.0
-		retry := float64(rapid.IntRange(0, 85).Draw(rt, "retryPct")) / 100.0
+func TestAnalyzeSLADwellTime(t *testing.T) {
+	t.Run("MUST match closed form across cache and retries", func(t *testing.T) {
+		ctx := t.Context()
+		rapid.Check(t, func(rt *rapid.T) {
+			hit := float64(rapid.IntRange(0, 100).Draw(rt, "hitPct")) / 100.0
+			retry := float64(rapid.IntRange(0, 85).Draw(rt, "retryPct")) / 100.0
 
-		res, err := pipeline.AnalyzeSLADwellTime(context.Background(), samplePipeline(hit, retry))
-		if err != nil {
-			rt.Fatalf("AnalyzeSLADwellTime failed: %v", err)
+			res, err := pipeline.AnalyzeSLADwellTime(ctx, samplePipeline(hit, retry))
+			require.NoError(rt, err)
+			st, ok := res.At(1, 2)
+			require.True(rt, ok)
+			wantDwell := hit*22.0 + (1.0-hit)*(60.0+40.0*retry/(1.0-retry))
+			require.InDelta(rt, 1.0, st.CompletionProbability, 1e-9)
+			require.InDelta(rt, wantDwell, st.MeanDwellMS, 1e-7)
+		})
+	})
+
+	t.Run("MUST reject divergent retry loop", func(t *testing.T) {
+		_, err := pipeline.AnalyzeSLADwellTime(t.Context(), samplePipeline(0.5, 1.0))
+		require.Error(t, err)
+	})
+
+	t.Run("MUST reject invalid inputs at boundary", func(t *testing.T) {
+		_, err := pipeline.AnalyzeSLADwellTime(nil, samplePipeline(0.5, 0.2)) //nolint:staticcheck // testing nil ctx
+		require.Error(t, err)
+
+		for _, badProb := range []float64{-0.1, math.NaN(), math.Inf(1)} {
+			p := samplePipeline(0.5, 0.2)
+			p.Steps[0].Probability = badProb
+			_, err = pipeline.AnalyzeSLADwellTime(t.Context(), p)
+			require.Error(t, err)
 		}
-		st, ok := res.At(1, 2)
-		if !ok {
-			rt.Fatal("missing boundary pair (1, 2)")
+		for _, badLat := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+			p := samplePipeline(0.5, 0.2)
+			p.Steps[0].LatencyMS = badLat
+			_, err = pipeline.AnalyzeSLADwellTime(t.Context(), p)
+			require.Error(t, err)
 		}
-		wantDwell := hit*22.0 + (1.0-hit)*(60.0+40.0*retry/(1.0-retry))
-		if math.Abs(st.CompletionProbability-1.0) > 1e-9 {
-			rt.Fatalf("CompletionProbability = %v, want 1.0", st.CompletionProbability)
+	})
+
+	t.Run("MUST report zero completion probability for unreachable pairs", func(t *testing.T) {
+		res, err := pipeline.AnalyzeSLADwellTime(t.Context(), samplePipeline(0.7, 0.2))
+		require.NoError(t, err)
+		st, ok := res.At(2, 1)
+		require.True(t, ok)
+		require.Zero(t, st.CompletionProbability)
+	})
+
+	t.Run("MUST match unzoned reduction when disjoint Subdomains are provided", func(t *testing.T) {
+		base := pipeline.Pipeline{
+			BoundaryStates: graph.CapturingStates{1, 2},
+			Steps: []pipeline.ServiceStep{
+				{From: 1, To: 3, Probability: 0.6, LatencyMS: 10, LineageTag: "a"},
+				{From: 3, To: 2, Probability: 1.0, LatencyMS: 20, LineageTag: "b"},
+				{From: 1, To: 4, Probability: 0.4, LatencyMS: 15, LineageTag: "c"},
+				{From: 4, To: 2, Probability: 1.0, LatencyMS: 25, LineageTag: "d"},
+			},
 		}
-		if math.Abs(st.MeanDwellMS-wantDwell) > 1e-7 {
-			rt.Fatalf("MeanDwellMS = %v, want %v", st.MeanDwellMS, wantDwell)
-		}
+		zoned := base
+		zoned.Subdomains = map[graph.NodeID]graph.SubdomainID{3: "zoneA", 4: "zoneB"}
+
+		want, err := pipeline.AnalyzeSLADwellTime(t.Context(), base)
+		require.NoError(t, err)
+		got, err := pipeline.AnalyzeSLADwellTime(t.Context(), zoned)
+		require.NoError(t, err)
+
+		w, _ := want.At(1, 2)
+		g, _ := got.At(1, 2)
+		require.InDelta(t, w.CompletionProbability, g.CompletionProbability, 1e-10)
+		require.InDelta(t, w.MeanDwellMS, g.MeanDwellMS, 1e-8)
 	})
 }
 
-func TestAnalyzeSLADwellTime_MUSTRejectDivergentRetryLoop(t *testing.T) {
-	if _, err := pipeline.AnalyzeSLADwellTime(context.Background(), samplePipeline(0.5, 1.0)); err == nil {
-		t.Fatal("expected ExpectationGuard error when dbRetry == 1.0")
-	}
-}
-
-func TestTraceDependencyLineage_MUSTDropZeroProbabilityBranches(t *testing.T) {
-	full, err := pipeline.TraceDependencyLineage(context.Background(), samplePipeline(0.7, 0.2))
-	if err != nil {
-		t.Fatalf("TraceDependencyLineage failed: %v", err)
-	}
-	expr, ok := full.Lineage(1, 2)
-	if !ok {
-		t.Fatal("missing lineage for (1, 2)")
-	}
-	for _, tok := range []string{"auth", "cache", "hit", "miss", "db_retry", "db"} {
-		if !strings.Contains(expr, tok) {
-			t.Fatalf("expected token %q in lineage %q", tok, expr)
+func TestTraceDependencyLineage(t *testing.T) {
+	t.Run("MUST drop zero-probability branches", func(t *testing.T) {
+		full, err := pipeline.TraceDependencyLineage(t.Context(), samplePipeline(0.7, 0.2))
+		require.NoError(t, err)
+		expr, ok := full.Lineage(1, 2)
+		require.True(t, ok)
+		for _, tok := range []string{"auth", "cache", "hit", "miss", "db_retry", "db"} {
+			require.Contains(t, expr, tok)
 		}
-	}
 
-	cacheOnly, err := pipeline.TraceDependencyLineage(context.Background(), samplePipeline(1.0, 0.2))
-	if err != nil {
-		t.Fatalf("TraceDependencyLineage (cache-only) failed: %v", err)
-	}
-	exprCacheOnly, _ := cacheOnly.Lineage(1, 2)
-	if strings.Contains(exprCacheOnly, "db") {
-		t.Fatalf("expected DB to vanish at 100%% cache hit, got %q", exprCacheOnly)
-	}
+		cacheOnly, err := pipeline.TraceDependencyLineage(t.Context(), samplePipeline(1.0, 0.2))
+		require.NoError(t, err)
+		exprCacheOnly, _ := cacheOnly.Lineage(1, 2)
+		require.NotContains(t, exprCacheOnly, "db")
+	})
+
+	t.Run("MUST reject invalid inputs and reserved lineage tags", func(t *testing.T) {
+		_, err := pipeline.TraceDependencyLineage(nil, samplePipeline(0.7, 0.2)) //nolint:staticcheck // testing nil ctx
+		require.Error(t, err)
+
+		for _, badTag := range []string{"", "0"} {
+			p := samplePipeline(0.7, 0.2)
+			p.Steps[0].LineageTag = badTag
+			_, err = pipeline.TraceDependencyLineage(t.Context(), p)
+			require.Error(t, err)
+		}
+	})
 }
 
 func ExampleAnalyzeSLADwellTime() {

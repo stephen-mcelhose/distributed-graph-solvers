@@ -13,67 +13,172 @@ import (
 	"github.com/stephen-mcelhose/star-schur/graph"
 )
 
-func TestAnalyzeRetryLoop_MUST_match_closed_form_geometric_mean_and_stddev(t *testing.T) {
-	ctx := context.Background()
+func TestAnalyzeRetryLoop(t *testing.T) {
+	t.Run("MUST match closed-form geometric mean and stddev", func(t *testing.T) {
+		ctx := t.Context()
 
-	rapid.Check(t, func(rt *rapid.T) {
-		retryProb := rapid.Float64Range(0.05, 0.75).Draw(rt, "retry_prob")
-		passProb := (1.0 - retryProb) * 0.8
-		escalateProb := (1.0 - retryProb) * 0.2
+		rapid.Check(t, func(rt *rapid.T) {
+			retryProb := rapid.Float64Range(0.05, 0.75).Draw(rt, "retry_prob")
+			passProb := (1.0 - retryProb) * 0.8
+			escalateProb := (1.0 - retryProb) * 0.2
 
+			wf := agent.Workflow{
+				BoundaryStates: graph.CapturingStates{1, 2, 3},
+				Transitions: []agent.Transition{
+					{From: 1, To: 4, Probability: 1.0, LatencyMS: 0},
+					{From: 4, To: 5, Probability: 1.0, LatencyMS: 100},
+					{From: 5, To: 6, Probability: 1.0, LatencyMS: 200},
+					{From: 6, To: 2, Probability: passProb, LatencyMS: 60},
+					{From: 6, To: 3, Probability: escalateProb, LatencyMS: 70},
+					{From: 6, To: 4, Probability: retryProb, LatencyMS: 50},
+				},
+			}
+
+			summary, err := agent.AnalyzeRetryLoop(ctx, wf)
+			require.NoError(rt, err)
+
+			got, ok := summary.At(1, 2)
+			require.True(rt, ok)
+
+			wantProb := passProb / (1.0 - retryProb)
+			wantMean := 360.0 + 350.0*(retryProb/(1.0-retryProb))
+			wantVar := (350.0 * 350.0) * retryProb / ((1.0 - retryProb) * (1.0 - retryProb))
+
+			require.InDelta(rt, wantProb, got.Probability, 1e-10)
+			require.InDelta(rt, wantMean, got.MeanLatencyMS, 1e-7)
+			require.InDelta(rt, wantVar, got.VarianceLatencyMS2, 1e-4)
+			require.InDelta(rt, math.Sqrt(wantVar), got.StdDevLatencyMS, 1e-6)
+		})
+	})
+
+	t.Run("MUST report zero stats for unreachable boundary pairs", func(t *testing.T) {
 		wf := agent.Workflow{
-			BoundaryStates: graph.CapturingStates{1, 2, 3},
+			BoundaryStates: graph.CapturingStates{1, 2},
 			Transitions: []agent.Transition{
-				{From: 1, To: 4, Probability: 1.0, LatencyMS: 0},
-				{From: 4, To: 5, Probability: 1.0, LatencyMS: 100},
-				{From: 5, To: 6, Probability: 1.0, LatencyMS: 200},
-				{From: 6, To: 2, Probability: passProb, LatencyMS: 60},
-				{From: 6, To: 3, Probability: escalateProb, LatencyMS: 70},
-				{From: 6, To: 4, Probability: retryProb, LatencyMS: 50},
+				{From: 1, To: 3, Probability: 1.0, LatencyMS: 10},
+				{From: 3, To: 2, Probability: 1.0, LatencyMS: 20},
 			},
 		}
+		summary, err := agent.AnalyzeRetryLoop(t.Context(), wf)
+		require.NoError(t, err)
+		got, ok := summary.At(2, 1)
+		require.True(t, ok)
+		require.Zero(t, got.Probability)
+		require.Zero(t, got.MeanLatencyMS)
+	})
 
-		summary, err := agent.AnalyzeRetryLoop(ctx, wf)
-		require.NoError(rt, err)
+	t.Run("MUST reject divergent retry loop", func(t *testing.T) {
+		wf := agent.Workflow{
+			BoundaryStates: graph.CapturingStates{1, 2},
+			Transitions: []agent.Transition{
+				{From: 1, To: 3, Probability: 1.0, LatencyMS: 10},
+				{From: 3, To: 3, Probability: 1.0, LatencyMS: 20},
+				{From: 3, To: 2, Probability: 0.5, LatencyMS: 10},
+			},
+		}
+		_, err := agent.AnalyzeRetryLoop(t.Context(), wf)
+		require.Error(t, err)
+	})
 
-		got, ok := summary.At(1, 2)
-		require.True(rt, ok)
+	t.Run("MUST match unzoned reduction when disjoint Subdomains are provided", func(t *testing.T) {
+		base := agent.Workflow{
+			BoundaryStates: graph.CapturingStates{1, 2},
+			Transitions: []agent.Transition{
+				{From: 1, To: 3, Probability: 0.6, LatencyMS: 20},
+				{From: 3, To: 3, Probability: 0.25, LatencyMS: 40},
+				{From: 3, To: 2, Probability: 0.75, LatencyMS: 30},
+				{From: 1, To: 4, Probability: 0.4, LatencyMS: 15},
+				{From: 4, To: 2, Probability: 1.0, LatencyMS: 25},
+			},
+		}
+		zoned := base
+		zoned.Subdomains = map[graph.NodeID]graph.SubdomainID{3: "zoneA", 4: "zoneB"}
 
-		wantProb := passProb / (1.0 - retryProb)
-		wantMean := 360.0 + 350.0*(retryProb/(1.0-retryProb))
-		wantVar := (350.0 * 350.0) * retryProb / ((1.0 - retryProb) * (1.0 - retryProb))
+		want, err := agent.AnalyzeRetryLoop(t.Context(), base)
+		require.NoError(t, err)
+		got, err := agent.AnalyzeRetryLoop(t.Context(), zoned)
+		require.NoError(t, err)
 
-		require.InDelta(rt, wantProb, got.Probability, 1e-10)
-		require.InDelta(rt, wantMean, got.MeanLatencyMS, 1e-7)
-		require.InDelta(rt, wantVar, got.VarianceLatencyMS2, 1e-4)
-		require.InDelta(rt, math.Sqrt(wantVar), got.StdDevLatencyMS, 1e-6)
+		w, _ := want.At(1, 2)
+		g, _ := got.At(1, 2)
+		require.InDelta(t, w.Probability, g.Probability, 1e-10)
+		require.InDelta(t, w.MeanLatencyMS, g.MeanLatencyMS, 1e-8)
+		require.InDelta(t, w.VarianceLatencyMS2, g.VarianceLatencyMS2, 1e-6)
 	})
 }
 
-func TestAnalyzeMultiMetric_MUST_compute_all_four_channels_in_one_pass(t *testing.T) {
-	wf := agent.Workflow{
-		BoundaryStates: graph.CapturingStates{1, 2, 3},
-		Transitions: []agent.Transition{
-			{From: 1, To: 4, Probability: 1.0, LatencyMS: 0, Hops: 1, TokenCost: 0, Surprisal: 0},
-			{From: 4, To: 5, Probability: 1.0, LatencyMS: 100, Hops: 1, TokenCost: 0.02, Surprisal: 0},
-			{From: 5, To: 6, Probability: 1.0, LatencyMS: 200, Hops: 1, TokenCost: 0.01, Surprisal: 0},
-			{From: 6, To: 2, Probability: 0.60, LatencyMS: 60, Hops: 1, TokenCost: 0.01, Surprisal: -math.Log(0.60)},
-			{From: 6, To: 3, Probability: 0.15, LatencyMS: 70, Hops: 1, TokenCost: 0.01, Surprisal: -math.Log(0.15)},
-			{From: 6, To: 4, Probability: 0.25, LatencyMS: 50, Hops: 1, TokenCost: 0.005, Surprisal: -math.Log(0.25)},
-		},
-	}
+func TestAnalyzeMultiMetric(t *testing.T) {
+	t.Run("MUST compute all four channels in one pass", func(t *testing.T) {
+		ctx := t.Context()
+		rapid.Check(t, func(rt *rapid.T) {
+			retryProb := rapid.Float64Range(0.05, 0.70).Draw(rt, "retry_prob")
+			passProb := (1.0 - retryProb) * 0.8
+			escalateProb := (1.0 - retryProb) * 0.2
 
-	multi, err := agent.AnalyzeMultiMetric(context.Background(), wf)
-	require.NoError(t, err)
+			wf := agent.Workflow{
+				BoundaryStates: graph.CapturingStates{1, 2, 3},
+				Transitions: []agent.Transition{
+					{From: 1, To: 4, Probability: 1.0, LatencyMS: 0, Hops: 1, TokenCost: 0, Surprisal: 0},
+					{From: 4, To: 5, Probability: 1.0, LatencyMS: 100, Hops: 1, TokenCost: 0.02, Surprisal: 0},
+					{From: 5, To: 6, Probability: 1.0, LatencyMS: 200, Hops: 1, TokenCost: 0.01, Surprisal: 0},
+					{From: 6, To: 2, Probability: passProb, LatencyMS: 60, Hops: 1, TokenCost: 0.01, Surprisal: -math.Log(passProb)},
+					{From: 6, To: 3, Probability: escalateProb, LatencyMS: 70, Hops: 1, TokenCost: 0.01, Surprisal: -math.Log(escalateProb)},
+					{From: 6, To: 4, Probability: retryProb, LatencyMS: 50, Hops: 1, TokenCost: 0.005, Surprisal: -math.Log(retryProb)},
+				},
+			}
 
-	got, ok := multi.At(1, 2)
-	require.True(t, ok)
-	// E[retries] = 0.25 / 0.75 = 1/3; each retry adds 350ms, 3 hops, $0.035.
-	require.InDelta(t, 0.80, got.Probability, 1e-12)
-	require.InDelta(t, 360.0+350.0/3.0, got.MeanLatencyMS, 1e-9)
-	require.InDelta(t, 5.0, got.MeanHops, 1e-9) // 4 + 3/3 = 5.0
-	require.InDelta(t, 0.04+0.035/3.0, got.MeanTokenCost, 1e-9)
-	require.Greater(t, got.MeanSurprisal, 0.0)
+			multi, err := agent.AnalyzeMultiMetric(ctx, wf)
+			require.NoError(rt, err)
+
+			got, ok := multi.At(1, 2)
+			require.True(rt, ok)
+			expRetries := retryProb / (1.0 - retryProb)
+			require.InDelta(rt, passProb/(1.0-retryProb), got.Probability, 1e-10)
+			require.InDelta(rt, 360.0+350.0*expRetries, got.MeanLatencyMS, 1e-7)
+			require.InDelta(rt, 4.0+3.0*expRetries, got.MeanHops, 1e-7)
+			require.InDelta(rt, 0.04+0.035*expRetries, got.MeanTokenCost, 1e-9)
+			require.Greater(rt, got.MeanSurprisal, 0.0)
+		})
+	})
+
+	t.Run("MUST reject divergent retry loop", func(t *testing.T) {
+		wf := agent.Workflow{
+			BoundaryStates: graph.CapturingStates{1, 2},
+			Transitions: []agent.Transition{
+				{From: 1, To: 3, Probability: 1.0, LatencyMS: 10, Hops: 1},
+				{From: 3, To: 3, Probability: 1.0, LatencyMS: 20, Hops: 1},
+				{From: 3, To: 2, Probability: 0.5, LatencyMS: 10, Hops: 1},
+			},
+		}
+		_, err := agent.AnalyzeMultiMetric(t.Context(), wf)
+		require.Error(t, err)
+	})
+
+	t.Run("MUST match unzoned reduction when disjoint Subdomains are provided", func(t *testing.T) {
+		base := agent.Workflow{
+			BoundaryStates: graph.CapturingStates{1, 2},
+			Transitions: []agent.Transition{
+				{From: 1, To: 3, Probability: 0.6, LatencyMS: 20, Hops: 1, TokenCost: 0.01, Surprisal: 0.2},
+				{From: 3, To: 2, Probability: 1.0, LatencyMS: 30, Hops: 1, TokenCost: 0.02, Surprisal: 0.1},
+				{From: 1, To: 4, Probability: 0.4, LatencyMS: 15, Hops: 1, TokenCost: 0.005, Surprisal: 0.3},
+				{From: 4, To: 2, Probability: 1.0, LatencyMS: 25, Hops: 1, TokenCost: 0.015, Surprisal: 0.1},
+			},
+		}
+		zoned := base
+		zoned.Subdomains = map[graph.NodeID]graph.SubdomainID{3: "zoneA", 4: "zoneB"}
+
+		want, err := agent.AnalyzeMultiMetric(t.Context(), base)
+		require.NoError(t, err)
+		got, err := agent.AnalyzeMultiMetric(t.Context(), zoned)
+		require.NoError(t, err)
+
+		w, _ := want.At(1, 2)
+		g, _ := got.At(1, 2)
+		require.InDelta(t, w.Probability, g.Probability, 1e-10)
+		require.InDelta(t, w.MeanLatencyMS, g.MeanLatencyMS, 1e-8)
+		require.InDelta(t, w.MeanHops, g.MeanHops, 1e-8)
+		require.InDelta(t, w.MeanTokenCost, g.MeanTokenCost, 1e-10)
+	})
 }
 
 func ExampleAnalyzeRetryLoop() {
