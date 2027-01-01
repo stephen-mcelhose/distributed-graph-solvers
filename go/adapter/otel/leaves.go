@@ -178,6 +178,16 @@ func indexSpansAndResolveNodes(
 	spans []parsedSpan,
 	registry *adapter.NodeRegistry,
 ) (map[spanKey]parsedSpan, map[spanKey][]timeInterval, error) {
+	// Validate duplicate (traceId, spanId) before mutating registry so failed
+	// payloads never leak ghost node names into registry.
+	seenKeys := make(map[spanKey]struct{}, len(spans))
+	for i := range spans {
+		if _, dup := seenKeys[spans[i].key]; dup {
+			return nil, nil, fmt.Errorf("duplicate spanId %q in trace %q", spans[i].key.spanID, spans[i].key.traceID)
+		}
+		seenKeys[spans[i].key] = struct{}{}
+	}
+
 	// Resolve unique node names in sorted order for strict arrival-order invariance.
 	uniqueNames := collectSortedUniqueNodeNames(spans)
 	nameToID := make(map[string]graph.NodeID, len(uniqueNames))
@@ -192,9 +202,6 @@ func indexSpansAndResolveNodes(
 	byID := make(map[spanKey]parsedSpan, len(spans))
 	childrenByParent := make(map[spanKey][]timeInterval, len(spans))
 	for i := range spans {
-		if _, dup := byID[spans[i].key]; dup {
-			return nil, nil, fmt.Errorf("duplicate spanId %q in trace %q", spans[i].key.spanID, spans[i].key.traceID)
-		}
 		spans[i].nodeID = nameToID[spans[i].nodeName]
 		byID[spans[i].key] = spans[i]
 		if spans[i].hasParent {

@@ -61,7 +61,7 @@ func BuildSemiringTransitionGraph(
 		return reducer.SemiringGraph[float64]{}, errors.New("transition events cannot be empty")
 	}
 
-	statsByPair, err := collectEdgeStats(events)
+	statsByPair, err := collectEdgeStats(events, agg)
 	if err != nil {
 		return reducer.SemiringGraph[float64]{}, err
 	}
@@ -174,6 +174,12 @@ func ExpectedInteriorSojourn(
 		return nil, err
 	}
 
+	for _, e := range markovGraph.Edges {
+		if !(0.0 <= e.Weight && e.Weight <= 1.0) {
+			return nil, fmt.Errorf("markov edge (%d -> %d) probability must be in [0, 1], got %v", e.SourceNode, e.TargetNode, e.Weight)
+		}
+	}
+
 	interiorNodes := collectInteriorNodes(markovGraph)
 	if len(interiorNodes) == 0 {
 		return map[graph.NodeID]float64{}, nil
@@ -254,7 +260,8 @@ func assembleInteriorSojournSystem(
 	return mat, rhs, nil
 }
 
-func collectEdgeStats(events []TransitionEvent) (map[nodePair]edgeStats, error) {
+func collectEdgeStats(events []TransitionEvent, agg EdgeAggregation) (map[nodePair]edgeStats, error) {
+	needsSum := agg == AggregateMean || agg == AggregateSum
 	stats := make(map[nodePair]edgeStats, len(events))
 	for _, ev := range events {
 		if !(0.0 <= ev.Weight && ev.Weight < math.Inf(1)) {
@@ -266,11 +273,13 @@ func collectEdgeStats(events []TransitionEvent) (map[nodePair]edgeStats, error) 
 			stats[pair] = edgeStats{sum: ev.Weight, min: ev.Weight, max: ev.Weight, count: 1}
 			continue
 		}
-		nextSum := cur.sum + ev.Weight
-		if !(nextSum < math.Inf(1)) {
-			return nil, fmt.Errorf("transition weight sum for (%d -> %d) overflows float64", ev.SourceNode, ev.TargetNode)
+		if needsSum {
+			nextSum := cur.sum + ev.Weight
+			if !(nextSum < math.Inf(1)) {
+				return nil, fmt.Errorf("transition weight sum for (%d -> %d) overflows float64", ev.SourceNode, ev.TargetNode)
+			}
+			cur.sum = nextSum
 		}
-		cur.sum = nextSum
 		cur.min = min(cur.min, ev.Weight)
 		cur.max = max(cur.max, ev.Weight)
 		cur.count++
@@ -347,7 +356,7 @@ func solveLinearSystem(a [][]float64, b []float64) ([]float64, error) {
 		b[col], b[pivotRow] = b[pivotRow], b[col]
 		eliminateColumnBelow(a, b, col)
 	}
-	return backSubstitute(a, b), nil
+	return backSubstitute(a, b)
 }
 
 func findPivotRow(a [][]float64, col int) int {
@@ -374,7 +383,7 @@ func eliminateColumnBelow(a [][]float64, b []float64, col int) {
 	}
 }
 
-func backSubstitute(a [][]float64, b []float64) []float64 {
+func backSubstitute(a [][]float64, b []float64) ([]float64, error) {
 	n := len(b)
 	x := make([]float64, n)
 	for r := n - 1; r >= 0; r-- {
@@ -382,7 +391,11 @@ func backSubstitute(a [][]float64, b []float64) []float64 {
 		for c := r + 1; c < n; c++ {
 			sum -= a[r][c] * x[c]
 		}
-		x[r] = sum / a[r][r]
+		val := sum / a[r][r]
+		if !(val-val == 0.0) {
+			return nil, fmt.Errorf("interior sojourn back-substitution overflowed at row %d: %v", r, val)
+		}
+		x[r] = val
 	}
-	return x
+	return x, nil
 }

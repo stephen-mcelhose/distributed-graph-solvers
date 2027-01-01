@@ -57,8 +57,16 @@ func accumulateDirectedTransitionCounts(events []TransitionEvent) (transitionTal
 			continue
 		}
 		pair := nodePair{source: event.SourceNode, target: event.TargetNode}
-		edgeCounts[pair] += event.Weight
-		rowTotals[event.SourceNode] += event.Weight
+		nextEdge := edgeCounts[pair] + event.Weight
+		if !(nextEdge < math.Inf(1)) {
+			return transitionTally{}, fmt.Errorf("transition weight sum for (%d -> %d) overflows float64", event.SourceNode, event.TargetNode)
+		}
+		nextRow := rowTotals[event.SourceNode] + event.Weight
+		if !(nextRow < math.Inf(1)) {
+			return transitionTally{}, fmt.Errorf("outgoing transition weight total for node %d overflows float64", event.SourceNode)
+		}
+		edgeCounts[pair] = nextEdge
+		rowTotals[event.SourceNode] = nextRow
 	}
 
 	return transitionTally{
