@@ -6,7 +6,7 @@ This paper presents a practical architectural framework for **algebraic state re
 
 Rather than running downstream **Detectors** (Viterbi path decoders, HMM Forward-Backward trellises, Recursive Least Squares, Gaussian Process MPC) directly over a full $N \times N$ system graph, internal states $Y$ are marginalized out onto a small, expert-chosen set of observable **Capturing States** $X$ ($M \times M$, where $M \ll N$). Downstream Detectors then operate exclusively on the collapsed $M \times M$ boundary operator $\mathbf{S}$.
 
-Building on foundational work in Schur complement reduction ([Levitt 2021](https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf)), Kron reduction ([Dörfler & Bullo 2013](https://arxiv.org/abs/1102.2950)), stochastic complementation of Markov chains ([Meyer 1989](https://doi.org/10.1137/1031050)), semiring dynamic programming ([Goodman 1999](https://aclanthology.org/J99-4004/)), and provenance semirings ([Green et al. 2007](https://web.cs.ucdavis.edu/~green/papers/pods07.pdf); [Abo Khamis et al. 2016](https://arxiv.org/abs/1504.04044)), we demonstrate two empirically validated deployment modes:
+Building on foundational work in Schur complement reduction ([Levitt 2021](https://www.imo.universite-paris-saclay.fr/~antoine.levitt/blog/schur/article.pdf)), Kron reduction ([Dörfler & Bullo 2013](https://arxiv.org/abs/1102.2950)), stochastic complementation of Markov chains ([Meyer 1989](https://doi.org/10.1137/1031050)), semiring dynamic programming ([Goodman 1999](https://aclanthology.org/J99-4004/)), and provenance semirings ([Green et al. 2007](https://doi.org/10.1145/1265530.1265535); [Abo Khamis et al. 2016](https://arxiv.org/abs/1504.04044)), we demonstrate two empirically validated deployment modes:
 
 1. **Pure In-Database SQL Reduction (SQLite / PostgreSQL / DuckDB):** Using sparse-safe `UNION ALL` + `GROUP BY` passes with closed-form $2 \times 2$ and $1 \times 1$ pivots, relational SQL achieves `0.0` to `1.5e-13` max absolute error against LAPACK on well-conditioned SPD and Markov fixtures ($N \le 100$) with zero BLAS dependency. On file-backed SQLite (WAL, including full table cleanup and WAL commit), sparse SPD fixtures ($\text{nnz} \le 348$, $9.7\%$ density at $N = 60$) reduce in **`0.90–17.84 ms`** (denser sparse Markov fixtures at $N = 60$, $\text{nnz} = 974$, take `62.45 ms`).
 2. **Hybrid Operating Envelope (SQL Telemetry + Scatter-Gather, Local Go/LAPACK Elimination):** For larger or denser graphs ($N \ge 60$ dense or $N \ge 100$ sparse) targeting $10\text{–}100\text{ ms}$ real-time control loops, reading sparse edges from SQLite and reducing locally runs in **`0.303 ms` in Go** (**67.8×–287.5× faster** than multi-pass SQL DDL across $N \ge 60$) or **`0.453 ms` in Python/LAPACK** (**35.5×–192.4× faster** across $N \ge 60$) at sparse $N = 100$, while SQL remains the durable telemetry store and scatter-gather boundary coordinator over $X$.
@@ -60,7 +60,7 @@ When the number of internal nodes $N - M$ is **odd**, a final $1 \times 1$ scala
 
 ## 2. Distributed Scatter-Gather & Boundary Separation
 
-Large graphs can be partitioned into $K$ internal subdomains ($Y_1, Y_2, \dots, Y_K$) interacting strictly through shared Capturing States $X$ ([Tarjan 1981](https://collaborate.princeton.edu/en/publications/a-unified-approach-to-path-problems)).
+Large graphs can be partitioned into $K$ internal subdomains ($Y_1, Y_2, \dots, Y_K$) interacting strictly through shared Capturing States $X$ ([Tarjan 1981](https://doi.org/10.1145/322261.322272)).
 
 ### Precondition: No Backdoor Edges Between Subdomains
 Independent parallel reduction is guaranteed exact **if** every edge connecting $Y_i$ and $Y_j$ ($i \neq j$) passes through Capturing States $X$ (formally, $X$ is a *vertex separator* of the graph; for generic non-zero weights this condition is both necessary and sufficient). Under that condition, $\mathbf{D}$ is block-diagonal:
@@ -68,7 +68,7 @@ Independent parallel reduction is guaranteed exact **if** every edge connecting 
 $$\mathbf{D} = \operatorname{diag}(\mathbf{D}_1, \mathbf{D}_2, \dots, \mathbf{D}_K) \implies \mathbf{S} = \mathbf{A}_X - \sum_{i=1}^K \mathbf{B}_i \mathbf{D}_i^{-1} \mathbf{C}_i$$
 
 * **Scatter Phase:** Each worker $i \in \{1 \dots K\}$ computes its local update $\mathbf{V}_i = \mathbf{B}_i \mathbf{D}_i^{-1} \mathbf{C}_i$ (in SQL for small sparse subdomains, or locally in Go/BLAS for larger subdomains) with zero inter-worker communication.
-* **Gather Phase:** Boundary updates accumulate at $(i, j) \in X \times X$ via a single SQL `GROUP BY row_idx, col_idx` query ([Green et al. 2007](https://web.cs.ucdavis.edu/~green/papers/pods07.pdf)).
+* **Gather Phase:** Boundary updates accumulate at $(i, j) \in X \times X$ via a single SQL `GROUP BY row_idx, col_idx` query ([Green et al. 2007](https://doi.org/10.1145/1265530.1265535)).
 * **Boundary Drift Audit (1-Query Enforcement):** If a single backdoor edge leaks directly between $Y_1$ and $Y_2$ (e.g., a microservice bypassing an API gateway), parallel scatter-gather silently diverges from the global Schur complement (empirically measured at `8.41e-4` error on a single 5-hop leak). Before parallel scatter, run:
 
 ```sql

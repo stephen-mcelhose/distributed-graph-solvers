@@ -21,7 +21,7 @@ Preserves the exact symbolic formula showing *which combinations* of upstream ed
 - **Sentinel collision:** `"0"` and `"1"` are reserved identities; do not pass them as raw tag names.
 
 ## Verified Primary References
-- Green, Karvounarakis & Tannen (PODS 2007), *Provenance Semirings* — https://doi.org/10.1145/1265530.1265535 (PDF: https://web.cs.ucdavis.edu/~green/papers/pods07.pdf)
+- Green, Karvounarakis & Tannen (PODS 2007), *Provenance Semirings* — https://doi.org/10.1145/1265530.1265535
 
 ## Implementation & Verification
 - Go: `go/semiring/provenance.go`, `go/streaming/streaming_test.go`, `go/domain/pipeline/solvers.go`

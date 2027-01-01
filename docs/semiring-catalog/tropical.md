@@ -24,8 +24,8 @@ Computes exact minimum-cost paths (`TropicalMinPlus`: latency, hops, surprisal $
 
 ## Verified Primary References
 - Tropical semiring — https://en.wikipedia.org/wiki/Tropical_semiring
-- Mohri (2002), *Semiring Frameworks and Algorithms for Shortest-Distance Problems* — https://doi.org/10.25596/jalc-2002-321 (PDF: https://cs.nyu.edu/~mohri/pub/jalc.pdf)
-- Tarjan (1981), *A Unified Approach to Path Problems* — https://doi.org/10.1145/322261.322273
+- Mohri (2002), *Semiring Frameworks and Algorithms for Shortest-Distance Problems* — https://doi.org/10.25596/jalc-2002-321
+- Tarjan (1981), *A Unified Approach to Path Problems* — https://doi.org/10.1145/322261.322272
 
 ## Implementation & Verification
 - Go: `go/semiring/tropical.go`, `go/semiring/nan_guard_test.go`, `go/reducer/guards.go` (`TropicalMinPlusGuard`, `TropicalMaxPlusGuard`)

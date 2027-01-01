@@ -22,7 +22,7 @@ Optimizes a primary objective `A` first, and whenever two paths tie on `A`, brea
 - **Float64 tie sensitivity:** Exact equality `x.First == y.First` uses IEEE-754 equality; mathematically equal paths differing by 1 ULP will not invoke `SemiringB.Plus`.
 
 ## Verified Primary References
-- Mohri (2002), *Semiring Frameworks and Algorithms for Shortest-Distance Problems* — https://doi.org/10.25596/jalc-2002-321 (PDF: https://cs.nyu.edu/~mohri/pub/jalc.pdf)
+- Mohri (2002), *Semiring Frameworks and Algorithms for Shortest-Distance Problems* — https://doi.org/10.25596/jalc-2002-321
 - Lexicographic order — https://en.wikipedia.org/wiki/Lexicographic_order
 
 ## Implementation & Verification

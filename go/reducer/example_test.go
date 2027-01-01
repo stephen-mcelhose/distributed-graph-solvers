@@ -109,9 +109,9 @@ func ExampleConditionOnBoundarySurvival() {
 }
 
 // Example_hierarchicalAbileneBackbone demonstrates 2-level hierarchical state
-// reduction on the real 11-PoP, 14-link Internet2 Abilene US national research
-// backbone (Orlowski et al., SNDlib 1.0, Networks 2010; uniform OC-192 10 Gbps
-// inverse-capacity IGP link cost = 1 hop per optical link):
+// reduction on the public historical 11-PoP, 14-link Internet2 Abilene US
+// national research backbone (1999-2007; uniform OC-192 10 Gbps unit hop cost,
+// cf. literature benchmark in Orlowski et al., Networks 55(3), 2010):
 //
 //	[West Region]              [Central Spine]           [East Region]
 //	STTL (Seattle) ───┐                               ┌── CHIN (Chicago) ─── NYCM (New York)

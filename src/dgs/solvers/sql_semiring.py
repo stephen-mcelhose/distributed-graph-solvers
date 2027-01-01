@@ -22,9 +22,9 @@ Verified Primary References:
   - SQLite CREATE TEMP TABLE (connection-isolated working tables):
     https://www.sqlite.org/lang_createtable.html
   - Green, Karvounarakis, & Tannen (PODS 2007), Provenance Semirings:
-    https://web.cs.ucdavis.edu/~green/papers/pods07.pdf
+    https://doi.org/10.1145/1265530.1265535
   - Tarjan (JACM 1981), A Unified Approach to Path Problems:
-    https://collaborate.princeton.edu/en/publications/a-unified-approach-to-path-problems
+    https://doi.org/10.1145/322261.322272
 """
 
 from __future__ import annotations
