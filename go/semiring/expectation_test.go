@@ -91,9 +91,9 @@ func TestNewExpectationEdge_MUST_preserve_conditional_mean_invariant(t *testing.
 		stepVal := rapid.Float64Range(-1e4, 1e4).Draw(rt, "step_value")
 
 		edge := semiring.NewExpectationEdge(prob, stepVal)
-		require.Equal(t, prob, edge.Probability)
-		require.InDelta(t, prob*stepVal, edge.WeightedValue, 1e-9)
-		require.InDelta(t, stepVal, edge.ConditionalMean(), 1e-6)
+		require.Equal(rt, prob, edge.Probability)
+		require.InDelta(rt, prob*stepVal, edge.WeightedValue, 1e-9)
+		require.InDelta(rt, stepVal, edge.ConditionalMean(), 1e-6)
 	})
 
 	require.Equal(t, 0.0, semiring.Expectation{}.Zero().ConditionalMean())
@@ -106,7 +106,7 @@ func TestExpectation_Star_MUST_return_positive_infinity_when_probability_at_leas
 		weightedVal := rapid.Float64Range(-1e4, 1e4).Draw(rt, "weighted_value")
 
 		div := rig.Star(semiring.ExpectationValue{Probability: prob, WeightedValue: weightedVal})
-		require.True(t, math.IsInf(div.Probability, 1))
-		require.True(t, math.IsInf(div.WeightedValue, 1))
+		require.True(rt, math.IsInf(div.Probability, 1))
+		require.True(rt, math.IsInf(div.WeightedValue, 1))
 	})
 }

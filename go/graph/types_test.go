@@ -14,6 +14,11 @@ func TestOperatorFamily_Properties(t *testing.T) {
 			OperatorFamilyMarkovTransition,
 			OperatorFamilyAcyclicPath,
 			OperatorFamilyTropicalMinPlus,
+			OperatorFamilyTropicalMaxPlus,
+			OperatorFamilyBottleneck,
+			OperatorFamilySumProduct,
+			OperatorFamilyMaxProduct,
+			OperatorFamilyBoolean,
 		} {
 			require.True(t, valid.IsValid(), "expected %q to be valid", valid)
 		}

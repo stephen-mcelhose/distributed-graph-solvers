@@ -28,17 +28,17 @@ func TestStreaming_MUST_match_batch_reduction_across_semirings(t *testing.T) {
 			guard := reducer.SumProductGuard()
 
 			coord, err := streaming.NewBoundaryCoordinator(s, caps)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 			workerA, err := streaming.NewSubdomainWorker("sub-a", s, guard, caps)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 			workerB, err := streaming.NewSubdomainWorker("sub-b", s, guard, caps)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 
 			type edgeKey struct{ u, v graph.NodeID }
 			finalEdges := make(map[edgeKey]float64)
 
 			w12 := rapid.Float64Range(0.0, 0.25).Draw(rt, "w12")
-			require.NoError(t, coord.UpdateBoundaryEdge(streaming.EdgeUpdate[float64]{
+			require.NoError(rt, coord.UpdateBoundaryEdge(streaming.EdgeUpdate[float64]{
 				SourceNode: 1, TargetNode: 2, Weight: w12,
 			}))
 			finalEdges[edgeKey{1, 2}] = w12
@@ -57,10 +57,10 @@ func TestStreaming_MUST_match_batch_reduction_across_semirings(t *testing.T) {
 				}
 				wt := rapid.Float64Range(0.0, 0.2).Draw(rt, "wt")
 				delta, err := w.Ingest(ctx, streaming.EdgeUpdate[float64]{SourceNode: u, TargetNode: v, Weight: wt})
-				require.NoError(t, err)
+				require.NoError(rt, err)
 				applied, err := coord.ApplyDelta(delta)
-				require.NoError(t, err)
-				require.True(t, applied)
+				require.NoError(rt, err)
+				require.True(rt, applied)
 				finalEdges[edgeKey{u, v}] = wt
 			}
 
@@ -73,12 +73,12 @@ func TestStreaming_MUST_match_batch_reduction_across_semirings(t *testing.T) {
 			batch, err := reducer.ReduceSemiringToCapturingStates(
 				ctx, s, reducer.SemiringGraph[float64]{CapturingStates: caps, Edges: batchEdges}, guard,
 			)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 
 			snap := coord.Snapshot()
 			for i := range 2 {
 				for j := range 2 {
-					require.InDelta(t, batch.Values[i][j], snap.Values[i][j], 1e-11)
+					require.InDelta(rt, batch.Values[i][j], snap.Values[i][j], 1e-11)
 				}
 			}
 		})
@@ -91,11 +91,11 @@ func TestStreaming_MUST_match_batch_reduction_across_semirings(t *testing.T) {
 			guard := reducer.ExpectationGuard()
 
 			coord, err := streaming.NewBoundaryCoordinator(s, caps)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 			workerA, err := streaming.NewSubdomainWorker("sub-a", s, guard, caps)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 			workerB, err := streaming.NewSubdomainWorker("sub-b", s, guard, caps)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 
 			type edgeKey struct{ u, v graph.NodeID }
 			finalEdges := make(map[edgeKey]semiring.ExpectationValue)
@@ -120,10 +120,10 @@ func TestStreaming_MUST_match_batch_reduction_across_semirings(t *testing.T) {
 				delta, err := w.Ingest(ctx, streaming.EdgeUpdate[semiring.ExpectationValue]{
 					SourceNode: u, TargetNode: v, Weight: wt,
 				})
-				require.NoError(t, err)
+				require.NoError(rt, err)
 				applied, err := coord.ApplyDelta(delta)
-				require.NoError(t, err)
-				require.True(t, applied)
+				require.NoError(rt, err)
+				require.True(rt, applied)
 				finalEdges[edgeKey{u, v}] = wt
 			}
 
@@ -136,13 +136,13 @@ func TestStreaming_MUST_match_batch_reduction_across_semirings(t *testing.T) {
 			batch, err := reducer.ReduceSemiringToCapturingStates(
 				ctx, s, reducer.SemiringGraph[semiring.ExpectationValue]{CapturingStates: caps, Edges: batchEdges}, guard,
 			)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 
 			snap := coord.Snapshot()
 			for i := range 2 {
 				for j := range 2 {
-					require.InDelta(t, batch.Values[i][j].Probability, snap.Values[i][j].Probability, 1e-11)
-					require.InDelta(t, batch.Values[i][j].WeightedValue, snap.Values[i][j].WeightedValue, 1e-10)
+					require.InDelta(rt, batch.Values[i][j].Probability, snap.Values[i][j].Probability, 1e-11)
+					require.InDelta(rt, batch.Values[i][j].WeightedValue, snap.Values[i][j].WeightedValue, 1e-10)
 				}
 			}
 		})
@@ -155,11 +155,11 @@ func TestStreaming_MUST_match_batch_reduction_across_semirings(t *testing.T) {
 			guard := reducer.TropicalMinPlusGuard()
 
 			coord, err := streaming.NewBoundaryCoordinator(s, caps)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 			workerA, err := streaming.NewSubdomainWorker("sub-a", s, guard, caps)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 			workerB, err := streaming.NewSubdomainWorker("sub-b", s, guard, caps)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 
 			type edgeKey struct{ u, v graph.NodeID }
 			finalEdges := make(map[edgeKey]float64)
@@ -179,10 +179,10 @@ func TestStreaming_MUST_match_batch_reduction_across_semirings(t *testing.T) {
 				}
 				wt := rapid.Float64Range(0.0, 20.0).Draw(rt, "wt")
 				delta, err := w.Ingest(ctx, streaming.EdgeUpdate[float64]{SourceNode: u, TargetNode: v, Weight: wt})
-				require.NoError(t, err)
+				require.NoError(rt, err)
 				applied, err := coord.ApplyDelta(delta)
-				require.NoError(t, err)
-				require.True(t, applied)
+				require.NoError(rt, err)
+				require.True(rt, applied)
 				finalEdges[edgeKey{u, v}] = wt
 			}
 
@@ -195,15 +195,15 @@ func TestStreaming_MUST_match_batch_reduction_across_semirings(t *testing.T) {
 			batch, err := reducer.ReduceSemiringToCapturingStates(
 				ctx, s, reducer.SemiringGraph[float64]{CapturingStates: caps, Edges: batchEdges}, guard,
 			)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 
 			snap := coord.Snapshot()
 			for i := range 2 {
 				for j := range 2 {
 					if math.IsInf(batch.Values[i][j], 1) {
-						require.True(t, math.IsInf(snap.Values[i][j], 1))
+						require.True(rt, math.IsInf(snap.Values[i][j], 1))
 					} else {
-						require.InDelta(t, batch.Values[i][j], snap.Values[i][j], 1e-11)
+						require.InDelta(rt, batch.Values[i][j], snap.Values[i][j], 1e-11)
 					}
 				}
 			}
@@ -217,11 +217,11 @@ func TestStreaming_MUST_match_batch_reduction_across_semirings(t *testing.T) {
 			guard := reducer.SemiringGuard[bool]{}
 
 			coord, err := streaming.NewBoundaryCoordinator(s, caps)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 			workerA, err := streaming.NewSubdomainWorker("sub-a", s, guard, caps)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 			workerB, err := streaming.NewSubdomainWorker("sub-b", s, guard, caps)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 
 			type edgeKey struct{ u, v graph.NodeID }
 			finalEdges := make(map[edgeKey]bool)
@@ -241,10 +241,10 @@ func TestStreaming_MUST_match_batch_reduction_across_semirings(t *testing.T) {
 				}
 				wt := rapid.Bool().Draw(rt, "wt")
 				delta, err := w.Ingest(ctx, streaming.EdgeUpdate[bool]{SourceNode: u, TargetNode: v, Weight: wt})
-				require.NoError(t, err)
+				require.NoError(rt, err)
 				applied, err := coord.ApplyDelta(delta)
-				require.NoError(t, err)
-				require.True(t, applied)
+				require.NoError(rt, err)
+				require.True(rt, applied)
 				finalEdges[edgeKey{u, v}] = wt
 			}
 
@@ -257,8 +257,8 @@ func TestStreaming_MUST_match_batch_reduction_across_semirings(t *testing.T) {
 			batch, err := reducer.ReduceSemiringToCapturingStates(
 				ctx, s, reducer.SemiringGraph[bool]{CapturingStates: caps, Edges: batchEdges}, guard,
 			)
-			require.NoError(t, err)
-			require.Equal(t, batch.Values, coord.Snapshot().Values)
+			require.NoError(rt, err)
+			require.Equal(rt, batch.Values, coord.Snapshot().Values)
 		})
 	})
 }
@@ -335,9 +335,9 @@ func TestStreaming_MUST_handle_out_of_order_and_duplicate_deltas(t *testing.T) {
 		guard := reducer.SumProductGuard()
 
 		workerA, err := streaming.NewSubdomainWorker("sub-a", s, guard, caps)
-		require.NoError(t, err)
+		require.NoError(rt, err)
 		workerB, err := streaming.NewSubdomainWorker("sub-b", s, guard, caps)
-		require.NoError(t, err)
+		require.NoError(rt, err)
 
 		var deltasA, deltasB []streaming.SubdomainDelta[float64]
 		for range 3 {
@@ -346,7 +346,7 @@ func TestStreaming_MUST_handle_out_of_order_and_duplicate_deltas(t *testing.T) {
 				streaming.EdgeUpdate[float64]{SourceNode: 1, TargetNode: 3, Weight: w},
 				streaming.EdgeUpdate[float64]{SourceNode: 3, TargetNode: 2, Weight: 0.5},
 			)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 			deltasA = append(deltasA, d)
 		}
 		for range 3 {
@@ -355,55 +355,55 @@ func TestStreaming_MUST_handle_out_of_order_and_duplicate_deltas(t *testing.T) {
 				streaming.EdgeUpdate[float64]{SourceNode: 1, TargetNode: 4, Weight: w},
 				streaming.EdgeUpdate[float64]{SourceNode: 4, TargetNode: 2, Weight: 0.5},
 			)
-			require.NoError(t, err)
+			require.NoError(rt, err)
 			deltasB = append(deltasB, d)
 		}
 
 		c1, err := streaming.NewBoundaryCoordinator(s, caps)
-		require.NoError(t, err)
+		require.NoError(rt, err)
 		for _, d := range deltasA {
 			applied, err := c1.ApplyDelta(d)
-			require.NoError(t, err)
-			require.True(t, applied)
+			require.NoError(rt, err)
+			require.True(rt, applied)
 		}
 		for _, d := range deltasB {
 			applied, err := c1.ApplyDelta(d)
-			require.NoError(t, err)
-			require.True(t, applied)
+			require.NoError(rt, err)
+			require.True(rt, applied)
 		}
 
 		c2, err := streaming.NewBoundaryCoordinator(s, caps)
-		require.NoError(t, err)
+		require.NoError(rt, err)
 
 		applied, err := c2.ApplyDelta(deltasB[2])
-		require.NoError(t, err)
-		require.True(t, applied)
+		require.NoError(rt, err)
+		require.True(rt, applied)
 
 		applied, err = c2.ApplyDelta(deltasB[0]) // stale seq 1 MUST be dropped
-		require.NoError(t, err)
-		require.False(t, applied)
+		require.NoError(rt, err)
+		require.False(rt, applied)
 
 		applied, err = c2.ApplyDelta(deltasB[2]) // duplicate seq 3 MUST be dropped
-		require.NoError(t, err)
-		require.False(t, applied)
+		require.NoError(rt, err)
+		require.False(rt, applied)
 
 		applied, err = c2.ApplyDelta(deltasA[0])
-		require.NoError(t, err)
-		require.True(t, applied)
+		require.NoError(rt, err)
+		require.True(rt, applied)
 
 		applied, err = c2.ApplyDelta(deltasA[2])
-		require.NoError(t, err)
-		require.True(t, applied)
+		require.NoError(rt, err)
+		require.True(rt, applied)
 
 		applied, err = c2.ApplyDelta(deltasA[1]) // stale seq 2 MUST be dropped
-		require.NoError(t, err)
-		require.False(t, applied)
+		require.NoError(rt, err)
+		require.False(rt, applied)
 
 		s1 := c1.Snapshot()
 		s2 := c2.Snapshot()
 		for i := range 2 {
 			for j := range 2 {
-				require.InDelta(t, s1.Values[i][j], s2.Values[i][j], 1e-12)
+				require.InDelta(rt, s1.Values[i][j], s2.Values[i][j], 1e-12)
 			}
 		}
 	})

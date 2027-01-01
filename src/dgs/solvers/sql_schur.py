@@ -12,6 +12,7 @@ Fixes v5 defects verified in tests/claims/:
 
 from __future__ import annotations
 
+import math
 import sqlite3
 import time
 from typing import Protocol
@@ -56,6 +57,10 @@ class SqliteSchurReducer:
     ) -> ReductionResult:
         if not capturing_states:
             raise ValueError("capturing_states cannot be empty")
+        if len(set(capturing_states)) != len(capturing_states):
+            raise ValueError("capturing_states cannot contain duplicates")
+        if not isinstance(operator_kind, OperatorKind):
+            raise TypeError(f"unsupported operator_kind: {operator_kind!r}")
         if operator_kind in SQL_SEMIRING_KINDS:
             return SqliteSemiringReducer(self._connection).reduce_to_capturing_states(
                 dataset_id, capturing_states, operator_kind
@@ -91,7 +96,7 @@ class SqliteSchurReducer:
                     p1 = eliminable.pop()
                     self._eliminate_1x1(curr_table, next_table, p1)
 
-                self._connection.execute(f"DROP TABLE IF EXISTS {curr_table}")
+                self._connection.execute(f"DROP TABLE IF EXISTS temp.{curr_table}")
                 curr_table = next_table
 
             reduced = self._read_boundary_matrix(curr_table, capturing_states)
@@ -99,8 +104,7 @@ class SqliteSchurReducer:
                 reduced = np.eye(len(capturing_states), dtype=np.float64) - reduced
         finally:
             for tbl in created_tables:
-                self._connection.execute(f"DROP TABLE IF EXISTS {tbl}")
-            self._connection.commit()
+                self._connection.execute(f"DROP TABLE IF EXISTS temp.{tbl}")
 
         elapsed_ms = (time.perf_counter() - start) * 1000.0
         return ReductionResult(
@@ -134,10 +138,10 @@ class SqliteSchurReducer:
         all_nodes: list[NodeID],
         use_i_minus_m_shift: bool,
     ) -> None:
-        self._connection.execute(f"DROP TABLE IF EXISTS {table_name}")
+        self._connection.execute(f"DROP TABLE IF EXISTS temp.{table_name}")
         self._connection.execute(
             f"""
-            CREATE TABLE {table_name} (
+            CREATE TEMP TABLE {table_name} (
                 row_idx INTEGER NOT NULL,
                 col_idx INTEGER NOT NULL,
                 cell_value DOUBLE PRECISION NOT NULL,
@@ -166,7 +170,7 @@ class SqliteSchurReducer:
                 [(n, n) for n in all_nodes],
             )
         self._connection.execute(
-            f"CREATE INDEX idx_{table_name}_col ON {table_name} (col_idx, row_idx)"
+            f"CREATE INDEX temp.idx_{table_name}_col ON {table_name} (col_idx, row_idx)"
         )
 
     def _eliminate_2x2(
@@ -189,23 +193,42 @@ class SqliteSchurReducer:
             (p1, p1, p1, p2, p2, p1, p2, p2, p1, p2, p1, p2),
         ).fetchone()
         p00, p01, p10, p11 = (float(x) for x in row)
-        det = p00 * p11 - p01 * p10
-        frob_sq = p00 * p00 + p01 * p01 + p10 * p10 + p11 * p11
-        if det == 0.0:
+        if not (
+            math.isfinite(p00) and math.isfinite(p01) and math.isfinite(p10) and math.isfinite(p11)
+        ):
+            raise ValueError(f"non-finite 2x2 pivot block ({p1}, {p2})")
+        scale = max(abs(p00), abs(p01), abs(p10), abs(p11))
+        if not (scale > 0.0 and math.isfinite(scale)):
             raise ValueError(f"ill-conditioned singular 2x2 pivot block ({p1}, {p2})")
-        kappa_f = frob_sq / abs(det)
-        if kappa_f > self._max_condition_number:
+        s00, s01, s10, s11 = p00 / scale, p01 / scale, p10 / scale, p11 / scale
+        det_s = s00 * s11 - s01 * s10
+        frob_sq_s = s00 * s00 + s01 * s01 + s10 * s10 + s11 * s11
+        if not (abs(det_s) > 0.0):
+            raise ValueError(f"ill-conditioned singular 2x2 pivot block ({p1}, {p2})")
+        kappa_f = frob_sq_s / abs(det_s)
+        if not (kappa_f <= self._max_condition_number):
             raise ValueError(
                 f"ill-conditioned 2x2 pivot block ({p1}, {p2}): "
                 f"kappa_F={kappa_f:.2e} > {self._max_condition_number:.2e}"
             )
 
-        inv00, inv01, inv10, inv11 = p11 / det, -p01 / det, -p10 / det, p00 / det
+        inv_scale = 1.0 / (scale * det_s)
+        inv00 = s11 * inv_scale
+        inv01 = -s01 * inv_scale
+        inv10 = -s10 * inv_scale
+        inv11 = s00 * inv_scale
+        if not (
+            math.isfinite(inv00)
+            and math.isfinite(inv01)
+            and math.isfinite(inv10)
+            and math.isfinite(inv11)
+        ):
+            raise ValueError(f"overflow inverting 2x2 pivot block ({p1}, {p2})")
 
-        self._connection.execute(f"DROP TABLE IF EXISTS {dest_table}")
+        self._connection.execute(f"DROP TABLE IF EXISTS temp.{dest_table}")
         self._connection.execute(
             f"""
-            CREATE TABLE {dest_table} (
+            CREATE TEMP TABLE {dest_table} (
                 row_idx INTEGER NOT NULL,
                 col_idx INTEGER NOT NULL,
                 cell_value DOUBLE PRECISION NOT NULL,
@@ -276,7 +299,7 @@ class SqliteSchurReducer:
             ),
         )
         self._connection.execute(
-            f"CREATE INDEX idx_{dest_table}_col ON {dest_table} (col_idx, row_idx)"
+            f"CREATE INDEX temp.idx_{dest_table}_col ON {dest_table} (col_idx, row_idx)"
         )
 
     def _eliminate_1x1(
@@ -294,14 +317,16 @@ class SqliteSchurReducer:
             (p1, p1),
         ).fetchone()
         p00 = float(row[0])
-        if p00 == 0.0:
+        if not (math.isfinite(p00) and p00 != 0.0):
             raise ValueError(f"ill-conditioned singular 1x1 pivot ({p1})")
         inv00 = 1.0 / p00
+        if not math.isfinite(inv00):
+            raise ValueError(f"overflow inverting 1x1 pivot ({p1})")
 
-        self._connection.execute(f"DROP TABLE IF EXISTS {dest_table}")
+        self._connection.execute(f"DROP TABLE IF EXISTS temp.{dest_table}")
         self._connection.execute(
             f"""
-            CREATE TABLE {dest_table} (
+            CREATE TEMP TABLE {dest_table} (
                 row_idx INTEGER NOT NULL,
                 col_idx INTEGER NOT NULL,
                 cell_value DOUBLE PRECISION NOT NULL,
@@ -336,7 +361,7 @@ class SqliteSchurReducer:
             (p1, p1, inv00, p1, p1, p1, p1),
         )
         self._connection.execute(
-            f"CREATE INDEX idx_{dest_table}_col ON {dest_table} (col_idx, row_idx)"
+            f"CREATE INDEX temp.idx_{dest_table}_col ON {dest_table} (col_idx, row_idx)"
         )
 
     def _read_boundary_matrix(
