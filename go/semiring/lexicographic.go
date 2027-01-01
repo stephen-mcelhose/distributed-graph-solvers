@@ -8,10 +8,38 @@ package semiring
 //   - Additive Identity (0): (A.Zero(), B.Zero())
 //   - Multiplicative Identity (1): (A.One(), B.One())
 //
-// Both SemiringA and SemiringB must be non-nil; calling methods on a zero-value Lexicographic[A, B]{} panics.
+// Both SemiringA and SemiringB must be non-nil; prefer NewLexicographic or MustNewLexicographic
+// over struct literals. Calling methods on a zero-value Lexicographic[A, B]{} panics.
 type Lexicographic[A comparable, B any] struct {
 	SemiringA Semiring[A]
 	SemiringB Semiring[B]
+}
+
+// NewLexicographic validates and constructs a Lexicographic combinator over non-nil base semirings.
+// This constructor validates non-nil base rigs only; callers remain responsible for ensuring
+// semiringA is selective and cancellative (e.g., TropicalMinPlus or TropicalMaxPlus, not Bottleneck).
+func NewLexicographic[A comparable, B any](semiringA Semiring[A], semiringB Semiring[B]) (Lexicographic[A, B], error) {
+	if err := validateBaseRig("NewLexicographic", "SemiringA", semiringA); err != nil {
+		return Lexicographic[A, B]{}, err
+	}
+	if err := validateBaseRig("NewLexicographic", "SemiringB", semiringB); err != nil {
+		return Lexicographic[A, B]{}, err
+	}
+	return Lexicographic[A, B]{SemiringA: semiringA, SemiringB: semiringB}, nil
+}
+
+// MustNewLexicographic constructs a Lexicographic combinator or panics immediately if either base is nil.
+func MustNewLexicographic[A comparable, B any](semiringA Semiring[A], semiringB Semiring[B]) Lexicographic[A, B] {
+	rig, err := NewLexicographic(semiringA, semiringB)
+	if err != nil {
+		panic("MustNewLexicographic: " + err.Error())
+	}
+	return rig
+}
+
+func (l Lexicographic[A, B]) validateRig() error {
+	_, err := NewLexicographic(l.SemiringA, l.SemiringB)
+	return err
 }
 
 // Plus compares primary weights using SemiringA.

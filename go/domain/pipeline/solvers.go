@@ -64,7 +64,7 @@ type MultiMetricPipelineSolver = reducer.Solver[semiring.VectorDual4Value[float6
 // NewMultiMetricPipelineSolver constructs a guarded VectorDual4[SumProduct] solver for 4-channel pipeline metrics.
 func NewMultiMetricPipelineSolver() MultiMetricPipelineSolver {
 	return MultiMetricPipelineSolver{
-		Rig:   semiring.VectorDual4[float64]{Base: semiring.SumProduct{}},
+		Rig:   semiring.MustNewVectorDual4[float64](semiring.SumProduct{}),
 		Guard: reducer.VectorDual4SumProductGuard(),
 	}
 }
@@ -114,10 +114,7 @@ type BestCaseTraceSolver = reducer.Solver[semiring.Tuple[Latency, StageTrace], s
 // NewCriticalPathTraceSolver constructs a guarded (TropicalMaxPlus, ShortLex) solver for critical-path stage traces.
 func NewCriticalPathTraceSolver() CriticalPathTraceSolver {
 	return CriticalPathTraceSolver{
-		Rig: semiring.Lexicographic[Latency, StageTrace]{
-			SemiringA: semiring.TropicalMaxPlus{},
-			SemiringB: semiring.ShortLex{},
-		},
+		Rig:   semiring.MustNewLexicographic[Latency, StageTrace](semiring.TropicalMaxPlus{}, semiring.ShortLex{}),
 		Guard: reducer.LexicographicGuard[Latency, StageTrace](reducer.TropicalMaxPlusGuard(), nil),
 	}
 }
@@ -125,10 +122,7 @@ func NewCriticalPathTraceSolver() CriticalPathTraceSolver {
 // NewBestCaseTraceSolver constructs a guarded (TropicalMinPlus, ShortLex) solver for fastest-path stage traces.
 func NewBestCaseTraceSolver() BestCaseTraceSolver {
 	return BestCaseTraceSolver{
-		Rig: semiring.Lexicographic[Latency, StageTrace]{
-			SemiringA: semiring.TropicalMinPlus{},
-			SemiringB: semiring.ShortLex{},
-		},
+		Rig:   semiring.MustNewLexicographic[Latency, StageTrace](semiring.TropicalMinPlus{}, semiring.ShortLex{}),
 		Guard: reducer.LexicographicGuard[Latency, StageTrace](reducer.TropicalMinPlusGuard(), nil),
 	}
 }

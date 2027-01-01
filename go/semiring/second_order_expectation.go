@@ -97,12 +97,10 @@ func (e SecondOrderExpectationValue) Variance() float64 {
 }
 
 // SecondOrderExpectation implements the second-order expectation star-semiring
-// by delegating all five Semiring operations to Dual[DualValue[float64]]{Base: Dual[float64]{Base: SumProduct{}}}.
+// by delegating all five Semiring operations to MustNewDual(MustNewDual(SumProduct{})).
 type SecondOrderExpectation struct{}
 
-var secondOrderBase = Dual[DualValue[float64]]{
-	Base: Dual[float64]{Base: SumProduct{}},
-}
+var secondOrderBase = MustNewDual(MustNewDual(SumProduct{}))
 
 // Plus delegates to nested Dual(Dual(SumProduct)).Plus.
 func (SecondOrderExpectation) Plus(a, b SecondOrderExpectationValue) SecondOrderExpectationValue {

@@ -47,7 +47,7 @@ type LineSensitivitySolver = reducer.Solver[semiring.DualValue[Admittance], semi
 // NewLineSensitivitySolver constructs a guarded Dual[LinearField] solver for single-line sensitivity.
 func NewLineSensitivitySolver() LineSensitivitySolver {
 	return LineSensitivitySolver{
-		Rig:   semiring.Dual[Admittance]{Base: semiring.LinearField{}},
+		Rig:   semiring.MustNewDual[Admittance](semiring.LinearField{}),
 		Guard: reducer.DualLinearFieldGuard(),
 	}
 }
@@ -61,7 +61,7 @@ type MultiLineSensitivitySolver = reducer.Solver[semiring.VectorDual4Value[Admit
 // NewMultiLineSensitivitySolver constructs a guarded VectorDual4[LinearField] solver for 4-line sensitivity.
 func NewMultiLineSensitivitySolver() MultiLineSensitivitySolver {
 	return MultiLineSensitivitySolver{
-		Rig:   semiring.VectorDual4[Admittance]{Base: semiring.LinearField{}},
+		Rig:   semiring.MustNewVectorDual4[Admittance](semiring.LinearField{}),
 		Guard: reducer.VectorDual4LinearFieldGuard(),
 	}
 }

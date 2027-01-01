@@ -193,10 +193,7 @@ func ExampleProvenance() {
 
 // 11. Product: Coupled Reachability + Lineage Audit
 func ExampleProduct() {
-	auditRig := semiring.Product[bool, string]{
-		SemiringA: semiring.Boolean{},
-		SemiringB: semiring.Provenance{},
-	}
+	auditRig := semiring.MustNewProduct(semiring.Boolean{}, semiring.Provenance{})
 
 	// Evaluate policy reachability AND record the symbolic audit trail in one pass
 	branch1 := auditRig.Times(
@@ -217,10 +214,10 @@ func ExampleProduct() {
 
 // 12. Lexicographic: Multi-Criteria Flight Routing (Lowest Fare, Tie-Broken by Fewest Stops)
 func ExampleLexicographic() {
-	costThenHops := semiring.Lexicographic[float64, float64]{
-		SemiringA: semiring.TropicalMinPlus{}, // Primary: Ticket price ($)
-		SemiringB: semiring.TropicalMinPlus{}, // Secondary: Layover count
-	}
+	costThenHops := semiring.MustNewLexicographic(
+		semiring.TropicalMinPlus{}, // Primary: Ticket price ($)
+		semiring.TropicalMinPlus{}, // Secondary: Layover count
+	)
 
 	// Itinerary 1: SEA -> ORD ($140, 1 leg) + ORD -> JFK ($140, 1 leg) = ($280, 2 legs)
 	oneStopFlight := costThenHops.Times(

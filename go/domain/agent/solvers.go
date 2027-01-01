@@ -43,7 +43,7 @@ type MultiMetricSolver = reducer.Solver[semiring.VectorDual4Value[float64], semi
 // NewMultiMetricSolver constructs a guarded VectorDual4[SumProduct] solver for 4-channel agent metrics.
 func NewMultiMetricSolver() MultiMetricSolver {
 	return MultiMetricSolver{
-		Rig:   semiring.VectorDual4[float64]{Base: semiring.SumProduct{}},
+		Rig:   semiring.MustNewVectorDual4[float64](semiring.SumProduct{}),
 		Guard: reducer.VectorDual4SumProductGuard(),
 	}
 }
@@ -58,10 +58,7 @@ type GoalFitnessSolver = reducer.Solver[semiring.Tuple[GoalGain, Latency], semir
 // that rejects reward-hacking (positive-gain) cycles.
 func NewGoalFitnessSolver() GoalFitnessSolver {
 	return GoalFitnessSolver{
-		Rig: semiring.Lexicographic[GoalGain, Latency]{
-			SemiringA: semiring.TropicalMaxPlus{},
-			SemiringB: semiring.TropicalMinPlus{},
-		},
+		Rig: semiring.MustNewLexicographic[GoalGain, Latency](semiring.TropicalMaxPlus{}, semiring.TropicalMinPlus{}),
 		Guard: reducer.LexicographicGuard(reducer.TropicalMaxPlusGuard(), func(src, dst graph.NodeID, latency Latency) error {
 			if !(latency >= 0.0 && latency < math.Inf(1)) {
 				return fmt.Errorf("step (%d -> %d) has invalid latency %v", src, dst, latency)
@@ -115,10 +112,7 @@ type MinTokenTrajectorySolver = reducer.Solver[semiring.Tuple[TokenCost, Traject
 // NewMinTokenTrajectorySolver constructs a guarded (TropicalMinPlus, ShortLex) solver for minimum-token trajectory traces.
 func NewMinTokenTrajectorySolver() MinTokenTrajectorySolver {
 	return MinTokenTrajectorySolver{
-		Rig: semiring.Lexicographic[TokenCost, TrajectoryTrace]{
-			SemiringA: semiring.TropicalMinPlus{},
-			SemiringB: semiring.ShortLex{},
-		},
+		Rig:   semiring.MustNewLexicographic[TokenCost, TrajectoryTrace](semiring.TropicalMinPlus{}, semiring.ShortLex{}),
 		Guard: reducer.LexicographicGuard[TokenCost, TrajectoryTrace](reducer.TropicalMinPlusGuard(), nil),
 	}
 }

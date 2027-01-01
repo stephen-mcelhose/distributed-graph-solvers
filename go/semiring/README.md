@@ -40,6 +40,8 @@ Single source of truth for the algebraic properties, value domains, convergence 
 | **Base rig + 4 coupled measurements sharing 1 `Star`** (e.g., prob + latency + hops + cost + surprisal) | [`VectorDual4[T]`](dual.go) |
 | **Exact variance, covariance, or varentropy** across cyclic graphs | [`SecondOrderExpectation`](second_order_expectation.go) |
 
+> **Constructor safety:** Construct combinator rigs with `NewProduct` / `MustNewProduct`, `NewLexicographic` / `MustNewLexicographic`, `NewDual` / `MustNewDual`, or `NewVectorDual4` / `MustNewVectorDual4` (all `New*` constructors validate non-nil base rigs — including nested combinators — and return `ErrNilBaseSemiring` on nil; e.g., `semiring.NewLexicographic(semiring.TropicalMinPlus{}, semiring.ShortLex{})` or `semiring.MustNewDual(semiring.SumProduct{})`) instead of raw struct literals.
+
 ---
 
 ## 1.2 Named Domain Solver Aliases (`reducer.Solver[T, R]`)
