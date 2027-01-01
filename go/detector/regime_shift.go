@@ -83,6 +83,8 @@ func (d *RegimeShiftDetector) Evaluate(
 	normalized, survived := normalizeBelief(nextBelief)
 	if !survived {
 		d.belief = uniformBelief(m)
+		d.hasInitialized = false
+		d.lastDominant = 0
 		return nil, nil
 	}
 
