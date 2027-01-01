@@ -154,3 +154,94 @@ func TestLexicographicGuard_MUST_reject_primary_cycle_and_invalid_secondary_edge
 	})
 	require.Error(t, err)
 }
+
+func TestLexicographicMinPlusGuard(t *testing.T) {
+	type testCase struct {
+		name      string
+		edges     []reducer.SemiringEdge[semiring.Tuple[float64, float64]]
+		wantErr   bool
+		wantFirst float64
+		wantSec   float64
+	}
+
+	testCases := []testCase{
+		{
+			name: "MUST reject zero-primary negative-secondary 1x1 self-loop (0, -1)",
+			edges: []reducer.SemiringEdge[semiring.Tuple[float64, float64]]{
+				{SourceNode: 1, TargetNode: 3, Weight: semiring.Tuple[float64, float64]{First: 1, Second: 0}},
+				{SourceNode: 3, TargetNode: 3, Weight: semiring.Tuple[float64, float64]{First: 0, Second: -1}},
+				{SourceNode: 3, TargetNode: 2, Weight: semiring.Tuple[float64, float64]{First: 1, Second: 0}},
+			},
+			wantErr: true,
+		},
+		{
+			name: "MUST reject zero-primary negative-secondary 2x2 off-diagonal cycle",
+			edges: []reducer.SemiringEdge[semiring.Tuple[float64, float64]]{
+				{SourceNode: 1, TargetNode: 3, Weight: semiring.Tuple[float64, float64]{First: 1, Second: 0}},
+				{SourceNode: 3, TargetNode: 4, Weight: semiring.Tuple[float64, float64]{First: 0, Second: 1}},
+				{SourceNode: 4, TargetNode: 3, Weight: semiring.Tuple[float64, float64]{First: 0, Second: -2}},
+				{SourceNode: 4, TargetNode: 2, Weight: semiring.Tuple[float64, float64]{First: 1, Second: 0}},
+			},
+			wantErr: true,
+		},
+		{
+			name: "MUST reject negative-primary self-loop (-1, 5)",
+			edges: []reducer.SemiringEdge[semiring.Tuple[float64, float64]]{
+				{SourceNode: 1, TargetNode: 3, Weight: semiring.Tuple[float64, float64]{First: 1, Second: 0}},
+				{SourceNode: 3, TargetNode: 3, Weight: semiring.Tuple[float64, float64]{First: -1, Second: 5}},
+				{SourceNode: 3, TargetNode: 2, Weight: semiring.Tuple[float64, float64]{First: 1, Second: 0}},
+			},
+			wantErr: true,
+		},
+		{
+			name: "MUST reject NaN secondary edge weight",
+			edges: []reducer.SemiringEdge[semiring.Tuple[float64, float64]]{
+				{SourceNode: 1, TargetNode: 2, Weight: semiring.Tuple[float64, float64]{First: 1, Second: math.NaN()}},
+			},
+			wantErr: true,
+		},
+		{
+			name: "MUST allow positive-primary negative-secondary self-loop (1, -5)",
+			edges: []reducer.SemiringEdge[semiring.Tuple[float64, float64]]{
+				{SourceNode: 1, TargetNode: 3, Weight: semiring.Tuple[float64, float64]{First: 2, Second: 1}},
+				{SourceNode: 3, TargetNode: 3, Weight: semiring.Tuple[float64, float64]{First: 1, Second: -5}},
+				{SourceNode: 3, TargetNode: 2, Weight: semiring.Tuple[float64, float64]{First: 3, Second: 1}},
+			},
+			wantFirst: 5,
+			wantSec:   2,
+		},
+		{
+			name: "MUST allow zero-primary non-negative-secondary self-loop (0, 2)",
+			edges: []reducer.SemiringEdge[semiring.Tuple[float64, float64]]{
+				{SourceNode: 1, TargetNode: 3, Weight: semiring.Tuple[float64, float64]{First: 2, Second: 1}},
+				{SourceNode: 3, TargetNode: 3, Weight: semiring.Tuple[float64, float64]{First: 0, Second: 2}},
+				{SourceNode: 3, TargetNode: 2, Weight: semiring.Tuple[float64, float64]{First: 3, Second: 1}},
+			},
+			wantFirst: 5,
+			wantSec:   2,
+		},
+	}
+
+	solver := reducer.Solver[semiring.Tuple[float64, float64], semiring.Lexicographic[float64, float64]]{
+		Rig:   semiring.MustNewLexicographic(semiring.TropicalMinPlus{}, semiring.TropicalMinPlus{}),
+		Guard: reducer.LexicographicMinPlusGuard(),
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := solver.Reduce(t.Context(), reducer.Graph[semiring.Tuple[float64, float64]]{
+				CapturingStates: graph.CapturingStates{1, 2},
+				Edges:           tc.edges,
+			})
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			got, ok := res.At(1, 2)
+			require.True(t, ok)
+			require.Equal(t, tc.wantFirst, got.First)
+			require.Equal(t, tc.wantSec, got.Second)
+		})
+	}
+}

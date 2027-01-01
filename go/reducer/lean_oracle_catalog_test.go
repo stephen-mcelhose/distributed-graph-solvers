@@ -756,14 +756,11 @@ func TestLeanOracle_CatalogDifferentialParity(t *testing.T) {
 				}
 			}
 
-			rig := semiring.Lexicographic[float64, float64]{
-				SemiringA: semiring.TropicalMinPlus{},
-				SemiringB: semiring.TropicalMinPlus{},
-			}
+			rig := semiring.MustNewLexicographic(semiring.TropicalMinPlus{}, semiring.TropicalMinPlus{})
 			res, err := reducer.ReduceSemiringToCapturingStates(
 				ctx, rig,
 				reducer.SemiringGraph[semiring.Tuple[float64, float64]]{CapturingStates: makeCaps(m), Edges: goEdges},
-				reducer.LexicographicGuard(reducer.TropicalMinPlusGuard(), reducer.TropicalMinPlusGuard().CheckEdge),
+				reducer.LexicographicMinPlusGuard(),
 			)
 			require.NoError(rt, err)
 

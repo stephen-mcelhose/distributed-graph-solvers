@@ -767,3 +767,63 @@ func checkSecondOrderExpectationEdge(src, dst graph.NodeID, w semiring.SecondOrd
 	}
 	return checkSecondOrderMomentsFinite(src, dst, src != dst, w)
 }
+
+const guardDomainLexicographicMinPlus = "lexicographic_min_plus"
+
+// LexicographicMinPlusGuard returns a SemiringGuard for Lexicographic[TropicalMinPlus, TropicalMinPlus]
+// enforcing non-negative primary cycles AND non-negative secondary cycles whenever the primary
+// cycle weight ties at 0.0 (rejecting divergent zero-primary negative-secondary loops such as (0, -1),
+// as well as -Inf and NaN edge weights on either component).
+func LexicographicMinPlusGuard() SemiringGuard[semiring.Tuple[float64, float64]] {
+	return SemiringGuard[semiring.Tuple[float64, float64]]{
+		CheckEdge:   checkLexicographicMinPlusEdge,
+		CheckPair:   checkLexicographicMinPlusPivotPair,
+		CheckScalar: checkLexicographicMinPlusScalarPivot,
+	}
+}
+
+func checkLexicographicMinPlusEdge(src, dst graph.NodeID, w semiring.Tuple[float64, float64]) error {
+	if err := checkTropicalMinPlusEdge(src, dst, w.First); err != nil {
+		return err
+	}
+	return checkTropicalMinPlusEdge(src, dst, w.Second)
+}
+
+func checkLexicographicMinPlusScalarPivot(p0ID graph.NodeID, d00 semiring.Tuple[float64, float64]) error {
+	if !(d00.First >= 0.0) {
+		return &NegativeCycleError{PivotNodes: []graph.NodeID{p0ID}, CycleWeight: d00.First}
+	}
+	if d00.First == 0.0 && !(d00.Second >= 0.0) {
+		return &CycleHazardError{
+			Domain:      guardDomainLexicographicMinPlus,
+			PivotNodes:  []graph.NodeID{p0ID},
+			CycleWeight: d00.Second,
+		}
+	}
+	return nil
+}
+
+func checkLexicographicMinPlusPivotPair(
+	p0ID, p1ID graph.NodeID,
+	d00, d01, d10, d11 semiring.Tuple[float64, float64],
+) error {
+	if err := checkLexicographicMinPlusScalarPivot(p0ID, d00); err != nil {
+		return err
+	}
+	if err := checkLexicographicMinPlusScalarPivot(p1ID, d11); err != nil {
+		return err
+	}
+	rig := semiring.MustNewLexicographic(semiring.TropicalMinPlus{}, semiring.TropicalMinPlus{})
+	loop00 := rig.Plus(d00, rig.Times(d01, rig.Times(rig.Star(d11), d10)))
+	if !(loop00.First >= 0.0) {
+		return &NegativeCycleError{PivotNodes: []graph.NodeID{p0ID, p1ID}, CycleWeight: loop00.First}
+	}
+	if loop00.First == 0.0 && !(loop00.Second >= 0.0) {
+		return &CycleHazardError{
+			Domain:      guardDomainLexicographicMinPlus,
+			PivotNodes:  []graph.NodeID{p0ID, p1ID},
+			CycleWeight: loop00.Second,
+		}
+	}
+	return nil
+}
