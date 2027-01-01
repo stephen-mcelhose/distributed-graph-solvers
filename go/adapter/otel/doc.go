@@ -4,6 +4,6 @@
 //
 // It uses only the Go standard library (encoding/json), preserves exact span
 // end timestamps (ObservedAt), computes non-negative per-node sojourn times
-// (sojourn_ms) via clamped child interval unions, and pairs parentSpanId to
+// (self_time_ms) via clamped child interval unions, and pairs parentSpanId to
 // spanId (scoped by traceId) into directed [measurement.TransitionEvent] records.
 package otel

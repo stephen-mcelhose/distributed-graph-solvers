@@ -94,8 +94,8 @@ func TestPathShiftDetector_Properties(t *testing.T) {
 				{StreamID: "s1", ObservedAt: t0, SourceNode: 2, TargetNode: 3, Weight: 10},
 			},
 			NodeMetrics: []measurement.NodeMetricEvent{
-				{StreamID: "s1", ObservedAt: t0, Node: 1, MetricName: otel.MetricSojournMS, Value: 1},
-				{StreamID: "s1", ObservedAt: t0, Node: 2, MetricName: otel.MetricSojournMS, Value: 2},
+				{StreamID: "s1", ObservedAt: t0, Node: 1, MetricName: otel.MetricSelfTimeMS, Value: 1},
+				{StreamID: "s1", ObservedAt: t0, Node: 2, MetricName: otel.MetricSelfTimeMS, Value: 2},
 			},
 		}
 		if props, err := d.Evaluate(context.Background(), cleanBaseline); err != nil || len(props) != 0 {
@@ -111,8 +111,8 @@ func TestPathShiftDetector_Properties(t *testing.T) {
 				{StreamID: "s1", ObservedAt: t0, SourceNode: 2, TargetNode: 3, Weight: 500},
 			},
 			NodeMetrics: []measurement.NodeMetricEvent{
-				{StreamID: "s1", ObservedAt: t0, Node: 1, MetricName: otel.MetricSojournMS, Value: 1},
-				{StreamID: "s1", ObservedAt: t0.Add(time.Second), Node: 2, MetricName: otel.MetricSojournMS, Value: 2},
+				{StreamID: "s1", ObservedAt: t0, Node: 1, MetricName: otel.MetricSelfTimeMS, Value: 1},
+				{StreamID: "s1", ObservedAt: t0.Add(time.Second), Node: 2, MetricName: otel.MetricSelfTimeMS, Value: 2},
 			},
 		}
 		props, err := d.Evaluate(context.Background(), raggedRegressed)
@@ -190,7 +190,7 @@ func TestPathShiftDetector_Properties(t *testing.T) {
 				{StreamID: "s1", ObservedAt: t0, SourceNode: 2, TargetNode: 3, Weight: 5},
 			},
 			NodeMetrics: []measurement.NodeMetricEvent{
-				{StreamID: "s1", ObservedAt: t0, Node: 2, MetricName: otel.MetricSojournMS, Value: 10},
+				{StreamID: "s1", ObservedAt: t0, Node: 2, MetricName: otel.MetricSelfTimeMS, Value: 10},
 			},
 		}
 		if props, err := d.Evaluate(context.Background(), w1); err != nil || len(props) != 0 {
@@ -206,7 +206,7 @@ func TestPathShiftDetector_Properties(t *testing.T) {
 				{StreamID: "s1", ObservedAt: t0, SourceNode: 2, TargetNode: 3, Weight: 5},
 			},
 			NodeMetrics: []measurement.NodeMetricEvent{
-				{StreamID: "s1", ObservedAt: t0, Node: 2, MetricName: otel.MetricSojournMS, Value: 40},
+				{StreamID: "s1", ObservedAt: t0, Node: 2, MetricName: otel.MetricSelfTimeMS, Value: 40},
 			},
 		}
 		props, err := d.Evaluate(context.Background(), w2)

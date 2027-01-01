@@ -75,7 +75,7 @@ func BuildSemiringTransitionGraph(
 }
 
 // MeanNodeMetric computes the per-node arithmetic mean of a named non-negative
-// metric channel (such as "sojourn_ms") across a window's NodeMetricEvents.
+// metric channel (such as "self_time_ms") across a window's NodeMetricEvents.
 func MeanNodeMetric(
 	events []NodeMetricEvent,
 	metricName string,
@@ -108,13 +108,13 @@ func MeanNodeMetric(
 	return means, nil
 }
 
-// FoldTargetSojourn returns a cloned SemiringGraph[float64] whose edge weights
+// FoldTargetDwellTime returns a cloned SemiringGraph[float64] whose edge weights
 // include target-node dwell time: w'(u -> v) = w(u -> v) + sojournMS[v].
 //
 // This additive projection is intended for pure transport/transit edge weights
 // (not inclusive child span durations, which already include target self time)
 // so TropicalMinPlus shortest-path reduction accounts for node dwell time.
-func FoldTargetSojourn(
+func FoldTargetDwellTime(
 	sg reducer.SemiringGraph[float64],
 	sojournMS map[graph.NodeID]float64,
 ) (reducer.SemiringGraph[float64], error) {
@@ -148,7 +148,7 @@ func FoldTargetSojourn(
 	}, nil
 }
 
-// ExpectedInteriorSojourn computes the expected total holding time spent in
+// ExpectedInteriorDwellTime computes the expected total holding time spent in
 // eliminated interior states Y before hitting CapturingStates X (Trick T-10):
 //
 //	(I - P_YY) * t_Y = s_Y   <=>   t_Y = (I - P_YY)^-1 * s_Y
@@ -160,7 +160,7 @@ func FoldTargetSojourn(
 // singular (an interior trapping class that cannot reach X).
 //
 // Reference: https://en.wikipedia.org/wiki/Absorbing_Markov_chain#Expected_number_of_steps
-func ExpectedInteriorSojourn(
+func ExpectedInteriorDwellTime(
 	markovGraph graph.SystemGraph,
 	sojournMS map[graph.NodeID]float64,
 ) (map[graph.NodeID]float64, error) {

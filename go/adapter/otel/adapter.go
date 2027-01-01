@@ -13,7 +13,7 @@ import (
 
 // Metric channel names emitted by OTelSpanAdapter into measurement.NodeMetricEvent.
 const (
-	MetricSojournMS    = "sojourn_ms"
+	MetricSelfTimeMS   = "self_time_ms"
 	MetricDurationMS   = "duration_ms"
 	MetricInputTokens  = "input_tokens"
 	MetricOutputTokens = "output_tokens"
@@ -56,7 +56,7 @@ func (a *OTelSpanAdapter) Name() string {
 // Normalize parses an OTLP JSON trace payload (resourceSpans[].scopeSpans[].spans[])
 // and returns a NormalizedBatch pinned to window.
 //
-// Every span emits a non-negative "sojourn_ms" (clamped child interval-union
+// Every span emits a non-negative "self_time_ms" (clamped child interval-union
 // self time) and "duration_ms" NodeMetricEvent, plus "input_tokens" and
 // "output_tokens" when gen_ai.usage.* attributes are present. Every span whose
 // (traceId, parentSpanId) resolves within the batch emits a directed

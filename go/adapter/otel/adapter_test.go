@@ -104,12 +104,12 @@ func TestOTelSpanAdapter_Properties(t *testing.T) {
 		if len(batch.Transitions) != 0 {
 			t.Fatalf("got %d transitions for root+orphan spans, want 0", len(batch.Transitions))
 		}
-		if len(batch.NodeMetrics) != 4 { // 2 spans * (sojourn_ms + duration_ms)
+		if len(batch.NodeMetrics) != 4 { // 2 spans * (self_time_ms + duration_ms)
 			t.Fatalf("got %d node metrics, want 4", len(batch.NodeMetrics))
 		}
 	})
 
-	t.Run("MUST compute non-negative interval-union sojourn_ms when parallel child spans overlap", func(t *testing.T) {
+	t.Run("MUST compute non-negative interval-union self_time_ms when parallel child spans overlap", func(t *testing.T) {
 		reg, _ := adapter.NewNodeRegistry(map[string]graph.NodeID{
 			"planner": 1,
 			"tool_a":  2,
@@ -120,7 +120,7 @@ func TestOTelSpanAdapter_Properties(t *testing.T) {
 
 		// Parent [0, 100ms]; tool_a [10, 80ms] (70ms); tool_b [20, 90ms] (70ms).
 		// Naive sum would be 100 - 140 = -40ms.
-		// Clamped union is [10, 90ms] = 80ms -> sojourn_ms = 20ms.
+		// Clamped union is [10, 90ms] = 80ms -> self_time_ms = 20ms.
 		raw := []byte(`{
 			"resourceSpans": [{
 				"resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "langgraph-app"}}]},
@@ -164,7 +164,7 @@ func TestOTelSpanAdapter_Properties(t *testing.T) {
 		var plannerSojourn float64
 		var foundSojourn, foundInTok, foundOutTok bool
 		for _, m := range batch.NodeMetrics {
-			if m.Node == 1 && m.MetricName == otel.MetricSojournMS {
+			if m.Node == 1 && m.MetricName == otel.MetricSelfTimeMS {
 				plannerSojourn = m.Value
 				foundSojourn = true
 			}
@@ -176,7 +176,7 @@ func TestOTelSpanAdapter_Properties(t *testing.T) {
 			}
 		}
 		if !foundSojourn || math.Abs(plannerSojourn-20.0) > 1e-9 {
-			t.Fatalf("planner sojourn_ms = %v (found=%v), want 20.0", plannerSojourn, foundSojourn)
+			t.Fatalf("planner self_time_ms = %v (found=%v), want 20.0", plannerSojourn, foundSojourn)
 		}
 		if !foundInTok || !foundOutTok {
 			t.Fatalf("expected gen_ai token metrics, got in=%v out=%v", foundInTok, foundOutTok)
@@ -242,7 +242,7 @@ func TestOTelSpanAdapter_Properties(t *testing.T) {
 }
 
 func TestOTelSpanAdapter_Invariants(t *testing.T) {
-	t.Run("MUST always produce sojourn_ms in [0, duration_ms] for arbitrary overlapping child intervals", func(t *testing.T) {
+	t.Run("MUST always produce self_time_ms in [0, duration_ms] for arbitrary overlapping child intervals", func(t *testing.T) {
 		rapid.Check(t, func(t *rapid.T) {
 			parentStart := int64(1_000_000_000)
 			parentDurMS := rapid.Int64Range(1, 500).Draw(t, "parentDurMS")
@@ -290,18 +290,18 @@ func TestOTelSpanAdapter_Invariants(t *testing.T) {
 				t.Fatalf("Normalize: %v", err)
 			}
 
-			// Every span emits MetricSojournMS immediately followed by its own MetricDurationMS.
+			// Every span emits MetricSelfTimeMS immediately followed by its own MetricDurationMS.
 			for i := 0; i < len(batch.NodeMetrics); i++ {
-				if batch.NodeMetrics[i].MetricName != otel.MetricSojournMS {
+				if batch.NodeMetrics[i].MetricName != otel.MetricSelfTimeMS {
 					continue
 				}
 				if i+1 >= len(batch.NodeMetrics) || batch.NodeMetrics[i+1].MetricName != otel.MetricDurationMS {
-					t.Fatalf("expected MetricDurationMS immediately after MetricSojournMS at index %d", i)
+					t.Fatalf("expected MetricDurationMS immediately after MetricSelfTimeMS at index %d", i)
 				}
 				sojourn := batch.NodeMetrics[i].Value
 				dur := batch.NodeMetrics[i+1].Value
 				if !(0.0 <= sojourn && sojourn <= dur+1e-9) {
-					t.Fatalf("sojourn_ms=%v outside [0, duration_ms=%v]", sojourn, dur)
+					t.Fatalf("self_time_ms=%v outside [0, duration_ms=%v]", sojourn, dur)
 				}
 			}
 		})

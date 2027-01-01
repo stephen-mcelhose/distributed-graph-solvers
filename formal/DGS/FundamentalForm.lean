@@ -4,7 +4,7 @@ Certifies:
   - `go/reducer/reducer.go` (`ConditionOnBoundarySurvival`, scale-invariant conditioning)
   - `go/graph/laplacian.go` (`BuildWeightedLaplacian`) & `go/domain/kron`
   - `go/domain/factor` (Gaussian precision-matrix marginalization via Schur complement)
-  - `go/measurement/semiring_builder.go` (`ExpectedInteriorSojourn`)
+  - `go/measurement/semiring_builder.go` (`ExpectedInteriorDwellTime`)
   - `docs/math-toolbox.md` (`T-01`, `T-02`, `T-03`, `T-07`, `T-10`)
 
 Proves:
@@ -267,7 +267,7 @@ theorem gaussian_block_inverse_matches_schur_complement
     _ = 1 := hTopLeft
 
 /--
-Certifies `T-10` (`go/measurement/semiring_builder.go:ExpectedInteriorSojourn`):
+Certifies `T-10` (`go/measurement/semiring_builder.go:ExpectedInteriorDwellTime`):
 Let `P_YY` be the transient interior transition submatrix and `N = (I - P_YY)⁻¹` its
 exact non-negative fundamental matrix (`(I - P_YY) * N = I` and `N * (I - P_YY) = I`).
 For any non-negative per-node dwell-time vector `s ≥ 0`:
