@@ -14,7 +14,7 @@ Optimizes a primary objective `A` first, and whenever two paths tie on `A`, brea
 | **`Star` ($a^*$)** | `(OneA, OneB)` when `a1* == OneA`; otherwise `(a1*, SemiringB.Star(a2))` (divergent cycle) |
 | **Commutative / Idempotent?** | Commutative iff both `A, B` are; idempotent iff both are |
 | **Lean 4 Class** | `StarSemiring LexMinPlusValue` (`lexicographicMinPlus`) + counterexample `bottleneck_lexicographic_fails_left_distrib` |
-| **Guard / Precondition** | `LexicographicGuard(guardA, checkEdgeB)` — **requires `A` to be selective AND strictly cancellative** (`TropicalMinPlus`, `TropicalMaxPlus`). |
+| **Guard / Precondition** | `LexicographicGuard(guardA, checkEdgeB)` (general) or `LexicographicMinPlusGuard()` (for `(TropicalMinPlus, TropicalMinPlus)`, also rejecting zero-primary negative-secondary cycles like `(0, -1)`) — **requires `A` to be selective AND strictly cancellative** (`TropicalMinPlus`, `TropicalMaxPlus`). |
 
 ## Known Hazards & Numerical Traps
 - **Selectivity + cancellativity REQUIRED on `A`:** Using a non-cancellative primary like `Bottleneck` **breaks left-distributivity** (formally proved via `bottleneck_lexicographic_fails_left_distrib` in `formal/DGS/SemiringCatalog.lean`). Never use `Lexicographic[Bottleneck, *]`.
@@ -26,5 +26,5 @@ Optimizes a primary objective `A` first, and whenever two paths tie on `A`, brea
 - Lexicographic order — https://en.wikipedia.org/wiki/Lexicographic_order
 
 ## Implementation & Verification
-- Go: `go/semiring/lexicographic.go`, `go/semiring/shortlex_test.go`, `go/reducer/guards.go` (`LexicographicGuard`)
+- Go: `go/semiring/lexicographic.go`, `go/semiring/shortlex_test.go`, `go/reducer/guards.go` (`LexicographicGuard`, `LexicographicMinPlusGuard`)
 - Lean 4: `formal/DGS/SemiringCatalog.lean` (`lexicographicMinPlus`, `bottleneck_lexicographic_fails_left_distrib`)
