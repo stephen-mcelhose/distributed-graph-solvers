@@ -6,7 +6,7 @@
 
 > [!NOTE]
 > **Looking for the original `distributed-graph-solvers` pure-math engine?**
-> The standalone Go star-semiring & Schur-complement solver core (`graph/`, `semiring/`, `reducer/`, `streaming/`, and Lean 4 formal proofs) now lives at **[`github.com/stephen-mcelhose/star-schur`](https://github.com/stephen-mcelhose/star-schur)** (`v0.2.0`).
+> The standalone Go star-semiring & Schur-complement solver core (`graph/`, `semiring/`, `reducer/`, `streaming/`, and Lean 4 formal proofs) now lives at **[`github.com/stephen-mcelhose/star-schur`](https://github.com/stephen-mcelhose/star-schur)** (`v0.3.1`).
 > This repository builds on `star-schur` with domain-native Go wrappers, the interactive WASM playground, experimental OTLP telemetry/shift detectors, and Python/SQLite 3-way parity.
 
 **Tools to measure and evolve any system — even agentic ones.**
@@ -14,7 +14,7 @@
 Model a microservice mesh, CI/CD pipeline, LLM tool-calling loop, network policy, or physical grid as a small box with declared boundary doors, fold away internal hops and retries into an exact boundary summary, and detect when live behavior regresses.
 
 - **Draw a box and measure at the edges:** Keep each box small. If a box grows past ~12 direct children, ask yourself: *"Are some of these subsystems I could measure in aggregate? Do I really understand my domain?"* Once folded, internal complexity disappears and you only re-fold the box that changed (see **[Design Principles](docs/design-principles.md)**).
-- **Powered by [`star-schur`](https://github.com/stephen-mcelhose/star-schur) (`v0.2.0`):** All pure-math graph reduction lives in the standalone Go engine `star-schur` (13 base rigs + 4 composable combinators). This repository owns the domain-native Go wrappers, interactive playground, experimental telemetry-to-detector pipeline, and research/SQLite parity suite.
+- **Powered by [`star-schur`](https://github.com/stephen-mcelhose/star-schur) (`v0.3.1`):** All pure-math graph reduction lives in the standalone Go engine `star-schur` (13 base rigs + 4 composable combinators). This repository owns the domain-native Go wrappers, interactive playground, experimental telemetry-to-detector pipeline, and research/SQLite parity suite.
 
 ## Start Here
 

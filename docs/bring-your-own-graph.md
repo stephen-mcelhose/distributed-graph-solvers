@@ -2,7 +2,7 @@
 
 Want to see how `distributed-graph-solvers` works on **your** system without learning any new math or reading through multiple domain docs?
 
-Copy the prompt block below into any AI assistant (alongside [`semiring/semiring.go`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/semiring/semiring.go), [`semiring/README.md`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/semiring/README.md), and [`reducer/semiring_scatter.go`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/reducer/semiring_scatter.go)), fill in the **4 required questions** (plus optional Q5) using your own team's vocabulary, and it will generate a runnable, idiomatic Go wrapper tailored to your workflow.
+Copy the prompt block below into any AI assistant (alongside [`semiring/semiring.go`](https://github.com/stephen-mcelhose/star-schur/blob/v0.3.1/semiring/semiring.go), [`semiring/README.md`](https://github.com/stephen-mcelhose/star-schur/blob/v0.3.1/semiring/README.md), and [`reducer/semiring_scatter.go`](https://github.com/stephen-mcelhose/star-schur/blob/v0.3.1/reducer/semiring_scatter.go)), fill in the **4 required questions** (plus optional Q5) using your own team's vocabulary, and it will generate a runnable, idiomatic Go wrapper tailored to your workflow.
 
 ---
 
@@ -121,4 +121,4 @@ or package + `example_test.go`) plus a small `rapid` law test that:
 - [`go/domain/pipeline`](../go/domain/pipeline/README.md) — CI/CD & microservice SLA dwell, variance, critical path, blast radius, throughput, and lineage solvers.
 - [`go/domain/factor`](../go/domain/factor/README.md) — Graphical-model interior variable marginalization (`SumProduct`).
 - [`go/domain/viterbi`](../go/domain/viterbi/README.md) — HMM trellis MAP reduction (`MaxProduct`) and log-space marginals (`Log`).
-- [`streaming/example_test.go`](https://github.com/stephen-mcelhose/star-schur/blob/v0.2.0/streaming/example_test.go) — Live concurrent regional workers feeding a `BoundaryCoordinator` over a Go channel.
+- [`streaming/example_test.go`](https://github.com/stephen-mcelhose/star-schur/blob/v0.3.1/streaming/example_test.go) — Live concurrent regional workers feeding a `BoundaryCoordinator` over a Go channel.
